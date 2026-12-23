@@ -26,7 +26,12 @@ esac
 echo "▸ swift build -c release --product $PRODUIT_SWIFT"
 # Muro a son propre paquet (`Muro/Package.swift`, le futur dépôt public) ; l'app de l'atelier garde celui de la racine.
 PAQUET="$ROOT"; if [ "$PRODUIT" = public ] && [ -d "$ROOT/Muro" ]; then PAQUET="$ROOT/Muro"; fi
-swift build -c release --package-path "$PAQUET" --product "$PRODUIT_SWIFT"
+# Le produit public est distribué : aucun chemin de la machine qui le construit (dossier personnel, donc nom de session) n'y reste.
+CHEMINS=(); if [ "$PRODUIT" = public ]; then
+  CHEMINS=(-Xswiftc -file-prefix-map -Xswiftc "$ROOT=." -Xcc "-ffile-prefix-map=$ROOT=.")
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$ROOT=. --remap-path-prefix=$HOME=~"
+fi
+swift build -c release --package-path "$PAQUET" --product "$PRODUIT_SWIFT" ${CHEMINS[@]+"${CHEMINS[@]}"}
 BIN_DIR="$(swift build -c release --package-path "$PAQUET" --show-bin-path)"
 BIN="$BIN_DIR/$PRODUIT_SWIFT"
 
@@ -57,6 +62,16 @@ else
   [ -x "$HOTE" ] || { echo "✗ hôte construit introuvable : $HOTE"; exit 1; }
   mkdir -p "$OUT/Contents/Helpers"
   cp "$HOTE" "$OUT/Contents/Helpers/dashboard-plugin-hote"
+fi
+
+# Les symboles de débogage portent aussi ces chemins. Retirés AVANT la signature, puis on vérifie : un chemin restant arrête tout.
+if [ "$PRODUIT" = public ]; then
+  for b in "$OUT/Contents/MacOS/$APP" "$OUT/Contents/Helpers/dashboard-plugin-hote"; do
+    [ -f "$b" ] || continue
+    strip -S -x "$b" 2>/dev/null
+    RESTE="$(strings -a - "$b" | grep -F "$HOME/" | LC_ALL=C sort -u || true)"
+    [ -z "$RESTE" ] || { echo "✗ chemins personnels dans ${b##*/} :"; head -5 <<<"$RESTE"; exit 1; }
+  done
 fi
 
 # Les mises à jour du produit public : Sparkle.framework dans Contents/Frameworks, où l'exécutable le cherche. Ses services XPC ne

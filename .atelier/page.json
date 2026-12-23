@@ -1,0 +1,63 @@
+{
+  "surnom": "ls -la ~/life",
+  "teinte": "#ff7a52",
+  "fond": "pouls",
+  "logo": ".atelier/logo.svg",
+  "plateformes": "macOS 14+, puce Apple",
+  "textes": {
+    "fr": {
+      "accroche": "La musique, les paroles et ta journée, sur un petit écran à côté du Mac.",
+      "resume": "J'ai un écran de 5 pouces à côté de mon Mac, un Wokyis M5. J'y laisse la pochette et les paroles de ce que j'écoute. Quand je lève les yeux, je vois aussi l'heure, la météo et mon prochain rendez-vous. Il montre ce qui joue sur le Mac, sans compte à créer. Si tu as Home Assistant, un plugin y ajoute tes lampes. Et si tu tiens un site, sa carte prend la grande place le jour où il tombe. Il remplit tout écran 16:9. Muro n'est pas lié à Wokyis.",
+      "etapes": [
+        "Décompresse l'archive et glisse Muro dans Applications.",
+        "Ouvre Muro et choisis ce que ton mur doit montrer.",
+        "Pose la fenêtre sur ton petit écran et passe-la en plein écran."
+      ],
+      "essayer": "Tourne autour de l'écran en le faisant glisser. Passe de la musique à la maison, puis tire une lampe vers le haut la nuit. Les données sont inventées."
+    },
+    "en": {
+      "accroche": "Your music, its lyrics and your day, on a small screen next to your Mac.",
+      "resume": "I keep a 5-inch screen next to my Mac, a Wokyis M5. The artwork and lyrics of what I'm listening to stay on it. When I look up, I also see the time, the weather and my next event. It shows whatever the Mac is playing, with no account to create. If you run Home Assistant, a plugin adds your lights. And if you run a website, its card takes the large slot the day it goes down. It fills any 16:9 screen. Muro is not affiliated with Wokyis.",
+      "etapes": [
+        "Unzip the archive and drag Muro to Applications.",
+        "Open Muro and choose what your wall should show.",
+        "Move the window to your small screen and make it full screen."
+      ],
+      "essayer": "Drag to turn around the screen. Go from music to home, then pull a lamp up at night. The data is made up."
+    }
+  },
+  "captures": [
+    {
+      "fichier": ".atelier/capture-1.webp",
+      "alt": {
+        "fr": "La musique et ses paroles sur un écran de 5 pouces, rendu en 3D",
+        "en": "Music and its lyrics on a 5-inch screen, 3D render"
+      }
+    },
+    {
+      "fichier": ".atelier/capture-2.webp",
+      "alt": {
+        "fr": "Une journée : la musique, la météo des prochaines heures et les rendez-vous",
+        "en": "A day: music, the next few hours of weather and upcoming events"
+      }
+    },
+    {
+      "fichier": ".atelier/capture-3.webp",
+      "alt": {
+        "fr": "La musique en plein écran, avec les paroles qui suivent",
+        "en": "Music full screen, with lyrics that follow along"
+      }
+    },
+    {
+      "fichier": ".atelier/capture-4.webp",
+      "alt": {
+        "fr": "Les réglages : un thème se duplique et se modifie",
+        "en": "Settings: a theme can be duplicated and edited"
+      }
+    }
+  ],
+  "demo": {
+    "fichier": ".atelier/demo.html",
+    "hauteur": 620
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Les CAPACITÉS d'un manifeste (ce que la personne relit d'une version à l'autre, PLAN §5) : la liste triée par octets, sans doublon. Lue par CapacitesPlugin (Swift) et dashboard_plugin::catalogue::capacites (Rust) : une liste qui diffère d'un octet d'un côté à l'autre ferait proposer une confirmation simple à l'un et une approbation complète à l'autre.",
+  "cas": [
+    {
+      "nom": "wasm : module, sites, réglage d'adresse, jeton, connexion OAuth (portées dédoublonnées), adresse à ouvrir",
+      "manifeste": {"schema": 2, "id": "musique", "nom": "Musique", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+        "reglages": [{"cle": "serveur", "type": "adresse", "libelle": "Serveur", "requis": true}],
+        "transport": {"type": "wasm", "module": "plugin.wasm", "hotes": ["api.exemple.fr"], "entetes": {"Authorization": "Bearer {secret.jeton}"}},
+        "secrets": [{"nom": "jeton", "libelle": "Compte", "hotes": ["api.exemple.fr"],
+          "oauth2": {"autorisation": "https://connexion.exemple.fr/authorize?audience=maison", "jeton": "https://connexion.exemple.fr/api/token",
+                     "portees": ["lecture-en-cours", "lecture-en-cours", "user:read"], "client_id": "a1b2c3d4e5"}}],
+        "actions_autorisees": [{"type": "url", "schemas": ["https"], "hotes": ["open.exemple.fr"]}]},
+      "elements": [
+        "boite:plugin.wasm",
+        "connexion:jeton:autorisation:https://connexion.exemple.fr/authorize?audience=maison",
+        "connexion:jeton:client:a1b2c3d4e5",
+        "connexion:jeton:jeton:https://connexion.exemple.fr/api/token",
+        "connexion:jeton:portee:lecture-en-cours",
+        "connexion:jeton:portee:user:read",
+        "jeton:jeton->api.exemple.fr",
+        "lit:adresse:serveur",
+        "lit:site:api.exemple.fr",
+        "ouvre:https://open.exemple.fr"
+      ]
+    },
+    {
+      "nom": "points : lire et commander la musique sont deux capacités",
+      "manifeste": {"schema": 2, "id": "paroles", "nom": "Paroles", "version": "1.0.0", "composant": "text", "formes": ["wide"],
+        "transport": {"type": "wasm", "module": "plugin.wasm"}, "points": {"lit": ["musique.source@1"], "commande": ["musique.source@1"]}},
+      "elements": ["boite:plugin.wasm", "commande:point:musique.source@1", "lit:point:musique.source@1"]
+    },
+    {
+      "nom": "connecteurs : chaque compte cité est une capacité",
+      "manifeste": {"schema": 2, "id": "caisse-bis", "nom": "Caisse bis", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+        "transport": {"type": "exec", "argv": ["/usr/local/bin/caisse"]}, "connecteurs": ["square", "google-agenda"]},
+      "elements": ["connecteur:google-agenda", "connecteur:square", "lance:/usr/local/bin/caisse"]
+    },
+    {
+      "nom": "exec : commande, jeton lié à une adresse, abonnement sur l'adresse choisie (l'exec n'ajoute pas lit:adresse)",
+      "manifeste": {"schema": 2, "id": "maison", "nom": "Maison", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+        "transport": {"type": "exec", "argv": ["/usr/local/bin/maison"]},
+        "reglages": [{"cle": "serveur", "type": "adresse", "libelle": "Serveur", "requis": true}, {"cle": "lampe", "type": "texte", "libelle": "Lampe", "defaut": "light.salon"}],
+        "secrets": [{"nom": "jeton", "libelle": "Jeton d'accès", "hotes": "adresse:serveur"}],
+        "commandes": [{"id": "basculer", "libelle": "Basculer", "methode": "POST", "url": "http://{reglage.serveur}/api/services/light/toggle",
+          "corps": {"entity_id": "{reglage.lampe}"}, "entetes": {"Authorization": "Bearer {secret.jeton}"}}],
+        "abonnement": {"type": "homeassistant", "hote": "adresse:serveur", "secret": "jeton"}},
+      "elements": [
+        "commande:basculer POST http://{reglage.serveur}/api/services/light/toggle",
+        "ecoute:homeassistant:adresse:serveur:ws",
+        "jeton:jeton->adresse:serveur",
+        "lance:/usr/local/bin/maison"
+      ]
+    },
+    {
+      "nom": "http (schéma 1) : l'adresse lue, deux schémas sur un site, une application",
+      "manifeste": {"schema": 1, "id": "meteo", "nom": "Météo", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+        "transport": {"type": "http", "url": "https://api.exemple.fr/meteo"},
+        "actions_autorisees": [{"type": "url", "schemas": ["https", "obsidian"], "hotes": ["exemple.fr"]}, {"type": "app", "ids": ["com.apple.Notes"]}]},
+      "elements": ["lit:https://api.exemple.fr/meteo", "ouvre:app:com.apple.Notes", "ouvre:https://exemple.fr", "ouvre:obsidian://exemple.fr"]
+    },
+    {
+      "nom": "file : le chemin tel que le manifeste l'écrit ({dossier} non résolu)",
+      "manifeste": {"schema": 1, "id": "disque", "nom": "Disque", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+        "transport": {"type": "file", "chemin": "{dossier}/etat.json"}},
+      "elements": ["lit:fichier:{dossier}/etat.json"]
+    }
+  ],
+  "evolutions": [
+    {"nom": "mêmes capacités, autre ordre", "avant": ["b", "a"], "apres": ["a", "b"], "attendu": "egales"},
+    {"nom": "une de plus, une de moins : en hausse (ce qui s'ajoute se relit)", "avant": ["a", "b"], "apres": ["a", "c"],
+     "attendu": "en_hausse", "ajouts": ["c"], "retirees": ["b"]},
+    {"nom": "une de plus", "avant": ["a"], "apres": ["a", "b", "c"], "attendu": "en_hausse", "ajouts": ["b", "c"], "retirees": []},
+    {"nom": "une de moins : en baisse", "avant": ["a", "b"], "apres": ["a"], "attendu": "en_baisse", "ajouts": [], "retirees": ["b"]}
+  ]
+}

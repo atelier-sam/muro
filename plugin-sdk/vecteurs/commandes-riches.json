@@ -1,0 +1,570 @@
+{
+  "description": "Commandes riches (V1.7) : ce que la réponse d'un plugin écrit dans `commandes_riches`, lu puis confronté aux commandes du manifeste. `attendu.ok` est la liste des éléments RESTANTS, chacun sous sa forme canonique (un élément mal écrit est écarté seul ; un élément dont une citation est refusée reste, sans commande, avec `refus`). Les commandes du manifeste sont `commandes` du fichier, sauf si le cas en écrit d'autres : un `parametre` en fait une commande à valeur. Tous les attendus sont écrits À LA MAIN, d'après le contrat.",
+  "commandes": [
+    {"id": "basculer", "libelle": "Basculer"},
+    {"id": "regler", "libelle": "Luminosité", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}},
+    {"id": "calme", "libelle": "Calme"},
+    {"id": "film", "libelle": "Film"},
+    {"id": "diner", "libelle": "Dîner"},
+    {"id": "consigne", "libelle": "Consigne", "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5}},
+    {"id": "ouverture", "libelle": "Ouverture", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5}},
+    {"id": "niveau_fin", "libelle": "Niveau fin", "parametre": {"type": "entier", "min": 0, "max": 255, "pas": 1}}
+  ],
+  "cas": [
+    {"nom": "variateur complet : pièce, deux variantes, couleur rgb",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "piece": "Séjour", "variantes": ["remplissage", "interrupteur"], "etat": {"allume": true, "niveau": 63, "rgb": [255, 180, 80]}, "basculer": "basculer", "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "piece": "Séjour", "variantes": ["remplissage", "interrupteur"], "etat": {"allume": true, "niveau": 63, "rgb": [255, 180, 80]}, "basculer": "basculer", "regler": "regler"}]}},
+
+    {"nom": "variateur : sans variantes écrites, les trois dans l'ordre par défaut",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 40}, "basculer": "basculer", "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage", "detaillee", "interrupteur"], "etat": {"allume": true, "niveau": 40}, "basculer": "basculer", "regler": "regler"}]}},
+
+    {"nom": "variateur : sans commande basculer, la variante interrupteur disparaît",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 40}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage", "detaillee"], "etat": {"allume": true, "niveau": 40}, "regler": "regler"}]}},
+
+    {"nom": "variateur : sans commande regler, seule la variante interrupteur reste",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 40}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["interrupteur"], "etat": {"allume": true, "niveau": 40}, "basculer": "basculer"}]}},
+
+    {"nom": "variateur : aucune commande, aucune variante (montré sans geste)",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": false}}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": false, "niveau": 0}}]}},
+
+    {"nom": "variateur : l'ordre de préférence du plugin est gardé",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["interrupteur", "detaillee"], "etat": {"allume": true}, "basculer": "basculer", "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["interrupteur", "detaillee"], "etat": {"allume": true, "niveau": 100}, "basculer": "basculer", "regler": "regler"}]}},
+
+    {"nom": "variateur : une variante inconnue et un doublon sont ignorés",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage", "ondulee", "remplissage"], "etat": {"allume": true, "niveau": 10}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 10}, "regler": "regler"}]}},
+
+    {"nom": "variateur : des variantes qui ne sont pas une liste écartent l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": "remplissage", "etat": {"allume": true, "niveau": 10}, "regler": "regler"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : niveau absent et lampe allumée, c'est 100",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 100}, "regler": "regler"}]}},
+
+    {"nom": "variateur : niveau absent et lampe éteinte, c'est 0",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": false}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": false, "niveau": 0}, "regler": "regler"}]}},
+
+    {"nom": "variateur : niveau gardé quand la lampe est éteinte (la dernière luminosité)",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": false, "niveau": 35}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": false, "niveau": 35}, "regler": "regler"}]}},
+
+    {"nom": "variateur : niveau 100 et niveau 0 sont permis",
+     "riches": [{"composant": "variateur", "id": "a", "libelle": "A", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 100}, "regler": "regler"}, {"composant": "variateur", "id": "b", "libelle": "B", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 0}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "a", "libelle": "A", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 100}, "regler": "regler"}, {"composant": "variateur", "id": "b", "libelle": "B", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 0}, "regler": "regler"}]}},
+
+    {"nom": "variateur : niveau 101 écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 101}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : niveau -1 écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": -1}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : niveau 63.5 (pas un entier) écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 63.5}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : niveau en texte écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": "63"}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : température de couleur",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 80, "kelvin": 2700}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 80, "kelvin": 2700}, "regler": "regler"}]}},
+
+    {"nom": "variateur : kelvin 1000 et 10000 sont permis",
+     "riches": [{"composant": "variateur", "id": "a", "libelle": "A", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 5, "kelvin": 1000}, "regler": "regler"}, {"composant": "variateur", "id": "b", "libelle": "B", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 5, "kelvin": 10000}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "a", "libelle": "A", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 5, "kelvin": 1000}, "regler": "regler"}, {"composant": "variateur", "id": "b", "libelle": "B", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 5, "kelvin": 10000}, "regler": "regler"}]}},
+
+    {"nom": "variateur : kelvin 999 écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 80, "kelvin": 999}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : kelvin 10001 écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 80, "kelvin": 10001}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : rgb et kelvin ensemble se contredisent, l'élément est écarté",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 80, "rgb": [1, 2, 3], "kelvin": 2700}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : rgb à quatre composantes écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "rgb": [1, 2, 3, 4]}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : rgb à 256 écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "rgb": [255, 256, 0]}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : rgb de bornes 0 et 255 est permis",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 10, "rgb": [0, 255, 0]}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["detaillee"], "etat": {"allume": true, "niveau": 10, "rgb": [0, 255, 0]}, "regler": "regler"}]}},
+
+    {"nom": "variateur : allume qui n'est pas un booléen écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": 1}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : sans etat écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : sans libellé écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : regler vers une commande sans valeur est refusé (commande_riche_sans_valeur)",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "basculer": "basculer", "regler": "calme"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_riche_sans_valeur", "detail": "calme"}}]}},
+
+    {"nom": "variateur : regler vers une valeur de 0 à 255 est refusé (il faut 0 à 100)",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "regler": "niveau_fin"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_riche_sans_valeur", "detail": "niveau_fin"}}]}},
+
+    {"nom": "variateur : regler vers une valeur décimale est refusé",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "regler": "consigne"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_riche_sans_valeur", "detail": "consigne"}}]}},
+
+    {"nom": "variateur : regler vers une valeur de 0 à 100 par pas de 5 est permis",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 50}, "regler": "ouverture"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 50}, "regler": "ouverture"}]}},
+
+    {"nom": "variateur : regler vers une commande que le manifeste ne déclare pas",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "regler": "fantome"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "variateur : basculer vers une commande à valeur est refusé (commande_riche_avec_valeur)",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "basculer": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_riche_avec_valeur", "detail": "regler"}}]}},
+
+    {"nom": "variateur : basculer vers une commande que le manifeste ne déclare pas",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true, "niveau": 50}, "basculer": "fantome", "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": [], "etat": {"allume": true, "niveau": 50}, "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "variateur : basculer qui n'est pas un identifiant écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true}, "basculer": "Basculer"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "variateur : regler qui n'est pas du texte écarte l'élément",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "etat": {"allume": true}, "regler": 3}],
+     "attendu": {"ok": []}},
+
+    {"nom": "interrupteur",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise du bureau", "piece": "Bureau", "etat": {"allume": false}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise du bureau", "piece": "Bureau", "etat": {"allume": false}, "basculer": "basculer"}]}},
+
+    {"nom": "interrupteur : sans commande, montré sans geste",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "etat": {"allume": true}}]}},
+
+    {"nom": "interrupteur : basculer vers une commande à valeur est refusé",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "etat": {"allume": true}, "basculer": "consigne"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "etat": {"allume": true}, "refus": {"code": "commande_riche_avec_valeur", "detail": "consigne"}}]}},
+
+    {"nom": "interrupteur : sans etat écarte l'élément",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "basculer": "basculer"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "volet : réglé par une valeur entière de 0 à 100",
+     "riches": [{"composant": "volet", "id": "baie", "libelle": "Baie vitrée", "piece": "Salon", "etat": {"ouverture": 40}, "regler": "ouverture"}],
+     "attendu": {"ok": [{"composant": "volet", "id": "baie", "libelle": "Baie vitrée", "piece": "Salon", "etat": {"ouverture": 40}, "regler": "ouverture"}]}},
+
+    {"nom": "volet : ouverture 0 et 100 sont permises",
+     "riches": [{"composant": "volet", "id": "a", "libelle": "A", "etat": {"ouverture": 0}}, {"composant": "volet", "id": "b", "libelle": "B", "etat": {"ouverture": 100}}],
+     "attendu": {"ok": [{"composant": "volet", "id": "a", "libelle": "A", "etat": {"ouverture": 0}}, {"composant": "volet", "id": "b", "libelle": "B", "etat": {"ouverture": 100}}]}},
+
+    {"nom": "volet : ouverture 101 écarte l'élément",
+     "riches": [{"composant": "volet", "id": "baie", "libelle": "Baie", "etat": {"ouverture": 101}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "volet : ouverture absente écarte l'élément",
+     "riches": [{"composant": "volet", "id": "baie", "libelle": "Baie", "etat": {}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "volet : regler vers la consigne décimale est refusé",
+     "riches": [{"composant": "volet", "id": "baie", "libelle": "Baie", "etat": {"ouverture": 10}, "regler": "consigne"}],
+     "attendu": {"ok": [{"composant": "volet", "id": "baie", "libelle": "Baie", "etat": {"ouverture": 10}, "refus": {"code": "commande_riche_sans_valeur", "detail": "consigne"}}]}},
+
+    {"nom": "thermostat : bornes et pas viennent du manifeste",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "piece": "Séjour", "etat": {"consigne": 20.5, "mesure": 19.2}, "regler": "consigne"}],
+     "attendu": {"ok": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "piece": "Séjour", "etat": {"consigne": 20.5, "mesure": 19.2}, "bornes": {"min": 7, "max": 28, "pas": 0.5}, "regler": "consigne"}]}},
+
+    {"nom": "thermostat : sans mesure",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 19}, "regler": "consigne"}],
+     "attendu": {"ok": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 19}, "bornes": {"min": 7, "max": 28, "pas": 0.5}, "regler": "consigne"}]}},
+
+    {"nom": "thermostat : une valeur entière du manifeste donne ses propres bornes",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 50}, "regler": "ouverture"}],
+     "attendu": {"ok": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 50}, "bornes": {"min": 0, "max": 100, "pas": 5}, "regler": "ouverture"}]}},
+
+    {"nom": "thermostat : sans commande de réglage, refusé (commande_riche_manquante)",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 20, "mesure": 18}}],
+     "attendu": {"ok": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 20, "mesure": 18}, "refus": {"code": "commande_riche_manquante", "detail": "regler"}}]}},
+
+    {"nom": "thermostat : regler vers un simple bouton est refusé",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 20}, "regler": "calme"}],
+     "attendu": {"ok": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 20}, "refus": {"code": "commande_riche_sans_valeur", "detail": "calme"}}]}},
+
+    {"nom": "thermostat : consigne en texte écarte l'élément",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": "20"}, "regler": "consigne"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "thermostat : mesure mal typée écarte l'élément",
+     "riches": [{"composant": "thermostat", "id": "salon", "libelle": "Salon", "etat": {"consigne": 20, "mesure": true}, "regler": "consigne"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : trois boutons, le libellé vient du manifeste",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "piece": "Salon", "boutons": ["calme", "film", "diner"], "etat": {"active": "film"}}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "piece": "Salon", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}, {"commande": "diner", "libelle": "Dîner"}], "etat": {"active": "film"}}]}},
+
+    {"nom": "scène : sans etat, aucune scène active",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", "film"]}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}], "etat": {}}]}},
+
+    {"nom": "scène : deux et six boutons sont permis",
+     "riches": [{"composant": "scene", "id": "a", "libelle": "A", "boutons": ["calme", "film"]}, {"composant": "scene", "id": "b", "libelle": "B", "boutons": ["calme", "film", "diner", "basculer", "veille", "lecture"]}],
+     "commandes": [{"id": "calme", "libelle": "Calme"}, {"id": "film", "libelle": "Film"}, {"id": "diner", "libelle": "Dîner"}, {"id": "basculer", "libelle": "Basculer"}, {"id": "veille", "libelle": "Veille"}, {"id": "lecture", "libelle": "Lecture"}],
+     "attendu": {"ok": [{"composant": "scene", "id": "a", "libelle": "A", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}], "etat": {}}, {"composant": "scene", "id": "b", "libelle": "B", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}, {"commande": "diner", "libelle": "Dîner"}, {"commande": "basculer", "libelle": "Basculer"}, {"commande": "veille", "libelle": "Veille"}, {"commande": "lecture", "libelle": "Lecture"}], "etat": {}}]}},
+
+    {"nom": "scène : un seul bouton écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : sept boutons écartent l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["a", "b", "c", "d", "e", "f", "g"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : un bouton cité deux fois écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", "film", "calme"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : sans boutons écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "etat": {}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : la scène active doit être l'un des boutons",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", "film"], "etat": {"active": "diner"}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène : un bouton que le manifeste ne déclare pas, refusé",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", "fantome"], "etat": {"active": "calme"}}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [], "etat": {}, "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "scène : un bouton qui demande une valeur, refusé",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", "regler"]}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [], "etat": {}, "refus": {"code": "commande_riche_avec_valeur", "detail": "regler"}}]}},
+
+    {"nom": "composant inconnu : l'élément reste, la carte le dit",
+     "riches": [{"composant": "hygrometre", "id": "cave", "libelle": "Cave", "etat": {"humidite": 61}}],
+     "attendu": {"ok": [{"composant": "hygrometre", "id": "cave", "libelle": "Cave", "inconnu": true}]}},
+
+    {"nom": "composant inconnu : le nom n'est pas obligatoire",
+     "riches": [{"composant": "hygrometre", "id": "cave"}],
+     "attendu": {"ok": [{"composant": "hygrometre", "id": "cave", "libelle": "", "inconnu": true}]}},
+
+    {"nom": "composant inconnu : son nom est assaini et borné à 24",
+     "riches": [{"composant": "abcdefghijklmnopqrstuvwxyz0123", "id": "x", "libelle": "X"}],
+     "attendu": {"ok": [{"composant": "abcdefghijklmnopqrstuvw…", "id": "x", "libelle": "X", "inconnu": true}]}},
+
+    {"nom": "composant : pas du texte écarte l'élément",
+     "riches": [{"composant": 3, "id": "x", "libelle": "X"}],
+     "attendu": {"ok": []}},
+
+    {"nom": "composant : les majuscules ne sont pas un variateur (inconnu)",
+     "riches": [{"composant": "Variateur", "id": "x", "libelle": "X", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "Variateur", "id": "x", "libelle": "X", "inconnu": true}]}},
+
+    {"nom": "identifiant répété : le premier garde la place",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Première", "etat": {"allume": true}}, {"composant": "interrupteur", "id": "prise", "libelle": "Seconde", "etat": {"allume": false}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "prise", "libelle": "Première", "etat": {"allume": true}}]}},
+
+    {"nom": "identifiant invalide (majuscule) écarte l'élément",
+     "riches": [{"composant": "interrupteur", "id": "Prise", "libelle": "Prise", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "identifiant absent écarte l'élément",
+     "riches": [{"composant": "interrupteur", "libelle": "Prise", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "un élément mal écrit ne fait pas perdre les autres",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A"}, {"composant": "interrupteur", "id": "b", "libelle": "B", "etat": {"allume": true}}, 7, {"composant": "volet", "id": "c", "libelle": "C", "etat": {"ouverture": 200}}, {"composant": "interrupteur", "id": "d", "libelle": "D", "etat": {"allume": false}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "b", "libelle": "B", "etat": {"allume": true}}, {"composant": "interrupteur", "id": "d", "libelle": "D", "etat": {"allume": false}}]}},
+
+    {"nom": "commandes_riches qui n'est pas une liste ne donne rien",
+     "riches": {"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}},
+     "attendu": {"ok": []}},
+
+    {"nom": "schéma 1 : le champ est inconnu de cette version, ignoré",
+     "schema": 1,
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "libellé et pièce sont assainis et bornés (32 et 24)",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "0123456789012345678901234567890123456789", "piece": "abcdefghijklmnopqrstuvwxyz0123", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "0123456789012345678901234567890…", "piece": "abcdefghijklmnopqrstuvw…", "etat": {"allume": true}}]}},
+
+    {"nom": "libellé : retours à la ligne et sens d'écriture assainis",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "Lampe‮\ndu salon", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "Lampe du salon", "etat": {"allume": true}}]}},
+
+    {"nom": "pièce vide une fois assainie : absente",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "piece": "   ", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}}]}},
+
+    {"nom": "pièce mal typée écarte l'élément",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "piece": 3, "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "libellé vide une fois assaini écarte un composant connu",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "  ", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "champs inconnus ignorés (le contrat grandit sans casser)",
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true, "tension": 230}, "couleur_favorite": "rouge", "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "basculer": "basculer"}]}},
+
+    {"nom": "manifeste sans aucune commande : toute citation est refusée, rien d'autre ne change",
+     "commandes": [],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "basculer": "basculer"}, {"composant": "interrupteur", "id": "b", "libelle": "B", "etat": {"allume": false}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "refus": {"code": "commande_hors_manifeste", "detail": "basculer"}}, {"composant": "interrupteur", "id": "b", "libelle": "B", "etat": {"allume": false}}]}},
+
+    {"nom": "plusieurs éléments : chacun a son propre sort",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 70}, "regler": "regler"}, {"composant": "thermostat", "id": "chambre", "libelle": "Chambre", "etat": {"consigne": 18}}, {"composant": "scene", "id": "soir", "libelle": "Soirée", "boutons": ["calme", "film"], "etat": {"active": "calme"}}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "variantes": ["remplissage"], "etat": {"allume": true, "niveau": 70}, "regler": "regler"}, {"composant": "thermostat", "id": "chambre", "libelle": "Chambre", "etat": {"consigne": 18}, "refus": {"code": "commande_riche_manquante", "detail": "regler"}}, {"composant": "scene", "id": "soir", "libelle": "Soirée", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}], "etat": {"active": "calme"}}]}},
+
+    {"nom": "scène (V1.7 bis) : un bouton déclare ses membres et ses couleurs, l'autre reste un identifiant",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": ["salon", "lampadaire"], "couleurs": [[255, 170, 80], [255, 120, 40]]}, "film"], "etat": {"active": "calme"}}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "libelle": "Calme", "membres": ["salon", "lampadaire"], "couleurs": [[255, 170, 80], [255, 120, 40]]}, {"commande": "film", "libelle": "Film"}], "etat": {"active": "calme"}}]}},
+
+    {"nom": "scène (V1.7 bis) : un membre répété n'est gardé qu'une fois, l'ordre est celui de la réponse",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": ["b", "a", "b"]}, "film"]}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "libelle": "Calme", "membres": ["b", "a"]}, {"commande": "film", "libelle": "Film"}], "etat": {}}]}},
+
+    {"nom": "scène (V1.7 bis) : membres et couleurs à null valent absents",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": null, "couleurs": null}, "film"]}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "libelle": "Calme"}, {"commande": "film", "libelle": "Film"}], "etat": {}}]}},
+
+    {"nom": "scène (V1.7 bis) : six couleurs et douze membres sont permis",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10", "m11", "m12"], "couleurs": [[0, 0, 0], [255, 255, 255], [1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]]}, "film"]}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "libelle": "Calme", "membres": ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10", "m11", "m12"], "couleurs": [[0, 0, 0], [255, 255, 255], [1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]]}, {"commande": "film", "libelle": "Film"}], "etat": {}}]}},
+
+    {"nom": "scène (V1.7 bis) : treize membres écartent l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10", "m11", "m12", "m13"]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : sept couleurs écartent l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "couleurs": [[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4], [0, 0, 5], [0, 0, 6]]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : une composante de couleur hors de 0 à 255 écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "couleurs": [[256, 0, 0]]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : une couleur à deux composantes écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "couleurs": [[255, 0]]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : un membre mal écrit (majuscule) écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": ["Salon"]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : des membres qui ne sont pas une liste écartent l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "calme", "membres": "salon"}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : un bouton objet sans commande écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"membres": ["salon"]}, "film"]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : une commande citée sous deux formes écarte l'élément",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": ["calme", {"commande": "calme", "membres": ["salon"]}]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "scène (V1.7 bis) : un bouton objet qui cite une commande inconnue est refusé, membres perdus avec les boutons",
+     "riches": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [{"commande": "fantome", "membres": ["salon"]}, "film"], "etat": {"active": "film"}}],
+     "attendu": {"ok": [{"composant": "scene", "id": "ambiances", "libelle": "Ambiances", "boutons": [], "etat": {}, "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "entité (V1.7 bis) : une lampe porte l'entité du serveur qu'elle montre",
+     "riches": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "entite": "light.salon", "etat": {"allume": true, "niveau": 40}, "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "salon", "libelle": "Salon", "entite": "light.salon", "variantes": ["remplissage", "detaillee"], "etat": {"allume": true, "niveau": 40}, "regler": "regler"}]}},
+
+    {"nom": "entité (V1.7 bis) : null vaut absente",
+     "riches": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "entite": null, "etat": {"allume": false}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "prise", "libelle": "Prise", "etat": {"allume": false}}]}},
+
+    {"nom": "entité (V1.7 bis) : sans point, en majuscules, à trois segments, vide d'un côté ou mal typée : l'élément est écarté",
+     "riches": [
+       {"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "salon", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "b", "libelle": "B", "entite": "Light.salon", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "c", "libelle": "C", "entite": "light.salon.plafond", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "d", "libelle": "D", "entite": ".salon", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "e", "libelle": "E", "entite": "light.", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "f", "libelle": "F", "entite": 12, "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "g", "libelle": "G", "entite": "light.salon-2", "etat": {"allume": true}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "entité (V1.7 bis) : soixante-quatre scalaires permis, soixante-cinq écartent l'élément",
+     "riches": [
+       {"composant": "interrupteur", "id": "ok64", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "ko65", "libelle": "B", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "ok64", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un capteur dit une mesure et son unité, sans contrôle",
+     "riches": [{"composant": "accessoire", "id": "temp_salon", "libelle": "Température", "piece": "Salon", "icone": "thermometer.medium", "entite": "sensor.salon_temperature", "etat": {"valeur": 21.5, "unite": "°C", "teinte": "ok"}}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "temp_salon", "libelle": "Température", "piece": "Salon", "icone": "thermometer.medium", "entite": "sensor.salon_temperature", "etat": {"valeur": 21.5, "unite": "°C", "teinte": "ok"}, "controles": []}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une serrure, deux actions dont une demande confirmation, le texte vient du manifeste",
+     "commandes": [{"id": "verrouiller", "libelle": "Verrouiller"}, {"id": "deverrouiller", "libelle": "Déverrouiller"}],
+     "riches": [{"composant": "accessoire", "id": "porte", "libelle": "Porte d'entrée", "piece": "Entrée", "icone": "lock.fill", "entite": "lock.porte_entree", "etat": {"texte": "Verrouillée", "teinte": "ok"}, "controles": [{"type": "action", "commande": "deverrouiller", "confirmer": true}, {"type": "action", "commande": "verrouiller"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "porte", "libelle": "Porte d'entrée", "piece": "Entrée", "icone": "lock.fill", "entite": "lock.porte_entree", "etat": {"texte": "Verrouillée", "teinte": "ok"}, "controles": [{"type": "action", "commande": "deverrouiller", "confirmer": true, "libelle": "Déverrouiller"}, {"type": "action", "commande": "verrouiller", "confirmer": false, "libelle": "Verrouiller"}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un ventilateur, une bascule et une valeur bornée par le manifeste",
+     "commandes": [{"id": "ventilo", "libelle": "Ventilateur"}, {"id": "vitesse", "libelle": "Vitesse", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 10}}],
+     "riches": [{"composant": "accessoire", "id": "ventilo", "libelle": "Ventilateur", "piece": "Chambre", "icone": "fan.fill", "etat": {"texte": "Vitesse 40 %", "teinte": "actif"}, "controles": [{"type": "bascule", "commande": "ventilo", "actif": true}, {"type": "valeur", "commande": "vitesse", "valeur": 40}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "ventilo", "libelle": "Ventilateur", "piece": "Chambre", "icone": "fan.fill", "etat": {"texte": "Vitesse 40 %", "teinte": "actif"}, "controles": [{"type": "bascule", "commande": "ventilo", "actif": true}, {"type": "valeur", "commande": "vitesse", "valeur": 40, "bornes": {"min": 0, "max": 100, "pas": 10}}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un aspirateur, deux actions sans confirmation",
+     "commandes": [{"id": "demarrer", "libelle": "Démarrer"}, {"id": "retour_base", "libelle": "Retour à la base"}],
+     "riches": [{"composant": "accessoire", "id": "robot", "libelle": "Aspirateur", "icone": "sparkles", "entite": "vacuum.robot", "etat": {"texte": "En charge", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "demarrer"}, {"type": "action", "commande": "retour_base", "confirmer": false}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "robot", "libelle": "Aspirateur", "icone": "sparkles", "entite": "vacuum.robot", "etat": {"texte": "En charge", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "demarrer", "confirmer": false, "libelle": "Démarrer"}, {"type": "action", "commande": "retour_base", "confirmer": false, "libelle": "Retour à la base"}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un sélecteur, un choix de trois commandes dont une est choisie",
+     "commandes": [{"id": "mode_eco", "libelle": "Éco"}, {"id": "mode_confort", "libelle": "Confort"}, {"id": "mode_nuit", "libelle": "Nuit"}],
+     "riches": [{"composant": "accessoire", "id": "mode", "libelle": "Mode", "icone": "leaf.fill", "etat": {"texte": "Éco", "teinte": "actif"}, "controles": [{"type": "choix", "options": ["mode_eco", "mode_confort", "mode_nuit"], "choisi": "mode_eco"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "mode", "libelle": "Mode", "icone": "leaf.fill", "etat": {"texte": "Éco", "teinte": "actif"}, "controles": [{"type": "choix", "options": [{"commande": "mode_eco", "libelle": "Éco"}, {"commande": "mode_confort", "libelle": "Confort"}, {"commande": "mode_nuit", "libelle": "Nuit"}], "choisi": "mode_eco"}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un lecteur multimédia, lecture et volume",
+     "commandes": [{"id": "lecture", "libelle": "Lecture"}, {"id": "volume", "libelle": "Volume", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5}}],
+     "riches": [{"composant": "accessoire", "id": "enceinte", "libelle": "Enceinte", "piece": "Salon", "icone": "hifispeaker.fill", "entite": "media_player.salon", "etat": {"texte": "Lecture", "teinte": "actif"}, "controles": [{"type": "bascule", "commande": "lecture", "actif": true}, {"type": "valeur", "commande": "volume", "valeur": 35}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "enceinte", "libelle": "Enceinte", "piece": "Salon", "icone": "hifispeaker.fill", "entite": "media_player.salon", "etat": {"texte": "Lecture", "teinte": "actif"}, "controles": [{"type": "bascule", "commande": "lecture", "actif": true}, {"type": "valeur", "commande": "volume", "valeur": 35, "bornes": {"min": 0, "max": 100, "pas": 5}}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une icône hors de la liste, ou absente, devient l'icône générique ; la teinte par défaut est inactif",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "icone": "chauffe.eau.exotique", "etat": {"texte": "Chaud"}},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"valeur": 3}},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "icone": null, "etat": {"texte": "Calme", "teinte": null}}],
+     "attendu": {"ok": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "Chaud", "teinte": "inactif"}, "controles": []},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "icone": "generique", "etat": {"valeur": 3, "teinte": "inactif"}, "controles": []},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "icone": "generique", "etat": {"texte": "Calme", "teinte": "inactif"}, "controles": []}]}},
+
+    {"nom": "accessoire (V1.7 bis) : les cinq teintes",
+     "riches": [
+       {"composant": "accessoire", "id": "t1", "libelle": "T1", "etat": {"texte": "a", "teinte": "ok"}},
+       {"composant": "accessoire", "id": "t2", "libelle": "T2", "etat": {"texte": "b", "teinte": "alerte"}},
+       {"composant": "accessoire", "id": "t3", "libelle": "T3", "etat": {"texte": "c", "teinte": "danger"}},
+       {"composant": "accessoire", "id": "t4", "libelle": "T4", "etat": {"texte": "d", "teinte": "actif"}},
+       {"composant": "accessoire", "id": "t5", "libelle": "T5", "etat": {"texte": "e", "teinte": "inactif"}}],
+     "attendu": {"ok": [
+       {"composant": "accessoire", "id": "t1", "libelle": "T1", "icone": "generique", "etat": {"texte": "a", "teinte": "ok"}, "controles": []},
+       {"composant": "accessoire", "id": "t2", "libelle": "T2", "icone": "generique", "etat": {"texte": "b", "teinte": "alerte"}, "controles": []},
+       {"composant": "accessoire", "id": "t3", "libelle": "T3", "icone": "generique", "etat": {"texte": "c", "teinte": "danger"}, "controles": []},
+       {"composant": "accessoire", "id": "t4", "libelle": "T4", "icone": "generique", "etat": {"texte": "d", "teinte": "actif"}, "controles": []},
+       {"composant": "accessoire", "id": "t5", "libelle": "T5", "icone": "generique", "etat": {"texte": "e", "teinte": "inactif"}, "controles": []}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un état trop long est tronqué à 24 scalaires, une unité à 8 ; une valeur négative et décimale passe",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "abcdefghijklmnopqrstuvwxyz0123"}},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"valeur": -3.5, "unite": "abcdefghijkl"}}],
+     "attendu": {"ok": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "abcdefghijklmnopqrstuvw…", "teinte": "inactif"}, "controles": []},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "icone": "generique", "etat": {"valeur": -3.5, "unite": "abcdefg…", "teinte": "inactif"}, "controles": []}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un état mal écrit écarte l'élément (teinte inconnue, texte et valeur ensemble, ni l'un ni l'autre, texte vide, valeur textuelle, sans état)",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x", "teinte": "violet"}},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x", "valeur": 1}},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "etat": {"teinte": "ok"}},
+       {"composant": "accessoire", "id": "d", "libelle": "D", "etat": {"texte": "   "}},
+       {"composant": "accessoire", "id": "e", "libelle": "E", "etat": {"valeur": "12"}},
+       {"composant": "accessoire", "id": "f", "libelle": "F"},
+       {"composant": "accessoire", "id": "g", "libelle": "G", "etat": {"texte": 12}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : sans nom, l'élément est écarté (c'est un composant connu)",
+     "riches": [{"composant": "accessoire", "id": "a", "etat": {"texte": "x"}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : une icône mal typée écarte l'élément",
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": 3, "etat": {"texte": "x"}}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : trois contrôles, un type inconnu ou une liste qui n'en est pas une écartent l'élément",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "action", "commande": "demarrer"}, {"type": "action", "commande": "retour_base"}, {"type": "action", "commande": "lecture"}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "curseur", "commande": "vitesse"}]},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "etat": {"texte": "x"}, "controles": {"type": "action", "commande": "demarrer"}},
+       {"composant": "accessoire", "id": "d", "libelle": "D", "etat": {"texte": "x"}, "controles": ["demarrer"]},
+       {"composant": "accessoire", "id": "e", "libelle": "E", "etat": {"texte": "x"}, "controles": [{"commande": "demarrer"}]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : des contrôles à null valent aucun contrôle",
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": null}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": []}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une bascule sans état, avec un état entier, une valeur sans nombre ou textuelle écartent l'élément",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "bascule", "commande": "ventilo"}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "bascule", "commande": "ventilo", "actif": 1}]},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "etat": {"texte": "x"}, "controles": [{"type": "valeur", "commande": "vitesse"}]},
+       {"composant": "accessoire", "id": "d", "libelle": "D", "etat": {"texte": "x"}, "controles": [{"type": "valeur", "commande": "vitesse", "valeur": "40"}]},
+       {"composant": "accessoire", "id": "e", "libelle": "E", "etat": {"texte": "x"}, "controles": [{"type": "bascule", "commande": "Ventilo", "actif": true}]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : un choix d'une option, de sept options, avec un doublon ou un choisi hors liste écarte l'élément",
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["mode_eco"]}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["o1", "o2", "o3", "o4", "o5", "o6", "o7"]}]},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["mode_eco", "mode_nuit", "mode_eco"]}]},
+       {"composant": "accessoire", "id": "d", "libelle": "D", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["mode_eco", "mode_nuit"], "choisi": "mode_confort"}]},
+       {"composant": "accessoire", "id": "e", "libelle": "E", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": "mode_eco"}]}],
+     "attendu": {"ok": []}},
+
+    {"nom": "accessoire (V1.7 bis) : un choix sans choisi, et une confirmation qui n'est pas un booléen écarte l'élément",
+     "commandes": [{"id": "mode_eco", "libelle": "Éco"}, {"id": "mode_nuit", "libelle": "Nuit"}, {"id": "demarrer", "libelle": "Démarrer"}],
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["mode_eco", "mode_nuit"]}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "action", "commande": "demarrer", "confirmer": "oui"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "choix", "options": [{"commande": "mode_eco", "libelle": "Éco"}, {"commande": "mode_nuit", "libelle": "Nuit"}]}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un contrôle qui cite une commande inconnue est refusé, l'élément reste sans contrôle",
+     "commandes": [{"id": "verrouiller", "libelle": "Verrouiller"}],
+     "riches": [{"composant": "accessoire", "id": "porte", "libelle": "Porte", "icone": "lock.fill", "etat": {"texte": "Verrouillée", "teinte": "ok"}, "controles": [{"type": "action", "commande": "verrouiller"}, {"type": "action", "commande": "fantome", "confirmer": true}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "porte", "libelle": "Porte", "icone": "lock.fill", "etat": {"texte": "Verrouillée", "teinte": "ok"}, "controles": [], "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une bascule, un choix ou une action qui citent une commande à valeur sont refusés",
+     "commandes": [{"id": "mode_eco", "libelle": "Éco"}, {"id": "vitesse", "libelle": "Vitesse", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 10}}, {"id": "volume", "libelle": "Volume", "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5}}],
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "bascule", "commande": "vitesse", "actif": true}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "choix", "options": ["mode_eco", "volume"]}]},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "etat": {"texte": "x"}, "controles": [{"type": "action", "commande": "vitesse"}]}],
+     "attendu": {"ok": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_riche_avec_valeur", "detail": "vitesse"}},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_riche_avec_valeur", "detail": "volume"}},
+       {"composant": "accessoire", "id": "c", "libelle": "C", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_riche_avec_valeur", "detail": "vitesse"}}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une valeur qui cite une commande sans valeur est refusée, une inconnue aussi",
+     "commandes": [{"id": "ventilo", "libelle": "Ventilateur"}],
+     "riches": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "valeur", "commande": "ventilo", "valeur": 10}]},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "etat": {"texte": "x"}, "controles": [{"type": "valeur", "commande": "fantome", "valeur": 10}]}],
+     "attendu": {"ok": [
+       {"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_riche_sans_valeur", "detail": "ventilo"}},
+       {"composant": "accessoire", "id": "b", "libelle": "B", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_hors_manifeste", "detail": "fantome"}}]}},
+
+    {"nom": "accessoire (V1.7 bis) : une valeur accepte les bornes du manifeste, pas seulement 0 à 100",
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "valeur", "commande": "niveau_fin", "valeur": 128}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "valeur", "commande": "niveau_fin", "valeur": 128, "bornes": {"min": 0, "max": 255, "pas": 1}}]}]}},
+
+    {"nom": "accessoire (V1.7 bis) : un manifeste sans commande refuse la première citation, l'accessoire reste",
+     "commandes": [],
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "action", "commande": "demarrer"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_hors_manifeste", "detail": "demarrer"}}]}}
+  ]
+}

@@ -1,0 +1,24 @@
+# Le plugin d'ESSAI de la boîte (PLAN V2 § 2.3) : un seul composant qui sait, selon sa configuration, bien se tenir
+# ou attaquer chaque borne (boucle, mémoire, pile, sortie géante, lectures en rafale, piège). Les essais `tests/boite.rs`
+# le compilent pour `wasm32-unknown-unknown` puis l'emballent en composant, comme le fera `dashboard-plugin build`.
+[package]
+name = "dashboard-plugin-hote-invite"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Hors de l'espace de travail du SDK : il se compile pour une autre cible, avec son propre Cargo.lock.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.63.0", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

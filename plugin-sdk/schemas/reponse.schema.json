@@ -1,0 +1,676 @@
+{
+  "$defs": {
+    "ActionDemandee": {
+      "description": "Une action demandée par la réponse. Elle n'est que SYNTAXIQUEMENT valide ici : c'est le `filtre` qui la\nconfronte au manifeste.",
+      "oneOf": [
+        {
+          "description": "Ouvrir une adresse.",
+          "properties": {
+            "label": {
+              "description": "Le texte du bouton (24 caractères au plus).",
+              "type": "string"
+            },
+            "type": {
+              "const": "url",
+              "type": "string"
+            },
+            "url": {
+              "description": "L'adresse, qui doit être permise par `actions_autorisees` du manifeste.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "label",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Ouvrir une application.",
+          "properties": {
+            "id": {
+              "description": "L'identifiant de paquet, qui doit être permis par `actions_autorisees` du manifeste.",
+              "type": "string"
+            },
+            "label": {
+              "description": "Le texte du bouton (24 caractères au plus).",
+              "type": "string"
+            },
+            "type": {
+              "const": "app",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "label",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Lancer une commande que le manifeste déclare (contrat v2). La réponse ne dit ni l'adresse, ni le corps, ni le\ntexte du bouton : tout cela est écrit dans le manifeste, que la personne a approuvé.",
+          "properties": {
+            "id": {
+              "description": "L'identifiant d'une commande déclarée dans `commandes` du manifeste.",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            "type": {
+              "const": "commande",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Demander un geste à la musique en cours, quelle que soit sa source (point `musique.source@1`, rôle `commande` du\nmanifeste). Au toucher de la personne seulement ; le bouton porte le nom du geste, écrit par le Dashboard.",
+          "properties": {
+            "geste": {
+              "$ref": "#/$defs/GesteMusique",
+              "description": "Le geste."
+            },
+            "type": {
+              "const": "musique",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "geste"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Donnees": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DonneesStat",
+          "description": "Un chiffre."
+        },
+        {
+          "$ref": "#/$defs/DonneesListe",
+          "description": "Une liste."
+        },
+        {
+          "$ref": "#/$defs/DonneesEtat",
+          "description": "Un état."
+        },
+        {
+          "$ref": "#/$defs/DonneesJauge",
+          "description": "Une jauge."
+        },
+        {
+          "$ref": "#/$defs/DonneesTexte",
+          "description": "Un texte."
+        }
+      ],
+      "description": "Les données, par composant."
+    },
+    "DonneesEtat": {
+      "description": "Données du composant `status`.",
+      "properties": {
+        "message": {
+          "description": "Le message (80 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "titre": {
+          "description": "Le titre (40 au plus).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "titre"
+      ],
+      "type": "object"
+    },
+    "DonneesJauge": {
+      "description": "Données du composant `gauge`.",
+      "properties": {
+        "libelle": {
+          "description": "Ce que mesure la jauge (32 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "default": 100.0,
+          "description": "La borne haute (100 par défaut), strictement supérieure à `min`.",
+          "format": "double",
+          "type": "number"
+        },
+        "min": {
+          "default": 0.0,
+          "description": "La borne basse (0 par défaut).",
+          "format": "double",
+          "type": "number"
+        },
+        "texte": {
+          "description": "Un texte dans la jauge (16 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unite": {
+          "description": "L'unité (8 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "valeur": {
+          "description": "La valeur, ramenée entre `min` et `max`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "valeur"
+      ],
+      "type": "object"
+    },
+    "DonneesListe": {
+      "description": "Données du composant `list`.",
+      "properties": {
+        "lignes": {
+          "description": "Les lignes (douze au plus ; une ligne mal écrite est écartée seule).",
+          "items": {
+            "$ref": "#/$defs/Ligne"
+          },
+          "type": "array"
+        },
+        "titre": {
+          "description": "Le titre (40 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lignes"
+      ],
+      "type": "object"
+    },
+    "DonneesStat": {
+      "description": "Données du composant `stat`.",
+      "properties": {
+        "detail": {
+          "description": "Une précision (64 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "libelle": {
+          "description": "Ce que mesure le chiffre (32 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tendance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tendance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Le sens du chiffre."
+        },
+        "unite": {
+          "description": "L'unité (8 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "valeur": {
+          "description": "Le chiffre, tel quel (12 caractères au plus).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "valeur"
+      ],
+      "type": "object"
+    },
+    "DonneesTexte": {
+      "description": "Données du composant `text`.",
+      "properties": {
+        "texte": {
+          "description": "Le texte (280 au plus, sauts de ligne gardés).",
+          "type": "string"
+        },
+        "titre": {
+          "description": "Le titre (40 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "texte"
+      ],
+      "type": "object"
+    },
+    "GesteMusique": {
+      "description": "Les quatre gestes que toute source de musique peut accepter (le contrat `SourceMusique` de l'hôte). Une source plugin\naccepte ceux qu'elle déclare comme commandes du même nom.",
+      "oneOf": [
+        {
+          "const": "lecture",
+          "description": "Reprendre la lecture.",
+          "type": "string"
+        },
+        {
+          "const": "pause",
+          "description": "Mettre en pause.",
+          "type": "string"
+        },
+        {
+          "const": "suivant",
+          "description": "Morceau suivant.",
+          "type": "string"
+        },
+        {
+          "const": "precedent",
+          "description": "Morceau précédent.",
+          "type": "string"
+        }
+      ]
+    },
+    "LectureMusique": {
+      "description": "Un instant de lecture. Le Dashboard fait avancer la position entre deux lectures du plugin.",
+      "properties": {
+        "album": {
+          "description": "L'album (vide s'il n'est pas dit).",
+          "type": "string"
+        },
+        "artiste": {
+          "description": "L'artiste (vide s'il n'est pas dit).",
+          "type": "string"
+        },
+        "cle": {
+          "description": "L'identité du morceau, qui change quand le morceau change (absente : le Dashboard la tire du titre, de l'artiste\net de l'album).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "duree_s": {
+          "description": "La durée du morceau en secondes ; 0 = inconnue (un flux).",
+          "format": "double",
+          "maximum": 1000000000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "en_lecture": {
+          "description": "Le morceau joue-t-il (faux : en pause) ?",
+          "type": "boolean"
+        },
+        "pochette": {
+          "description": "L'image de la pochette (https). Une adresse illisible est écartée seule : le morceau reste.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position_s": {
+          "description": "La position à l'instant de la réponse, en secondes (0 si elle n'est pas dite).",
+          "format": "double",
+          "maximum": 1000000000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "titre": {
+          "description": "Le titre du morceau (obligatoire, 200 caractères au plus).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "titre",
+        "artiste",
+        "album",
+        "en_lecture",
+        "position_s",
+        "duree_s"
+      ],
+      "type": "object"
+    },
+    "Ligne": {
+      "description": "Une ligne du composant `list`.",
+      "properties": {
+        "places": {
+          "description": "(Schéma 2, tâche #82) Des places, dessinées en ronds entre le texte et la valeur (plein = prise, terracotta = à\nsurveiller, carré = place courte) : « Mac ●○■ libre ». Huit au plus ; mal écrites, elles sont absentes et la\nligne reste (comme une valeur mal typée). Le Dashboard choisit le dessin, jamais le plugin.",
+          "items": {
+            "$ref": "#/$defs/SchemaPlaceLigne"
+          },
+          "type": "array"
+        },
+        "statut": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Statut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Le statut de la ligne."
+        },
+        "texte": {
+          "description": "Le texte (48 au plus).",
+          "type": "string"
+        },
+        "valeur": {
+          "description": "La valeur à droite (16 au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "texte"
+      ],
+      "type": "object"
+    },
+    "Musique": {
+      "description": "Ce qu'une SOURCE de musique rend (manifeste : `points.remplit` porte `musique.source@1`). Schéma 2 seulement.",
+      "properties": {
+        "lecture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LectureMusique"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Ce qui joue, ou `null` quand rien ne joue. Le champ est obligatoire : son absence n'est pas un silence."
+        }
+      },
+      "type": "object"
+    },
+    "SchemaCarte": {
+      "description": "La forme publiée d'une carte (documentaire : `Carte` se sérialise à la main).",
+      "properties": {
+        "colonnes": {
+          "description": "Trois colonnes au plus : `{titre (24), sous_titre? (48), icone?, pieces: [...] (6 au plus : places, liste, phrase)}`.",
+          "items": true,
+          "maxItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "frise": {
+          "description": "Une échelle de temps : `{debut, fin (48 h au plus après debut), maintenant?, rails: [{libelle? (16), plages:\n[{debut, fin, nature: pause | incertaine, libelle? (24)}] (6 au plus)}] (1 ou 2)}`. Instants en secondes depuis 1970."
+        },
+        "phrase": {
+          "description": "La phrase d'en-tête : `{texte (120), accent? (24), suite? (60)}`. Le fragment accentué est dessiné en terracotta."
+        },
+        "pied": {
+          "description": "Trois pièces au plus : `barres`, `chiffres`, `phrase`. Pièces : `places {titre?, places: [{etat: libre | prise |\nsurveiller | panne | suspendue | inconnue, cle? (64), titre?, precision?, duree?, icone?, courte?, details?}] (1 à 8)}` ;\n`liste {titre?, lignes: [{cle? (64), rang?, icone?, titre (40), precision?, etiquettes? (priorite, court, suspendu, longue,\na_vide, pret, equite), duree?, statut?, details?}] (50 dessinables), autres?, pied?}`. `details` : `[{libelle (16), valeur\n(40)}]` (6 au plus), montré au toucher dans un petit panneau ; mal écrit, il tombe seul ; `phrase {texte, accent?, suite?, statut?}` ;\n`barres {valeurs: [nombre ≥ 0 | null] (1 à 24), libelles?, surlignee?, legende?, details? ([details | null], une entrée\npar barre, montrée au survol et au toucher)}` ; `chiffres {chiffres:\n[{valeur (12), libelle (32)}] (1 à 4)}`.",
+          "items": true,
+          "maxItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SchemaElementRiche": {
+      "description": "La forme publiée d'un élément riche (documentaire : `ElementRiche` se sérialise à la main).",
+      "properties": {
+        "basculer": {
+          "description": "Une commande du manifeste, sans valeur, qui bascule l'objet.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "boutons": {
+          "description": "Scène seulement : de deux à six commandes du manifeste, sans valeur. Chaque bouton est un identifiant, ou un\nobjet `{commande, membres?, couleurs?}` : les tuiles que la scène règle et les couleurs (`[r, g, b]`, six au\nplus) qu'elle leur donne.",
+          "items": true,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "composant": {
+          "description": "`variateur`, `interrupteur`, `scene`, `thermostat`, `volet` ou `accessoire`. Un autre nom est dit en phrase par\nla carte.",
+          "type": "string"
+        },
+        "controles": {
+          "description": "Accessoire seulement : zéro à deux contrôles, `{type: bascule | valeur | choix | action, …}`, qui citent des\ncommandes du manifeste.",
+          "items": true,
+          "maxItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "entite": {
+          "description": "L'entité du serveur que l'élément montre (`light.salon`) : ce que l'abonnement écoute. Sans elle, l'élément\nreste hors du flux.",
+          "maxLength": 64,
+          "minLength": 3,
+          "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "etat": {
+          "description": "L'état : variateur `{allume, niveau?, rgb? | kelvin?}`, interrupteur `{allume}`, scène `{active?}`, thermostat\n`{consigne, mesure?}`, volet `{ouverture}`, accessoire `{texte | valeur, unite?, teinte?}` (`teinte` : `ok`,\n`alerte`, `danger`, `actif` ou `inactif`)."
+        },
+        "icone": {
+          "description": "Accessoire seulement : une icône de la liste fermée (`ICONES_PERMISES`) ; sinon l'icône générique.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Un identifiant (minuscules, chiffres, tiret bas), unique dans la réponse.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "libelle": {
+          "description": "Le nom de l'objet (32 caractères au plus) : obligatoire pour un composant que le Dashboard connaît.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "piece": {
+          "description": "La pièce (24 caractères au plus).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "regler": {
+          "description": "Une commande du manifeste, à valeur, qui règle l'objet.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variantes": {
+          "description": "Variateur seulement : `remplissage`, `detaillee`, `interrupteur`, par préférence.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "composant",
+        "id"
+      ],
+      "type": "object"
+    },
+    "SchemaPlaceLigne": {
+      "description": "La forme publiée d'une place de ligne (documentaire : `PlaceLigne` se sérialise à la main).",
+      "properties": {
+        "courte": {
+          "description": "Une place courte (carré) ; absent = faux.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "etat": {
+          "description": "`libre`, `prise`, `surveiller`, `panne`, `suspendue` ou `inconnue`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "etat"
+      ],
+      "type": "object"
+    },
+    "Statut": {
+      "description": "Le statut qu'un plugin donne à sa réponse. Un plugin muet n'est jamais `ok` à l'écran (fraîcheur).",
+      "oneOf": [
+        {
+          "const": "ok",
+          "description": "Tout va bien.",
+          "type": "string"
+        },
+        {
+          "const": "warn",
+          "description": "À surveiller.",
+          "type": "string"
+        },
+        {
+          "const": "fail",
+          "description": "En échec : le plugin ne passe devant le reste du mur que si la personne l'a permis à l'approbation.",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "Inconnu.",
+          "type": "string"
+        }
+      ]
+    },
+    "Tendance": {
+      "description": "Le sens d'un chiffre (composant `stat`).",
+      "oneOf": [
+        {
+          "const": "hausse",
+          "description": "En hausse.",
+          "type": "string"
+        },
+        {
+          "const": "baisse",
+          "description": "En baisse.",
+          "type": "string"
+        },
+        {
+          "const": "stable",
+          "description": "Stable.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Une réponse lue.",
+  "properties": {
+    "actions": {
+      "default": [],
+      "description": "Ce que le plugin demande d'ouvrir (cinq au plus ; une action mal écrite est écartée seule). Facultatif.",
+      "items": {
+        "$ref": "#/$defs/ActionDemandee"
+      },
+      "type": "array"
+    },
+    "carte": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SchemaCarte"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "La carte détaillée que le Dashboard ouvre au toucher de la tuile (tâche #82) : des pièces fermées, que le\nDashboard dessine. Schéma 2 seulement, facultative ; une pièce mal écrite est écartée seule. Règles : module\n`carte` du SDK."
+    },
+    "commandes_riches": {
+      "description": "Les objets que la réponse décrit et que le Dashboard dessine (lampes réglables, interrupteurs, scènes,\nthermostats, volets), vingt-quatre au plus ; un élément mal écrit est écarté seul. Schéma 2 seulement, facultatif :\n`donnees` reste obligatoire, c'est la carte de repli. Règles : module `riche` du SDK.",
+      "items": {
+        "$ref": "#/$defs/SchemaElementRiche"
+      },
+      "type": "array"
+    },
+    "donnees": {
+      "$ref": "#/$defs/Donnees",
+      "description": "Les données, au format du composant déclaré par le manifeste."
+    },
+    "generated_at_epoch": {
+      "description": "Secondes depuis 1970 : la date à laquelle le plugin a écrit cette réponse. Sans elle, la fraîcheur est\ninvérifiable, et la réponse est refusée.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "musique": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Musique"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "La lecture de musique d'une SOURCE (point `musique.source@1`). Schéma 2 seulement, facultatif ; écrit et mal\nformé, il refuse la réponse (`musique_invalide`) : une source qui se trompe ne doit pas passer pour un silence."
+    },
+    "schema": {
+      "description": "Version du contrat (1).",
+      "format": "int64",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/Statut",
+      "description": "Le statut : ce que le plugin dit de lui-même tant que sa réponse est fraîche."
+    }
+  },
+  "required": [
+    "schema",
+    "generated_at_epoch",
+    "status",
+    "donnees"
+  ],
+  "title": "Reponse",
+  "type": "object"
+}

@@ -1,0 +1,3766 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Lecture d'un manifeste plugin.json. attendu = {ok: arbre normalis\u00e9, d\u00e9fauts pos\u00e9s} ou {erreur: code stable}.",
+  "cas": [
+    {
+      "nom": "minimal",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "champ inconnu ignor\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "futur": true,
+        "auteur": {
+          "nom": "x"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "formes d\u00e9doublonn\u00e9es dans l'ordre",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "wide",
+          "small",
+          "wide"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "wide",
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "imbrication 33",
+      "entree_texte": "{\"schema\": 1, \"id\": \"horloge\", \"nom\": \"Horloge\", \"version\": \"1.0.0\", \"composant\": \"stat\", \"formes\": [\"small\"], \"transport\": {\"type\": \"exec\", \"argv\": [\"/usr/local/bin/horloge\"]}, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "imbrication 32 accept\u00e9e",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "x": [
+          [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    []
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e refus\u00e9e",
+      "entree_texte": "{\"schema\": 1, \"id\": \"horloge\", \"id\": \"autre\", \"nom\": \"Horloge\", \"version\": \"1.0.0\", \"composant\": \"stat\", \"formes\": [\"small\"], \"transport\": {\"type\": \"exec\", \"argv\": [\"/usr/local/bin/horloge\"]}}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e par \u00e9chappement",
+      "entree_texte": "{\"schema\": 1, \"id\": \"horloge\", \"\\u0069d\": \"autre\", \"nom\": \"Horloge\", \"version\": \"1.0.0\", \"composant\": \"stat\", \"formes\": [\"small\"], \"transport\": {\"type\": \"exec\", \"argv\": [\"/usr/local/bin/horloge\"]}}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "composant list en wide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "list",
+        "formes": [
+          "wide",
+          "full"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "list",
+          "formes": [
+            "wide",
+            "full"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "composant text en tall",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "text",
+        "formes": [
+          "tall",
+          "large"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "text",
+          "formes": [
+            "tall",
+            "large"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "la forme pr\u00e9f\u00e9r\u00e9e d'abord, l'ordre est gard\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "large",
+          "small",
+          "medium"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "large",
+            "small",
+            "medium"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "transport http",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http",
+          "url": "https://Exemple.fr/etat.json"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "http",
+            "url": "https://Exemple.fr/etat.json"
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "transport file",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "/Users/exemple/.dashboard/etat.json"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "file",
+            "chemin": "/Users/exemple/.dashboard/etat.json"
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "argv avec arguments",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/python3",
+            "/opt/x/lire.py",
+            "--json"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/bin/python3",
+              "/opt/x/lire.py",
+              "--json"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "jeton {dossier} dans argv",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "{dossier}/bin/horloge",
+            "{dossier}/etc/c.json",
+            "--json"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "{dossier}/bin/horloge",
+              "{dossier}/etc/c.json",
+              "--json"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "jeton {dossier} dans file",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "{dossier}/etat.json"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "file",
+            "chemin": "{dossier}/etat.json"
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "jeton {dossier} sans barre",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "{dossier}horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "jeton {dossier} avec ..",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "{dossier}/../bin/x"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "jeton {dossier} au milieu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/opt/{dossier}/x"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "jeton {dossier} en majuscules",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "{DOSSIER}/x"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "jeton {dossier} dans un file relatif",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "{dossier}etat.json"
+        }
+      },
+      "attendu": {
+        "erreur": "chemin_invalide"
+      }
+    },
+    {
+      "nom": "jeton {dossier} seul pour un shell",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "{dossier}/sh"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "relecture pos\u00e9e",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": 10
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 10,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "relecture au maximum",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": 86400
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 86400,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "importance_max d'hier ignor\u00e9 (champ inconnu)",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "importance_max": 60
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "importance_max absurde ignor\u00e9 aussi",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "importance_max": "beaucoup"
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "importance ignor\u00e9e",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "importance": 99
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "nom assaini",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "  Hor\u202eloge\ndu mur ",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge du mur",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "nom born\u00e9 \u00e0 40",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\u2026",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "actions autoris\u00e9es",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "HTTPS",
+              "obsidian"
+            ],
+            "hotes": [
+              "Exemple.FR",
+              "*.Exemple.fr"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes",
+              "com.apple.Notes",
+              "com.microsoft.VSCode"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": [
+            {
+              "type": "url",
+              "schemas": [
+                "https",
+                "obsidian"
+              ],
+              "hotes": [
+                "exemple.fr",
+                "*.exemple.fr"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes",
+                "com.microsoft.VSCode"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "huit actions autoris\u00e9es",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": [
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            },
+            {
+              "type": "app",
+              "ids": [
+                "com.apple.Notes"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "JSON illisible",
+      "entree_texte": "{pas du json",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "JSON vide",
+      "entree_texte": "",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "racine tableau",
+      "entree": [],
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "racine texte",
+      "entree": "bonjour",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "schema manquant",
+      "entree": {
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_manquant"
+      }
+    },
+    {
+      "nom": "schema texte",
+      "entree": {
+        "schema": "1",
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_illisible"
+      }
+    },
+    {
+      "nom": "schema d\u00e9cimal",
+      "entree": {
+        "schema": 1.5,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_illisible"
+      }
+    },
+    {
+      "nom": "schema bool\u00e9en",
+      "entree": {
+        "schema": true,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_illisible"
+      }
+    },
+    {
+      "nom": "schema z\u00e9ro",
+      "entree": {
+        "schema": 0,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_illisible"
+      }
+    },
+    {
+      "nom": "schema trop r\u00e9cent",
+      "entree": {
+        "schema": 3,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "schema_trop_recent"
+      }
+    },
+    {
+      "nom": "id manquant",
+      "entree": {
+        "schema": 1,
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_manquant"
+      }
+    },
+    {
+      "nom": "id num\u00e9rique",
+      "entree": {
+        "schema": 1,
+        "id": 7,
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_manquant"
+      }
+    },
+    {
+      "nom": "id en majuscules",
+      "entree": {
+        "schema": 1,
+        "id": "Horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id avec barre oblique",
+      "entree": {
+        "schema": 1,
+        "id": "../horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id vide",
+      "entree": {
+        "schema": 1,
+        "id": "",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id commen\u00e7ant par un tiret",
+      "entree": {
+        "schema": 1,
+        "id": "-horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id de 41",
+      "entree": {
+        "schema": 1,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id de 40",
+      "entree": {
+        "schema": 1,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/horloge"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "id avec point",
+      "entree": {
+        "schema": 1,
+        "id": "mon.plugin",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "id avec soulign\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "mon_plugin",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "id_invalide"
+      }
+    },
+    {
+      "nom": "nom manquant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "nom_manquant"
+      }
+    },
+    {
+      "nom": "nom blanc",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "   ",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "nom_manquant"
+      }
+    },
+    {
+      "nom": "nom fait de marques de sens",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "\u202e\u200b",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "nom_manquant"
+      }
+    },
+    {
+      "nom": "version manquante",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "version_manquante"
+      }
+    },
+    {
+      "nom": "version vide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "version_manquante"
+      }
+    },
+    {
+      "nom": "version SemVer avec préversion et construction",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.2.3-beta.1+b5", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.2.3-beta.1+b5", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 60, "actions_autorisees": []}}
+    },
+    {
+      "nom": "version SemVer de 64 caractères, le plafond",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 60, "actions_autorisees": []}}
+    },
+    {
+      "nom": "version : un v devant",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "v1", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : deux nombres seulement",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : un mot",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "beta", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : zéro de tête",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "01.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : une espace autour",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": " 1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : 65 caractères, refusée et jamais tronquée",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : un nombre JSON, pas un texte",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": 1.0, "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version : null",
+      "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": null, "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "version SemVer lue aussi en schéma 2",
+      "entree": {"schema": 2, "id": "horloge", "nom": "Horloge", "version": "1.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
+      "attendu": {"erreur": "version_invalide"}
+    },
+    {
+      "nom": "composant manquant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "composant_inconnu"
+      }
+    },
+    {
+      "nom": "composant inconnu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "carte",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "composant_inconnu"
+      }
+    },
+    {
+      "nom": "composant en majuscules",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "Stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "composant_inconnu"
+      }
+    },
+    {
+      "nom": "formes manquantes",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "formes_manquantes"
+      }
+    },
+    {
+      "nom": "formes vides",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "formes_manquantes"
+      }
+    },
+    {
+      "nom": "formes pas un tableau",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": "small",
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "formes_manquantes"
+      }
+    },
+    {
+      "nom": "forme inconnue",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small",
+          "enorme"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "forme_inconnue"
+      }
+    },
+    {
+      "nom": "forme non texte",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          3
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "forme_inconnue"
+      }
+    },
+    {
+      "nom": "list en small",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "list",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "forme_hors_composant"
+      }
+    },
+    {
+      "nom": "text en small",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "text",
+        "formes": [
+          "medium",
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "forme_hors_composant"
+      }
+    },
+    {
+      "nom": "shortcuts n'est plus un composant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "shortcuts",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "composant_inconnu"
+      }
+    },
+    {
+      "nom": "transport manquant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ]
+      },
+      "attendu": {
+        "erreur": "transport_manquant"
+      }
+    },
+    {
+      "nom": "transport pas un objet",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": "exec"
+      },
+      "attendu": {
+        "erreur": "transport_manquant"
+      }
+    },
+    {
+      "nom": "transport sans type",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {}
+      },
+      "attendu": {
+        "erreur": "transport_inconnu"
+      }
+    },
+    {
+      "nom": "transport inconnu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "ftp"
+        }
+      },
+      "attendu": {
+        "erreur": "transport_inconnu"
+      }
+    },
+    {
+      "nom": "argv manquant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec"
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv vide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": []
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv pas un tableau",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": "/bin/x"
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv de 17",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/x",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv de 16",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/x",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a",
+            "a"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/bin/x",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a",
+              "a"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "argv avec un nombre",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/x",
+            3
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv avec NUL",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/x",
+            "a\u0000b"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv trop long",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/x",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_invalide"
+      }
+    },
+    {
+      "nom": "argv relatif",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "argv point-barre",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "./horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "argv avec ..",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/../bin/horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "argv nom nu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "horloge"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "argv_relatif"
+      }
+    },
+    {
+      "nom": "shell sh",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/bin/sh",
+            "-c",
+            "date"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "shell zsh",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/bin/zsh",
+            "/x.sh"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "shell bash de Homebrew",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/opt/homebrew/bin/bash"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "env refus\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/env",
+            "sh"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "sudo refus\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/bin/sudo",
+            "/x"
+          ]
+        }
+      },
+      "attendu": {
+        "erreur": "shell_refuse"
+      }
+    },
+    {
+      "nom": "nom proche d'un shell accept\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/bashful"
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": [
+            "small"
+          ],
+          "transport": {
+            "type": "exec",
+            "argv": [
+              "/usr/local/bin/bashful"
+            ]
+          },
+          "relecture_s": 60,
+          "actions_autorisees": []
+        }
+      }
+    },
+    {
+      "nom": "http sans url",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http"
+        }
+      },
+      "attendu": {
+        "erreur": "url_invalide"
+      }
+    },
+    {
+      "nom": "http avec identifiant",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http",
+          "url": "https://sur.fr@pirate.fr/"
+        }
+      },
+      "attendu": {
+        "erreur": "url_invalide"
+      }
+    },
+    {
+      "nom": "http avec espace",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http",
+          "url": "https://exemple.fr/a b"
+        }
+      },
+      "attendu": {
+        "erreur": "url_invalide"
+      }
+    },
+    {
+      "nom": "http en ftp",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http",
+          "url": "ftp://exemple.fr/x"
+        }
+      },
+      "attendu": {
+        "erreur": "url_schema_refuse"
+      }
+    },
+    {
+      "nom": "http en file",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "http",
+          "url": "file://localhost/etc/passwd"
+        }
+      },
+      "attendu": {
+        "erreur": "url_schema_refuse"
+      }
+    },
+    {
+      "nom": "file sans chemin",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file"
+        }
+      },
+      "attendu": {
+        "erreur": "chemin_invalide"
+      }
+    },
+    {
+      "nom": "file relatif",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "etat.json"
+        }
+      },
+      "attendu": {
+        "erreur": "chemin_invalide"
+      }
+    },
+    {
+      "nom": "file avec ..",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "/Users/exemple/../../etc/passwd"
+        }
+      },
+      "attendu": {
+        "erreur": "chemin_invalide"
+      }
+    },
+    {
+      "nom": "file avec NUL",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "file",
+          "chemin": "/tmp/a\u0000b"
+        }
+      },
+      "attendu": {
+        "erreur": "chemin_invalide"
+      }
+    },
+    {
+      "nom": "relecture texte",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": "60"
+      },
+      "attendu": {
+        "erreur": "relecture_illisible"
+      }
+    },
+    {
+      "nom": "relecture d\u00e9cimale",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": 60.5
+      },
+      "attendu": {
+        "erreur": "relecture_illisible"
+      }
+    },
+    {
+      "nom": "relecture 60.0",
+      "entree_texte": "{\"schema\": 1, \"id\": \"horloge\", \"nom\": \"Horloge\", \"version\": \"1.0.0\", \"composant\": \"stat\", \"formes\": [\"small\"], \"transport\": {\"type\": \"exec\", \"argv\": [\"/usr/local/bin/horloge\"]}, \"relecture_s\": 60.0}",
+      "attendu": {
+        "erreur": "relecture_illisible"
+      }
+    },
+    {
+      "nom": "relecture bool\u00e9enne",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": true
+      },
+      "attendu": {
+        "erreur": "relecture_illisible"
+      }
+    },
+    {
+      "nom": "relecture trop courte",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": 9
+      },
+      "attendu": {
+        "erreur": "relecture_trop_courte"
+      }
+    },
+    {
+      "nom": "relecture n\u00e9gative",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": -5
+      },
+      "attendu": {
+        "erreur": "relecture_trop_courte"
+      }
+    },
+    {
+      "nom": "relecture trop longue",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "relecture_s": 86401
+      },
+      "attendu": {
+        "erreur": "relecture_trop_longue"
+      }
+    },
+    {
+      "nom": "actions pas un tableau",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": "url"
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "neuf actions",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          },
+          {
+            "type": "app",
+            "ids": [
+              "com.apple.Notes"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "actions_trop_nombreuses"
+      }
+    },
+    {
+      "nom": "action pas un objet",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          "url"
+        ]
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "action sans type",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "schemas": [
+              "https"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "action de type inconnu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "shell",
+            "cmd": "ls"
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "action_type_inconnu"
+      }
+    },
+    {
+      "nom": "url sans schemas",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "url avec schemas vide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "url avec sch\u00e9ma mal form\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "ht tp"
+            ],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "action_invalide"
+      }
+    },
+    {
+      "nom": "sch\u00e9ma file interdit",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "file"
+            ],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "schema_action_interdit"
+      }
+    },
+    {
+      "nom": "sch\u00e9ma FILE interdit",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "FILE"
+            ],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "schema_action_interdit"
+      }
+    },
+    {
+      "nom": "sch\u00e9ma javascript interdit",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https",
+              "javascript"
+            ],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "schema_action_interdit"
+      }
+    },
+    {
+      "nom": "sch\u00e9ma data interdit",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "data"
+            ],
+            "hotes": [
+              "exemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "schema_action_interdit"
+      }
+    },
+    {
+      "nom": "url sans hotes",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hotes_manquants"
+      }
+    },
+    {
+      "nom": "url avec hotes vide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": []
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hotes_manquants"
+      }
+    },
+    {
+      "nom": "hotes pas un tableau",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": "exemple.fr"
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote avec chemin",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "exemple.fr/x"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote \u00e9toile seule",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "*"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote \u00e9toile point seul",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "*."
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote \u00e9toile au milieu",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "a.*.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote accentu\u00e9",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "\u00e9xemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote avec signe Kelvin",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "\u212aexemple.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote avec espace",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "a b.fr"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "hote avec port",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "url",
+            "schemas": [
+              "https"
+            ],
+            "hotes": [
+              "exemple.fr:8080"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "hote_invalide"
+      }
+    },
+    {
+      "nom": "app sans ids",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app"
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "app_id_invalide"
+      }
+    },
+    {
+      "nom": "app avec ids vide",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": []
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "app_id_invalide"
+      }
+    },
+    {
+      "nom": "app id sans point",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": [
+              "Notes"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "app_id_invalide"
+      }
+    },
+    {
+      "nom": "app id avec barre oblique",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": [
+              "../x.y"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "app_id_invalide"
+      }
+    },
+    {
+      "nom": "app id avec espace",
+      "entree": {
+        "schema": 1,
+        "id": "horloge",
+        "nom": "Horloge",
+        "version": "1.0.0",
+        "composant": "stat",
+        "formes": [
+          "small"
+        ],
+        "transport": {
+          "type": "exec",
+          "argv": [
+            "/usr/local/bin/horloge"
+          ]
+        },
+        "actions_autorisees": [
+          {
+            "type": "app",
+            "ids": [
+              "com.apple. Notes"
+            ]
+          }
+        ]
+      },
+      "attendu": {
+        "erreur": "app_id_invalide"
+      }
+    }
+  ]
+}

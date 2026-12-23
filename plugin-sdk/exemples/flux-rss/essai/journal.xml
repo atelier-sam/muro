@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flux Atom FICTIF pour `dashboard-plugin run --reponses`. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Journal de l'établi</title>
+  <updated>2026-11-24T20:00:00Z</updated>
+  <entry>
+    <title>Remettre en route une imprimante qui ne prend plus le papier</title>
+    <published>2026-11-24T20:00:00Z</published>
+    <updated>2026-11-24T21:15:00Z</updated>
+  </entry>
+  <entry>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Nettoyer un <em>ventilateur</em></div></title>
+    <updated>2026-11-20T07:45:00+01:00</updated>
+  </entry>
+</feed>

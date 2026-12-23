@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Write a plugin
+    url: https://github.com/atelier-sam/muro/blob/main/docs/plugins.en.md
+    about: Show your own data on the wall with a script, a file or a web address.
+  - name: Report a vulnerability
+    url: https://github.com/atelier-sam/muro/security/policy
+    about: Please report security problems in private.

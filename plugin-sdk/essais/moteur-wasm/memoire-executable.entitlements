@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Variante d'essai : `allow-unsigned-executable-memory` (écrire puis rendre exécutable une page ordinaire, sans
+     MAP_JIT). Wasmtime n'utilise pas MAP_JIT : c'est elle, et non `allow-jit`, que Cranelift demande sous runtime durci
+     (mesuré en V2 § 2.0, voir mesurer.sh). -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+</dict>
+</plist>

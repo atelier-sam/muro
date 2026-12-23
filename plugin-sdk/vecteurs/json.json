@@ -1,0 +1,738 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Lecteur JSON strict. attendu = {ok: {genre, valeur?}} ou {erreur: json_illisible}. 'texte' = le fichier tel quel, 'hex' = ses octets (UTF-8 invalide). genre : entier = tient dans 64 bits sign\u00e9s (hors -0), flottant = tout autre nombre.",
+  "cas": [
+    {
+      "nom": "objet vide",
+      "texte": "{}",
+      "attendu": {
+        "ok": {
+          "genre": "objet"
+        }
+      }
+    },
+    {
+      "nom": "tableau vide",
+      "texte": "[]",
+      "attendu": {
+        "ok": {
+          "genre": "tableau"
+        }
+      }
+    },
+    {
+      "nom": "entier",
+      "texte": "42",
+      "attendu": {
+        "ok": {
+          "genre": "entier"
+        }
+      }
+    },
+    {
+      "nom": "entier n\u00e9gatif",
+      "texte": "-42",
+      "attendu": {
+        "ok": {
+          "genre": "entier"
+        }
+      }
+    },
+    {
+      "nom": "z\u00e9ro",
+      "texte": "0",
+      "attendu": {
+        "ok": {
+          "genre": "entier"
+        }
+      }
+    },
+    {
+      "nom": "moins z\u00e9ro est un flottant",
+      "texte": "-0",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "flottant",
+      "texte": "4.5",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "exposant",
+      "texte": "1e2",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "exposant majuscule",
+      "texte": "1E2",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "exposant sign\u00e9",
+      "texte": "1e+2",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "exposant n\u00e9gatif",
+      "texte": "-1.5e-3",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "plus grand entier",
+      "texte": "9223372036854775807",
+      "attendu": {
+        "ok": {
+          "genre": "entier"
+        }
+      }
+    },
+    {
+      "nom": "plus petit entier",
+      "texte": "-9223372036854775808",
+      "attendu": {
+        "ok": {
+          "genre": "entier"
+        }
+      }
+    },
+    {
+      "nom": "un de plus que le plus grand entier",
+      "texte": "9223372036854775808",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "au-del\u00e0 de 64 bits non sign\u00e9s",
+      "texte": "18446744073709551616",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "vingt chiffres",
+      "texte": "99999999999999999999",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "sous-d\u00e9passement vers z\u00e9ro",
+      "texte": "1e-999",
+      "attendu": {
+        "ok": {
+          "genre": "flottant"
+        }
+      }
+    },
+    {
+      "nom": "true",
+      "texte": "true",
+      "attendu": {
+        "ok": {
+          "genre": "booleen"
+        }
+      }
+    },
+    {
+      "nom": "false",
+      "texte": "false",
+      "attendu": {
+        "ok": {
+          "genre": "booleen"
+        }
+      }
+    },
+    {
+      "nom": "null",
+      "texte": "null",
+      "attendu": {
+        "ok": {
+          "genre": "nul"
+        }
+      }
+    },
+    {
+      "nom": "cha\u00eene",
+      "texte": "\"a\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "a"
+        }
+      }
+    },
+    {
+      "nom": "\u00e9chappement unicode",
+      "texte": "\"\\u00e9\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\u00e9"
+        }
+      }
+    },
+    {
+      "nom": "paire de substituts",
+      "texte": "\"\\ud83d\\ude00\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\ud83d\ude00"
+        }
+      }
+    },
+    {
+      "nom": "\u00e9chappements simples",
+      "texte": "\"\\b\\f\\n\\r\\t\\\"\\\\\\/\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\b\f\n\r\t\"\\/"
+        }
+      }
+    },
+    {
+      "nom": "NUL \u00e9chapp\u00e9",
+      "texte": "\"\\u0000\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\u0000"
+        }
+      }
+    },
+    {
+      "nom": "hexad\u00e9cimal en majuscules",
+      "texte": "\"\\u00E9\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\u00e9"
+        }
+      }
+    },
+    {
+      "nom": "accent brut",
+      "texte": "\"\u00e9\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\u00e9"
+        }
+      }
+    },
+    {
+      "nom": "\u00e9moji brut",
+      "texte": "\"\ud83d\ude00\"",
+      "attendu": {
+        "ok": {
+          "genre": "texte",
+          "valeur": "\ud83d\ude00"
+        }
+      }
+    },
+    {
+      "nom": "espaces autour",
+      "texte": " \t\r\n{\"a\":1}\n ",
+      "attendu": {
+        "ok": {
+          "genre": "objet"
+        }
+      }
+    },
+    {
+      "nom": "imbrication 32",
+      "texte": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "attendu": {
+        "ok": {
+          "genre": "tableau"
+        }
+      }
+    },
+    {
+      "nom": "imbrication 33",
+      "texte": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "vide",
+      "texte": "",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "que des espaces",
+      "texte": "   ",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "objet non ferm\u00e9",
+      "texte": "{",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "tableau non ferm\u00e9",
+      "texte": "[1",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "virgule finale d'objet",
+      "texte": "{\"a\":1,}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "virgule finale de tableau",
+      "texte": "[1,]",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "virgule initiale",
+      "texte": "[,1]",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "deux-points manquant",
+      "texte": "{\"a\" 1}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 sans guillemets",
+      "texte": "{a:1}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "guillemets simples",
+      "texte": "{'a':1}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 non texte",
+      "texte": "{1:2}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "z\u00e9ro en t\u00eate",
+      "texte": "01",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "plus devant",
+      "texte": "+1",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "point en t\u00eate",
+      "texte": ".5",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "point final",
+      "texte": "1.",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "exposant vide",
+      "texte": "1e",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "exposant sign\u00e9 vide",
+      "texte": "1e+",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "moins seul",
+      "texte": "-",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "double moins",
+      "texte": "--1",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "hexad\u00e9cimal",
+      "texte": "0x10",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "NaN",
+      "texte": "NaN",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "Infinity",
+      "texte": "Infinity",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "moins Infinity",
+      "texte": "-Infinity",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "hors plage",
+      "texte": "1e999",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "hors plage n\u00e9gatif",
+      "texte": "-1e999",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "true tronqu\u00e9",
+      "texte": "tru",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "True majuscule",
+      "texte": "True",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "null en trop",
+      "texte": "nulll",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "true coll\u00e9",
+      "texte": "truex",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cha\u00eene non ferm\u00e9e",
+      "texte": "\"abc",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "\u00e9chappement inconnu",
+      "texte": "\"a\\x\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "\u00e9chappement tronqu\u00e9",
+      "texte": "\"a\\",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "unicode tronqu\u00e9",
+      "texte": "\"\\u12\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "unicode non hexad\u00e9cimal",
+      "texte": "\"\\u12zz\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "substitut haut isol\u00e9",
+      "texte": "\"\\ud800\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "substitut bas isol\u00e9",
+      "texte": "\"\\udc00\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "substitut haut puis ordinaire",
+      "texte": "\"\\ud800\\u0041\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "substitut haut puis texte",
+      "texte": "\"\\ud800abc\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "substituts \u00e0 l'envers",
+      "texte": "\"\\udc00\\ud800\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "tabulation brute dans une cha\u00eene",
+      "texte": "\"a\tb\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "saut de ligne brut dans une cha\u00eene",
+      "texte": "\"a\nb\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "NUL brut dans une cha\u00eene",
+      "texte": "\"a\u0000b\"",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "deux valeurs",
+      "texte": "{\"a\":1}{\"b\":2}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "valeur puis mot",
+      "texte": "{\"a\":1} x",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "deux tableaux",
+      "texte": "[1] [2]",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e",
+      "texte": "{\"a\":1,\"a\":2}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e par \u00e9chappement",
+      "texte": "{\"a\":1,\"\\u0061\":2}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e imbriqu\u00e9e",
+      "texte": "{\"x\":{\"a\":1,\"a\":2}}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "m\u00eame cl\u00e9 \u00e0 deux niveaux",
+      "texte": "{\"a\":{\"a\":1}}",
+      "attendu": {
+        "ok": {
+          "genre": "objet"
+        }
+      }
+    },
+    {
+      "nom": "marque d'ordre des octets",
+      "hex": "efbbbf7b7d",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "commentaire bloc",
+      "texte": "/* x */ {}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "commentaire ligne",
+      "texte": "// x\n{}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "espace ins\u00e9cable",
+      "texte": "\u00a0{}",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "s\u00e9parateur de ligne hors cha\u00eene",
+      "texte": "{}\u2028",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 valide (\u00e9moji)",
+      "hex": "22f09f988022",
+      "attendu": {
+        "ok": {
+          "genre": "texte"
+        }
+      }
+    },
+    {
+      "nom": "UTF-8 deux octets valide",
+      "hex": "22c3a922",
+      "attendu": {
+        "ok": {
+          "genre": "texte"
+        }
+      }
+    },
+    {
+      "nom": "UTF-8 octet de continuation seul",
+      "hex": "228022",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 deux octets tronqu\u00e9",
+      "hex": "22c322",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 surlongue",
+      "hex": "22c0af22",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 substitut encod\u00e9",
+      "hex": "22eda08022",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 au-del\u00e0 de U+10FFFF",
+      "hex": "22f490808022",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "UTF-8 octet interdit",
+      "hex": "22ff22",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "NUL brut hors cha\u00eene",
+      "hex": "7b007d",
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    }
+  ]
+}

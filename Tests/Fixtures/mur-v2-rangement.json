@@ -1,0 +1,66 @@
+{
+  "compose" : true,
+  "poses" : [
+    {
+      "colonne" : 0,
+      "forme" : "large",
+      "ligne" : 0,
+      "page" : "1",
+      "ref" : "natif.spotify"
+    },
+    {
+      "colonne" : 3,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "1",
+      "ref" : "natif.sales",
+      "version_posee" : "1.1.6"
+    },
+    {
+      "colonne" : 3,
+      "forme" : "medium",
+      "ligne" : 1,
+      "page" : "1",
+      "ref" : "natif.rdv"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "natif.services"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "natif.agents"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "tall",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "plugin.taches-lourdes#principal",
+      "version_posee" : "1.0.0"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "small",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "plugin.taches-lourdes-mini#principal",
+      "version_posee" : "1.0.0"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "tall",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "plugin.taches-lourdes-stats#principal",
+      "version_posee" : "1.0.0"
+    }
+  ],
+  "version" : 2
+}

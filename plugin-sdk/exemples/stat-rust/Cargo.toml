@@ -1,0 +1,25 @@
+[package]
+name = "stat-rust"
+description = "Exemple de plugin `stat` écrit en Rust avec le SDK : la charge du Mac, lue à chaque relecture."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "stat_rust"
+path = "src/lib.rs"
+
+[[bin]]
+name = "charge"
+path = "src/main.rs"
+
+[dependencies]
+dashboard-plugin = { path = "../../crates/dashboard-plugin" }
+
+[dev-dependencies]
+dashboard-plugin-cli = { path = "../../crates/dashboard-plugin-cli" }
+
+[lints]
+workspace = true

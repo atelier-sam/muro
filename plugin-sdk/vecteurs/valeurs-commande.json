@@ -1,0 +1,296 @@
+{
+  "schema_vecteurs": 1,
+  "description": "La valeur d'un geste (commandes à valeur, V1.7) : un paramètre {type, min, max, pas}, un geste (un nombre quelconque, ou nan/inf/-inf en texte), et la valeur que l'HÔTE en tire : bornée à [min, max], posée sur la grille min + k x pas (k entier, jamais au-delà de la dernière marche entière), arrondie moitié vers le haut, exacte au millième pour un décimal. Chaque attendu a été calculé À LA MAIN (marches = floor((geste - min) / pas + 0,5)), pas rendu par le code. Un paramètre mal déclaré est refusé sous le code commande_invalide.",
+  "cas": [
+    {
+      "nom": "entier 0-100 pas 1 : un geste juste",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 63,
+      "attendu": {"valeur": 63, "texte": "63"}
+    },
+    {
+      "nom": "entier pas 1 : 62,5 monte à 63 (moitié vers le haut)",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 62.5,
+      "attendu": {"valeur": 63, "texte": "63"}
+    },
+    {
+      "nom": "entier pas 1 : 62,4999 reste à 62",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 62.4999,
+      "attendu": {"valeur": 62, "texte": "62"}
+    },
+    {
+      "nom": "entier : sous le minimum, le minimum",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": -5,
+      "attendu": {"valeur": 0, "texte": "0"}
+    },
+    {
+      "nom": "entier : au-dessus du maximum, le maximum",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 140,
+      "attendu": {"valeur": 100, "texte": "100"}
+    },
+    {
+      "nom": "entier : un geste absurde (1e300) ne sort jamais du maximum",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 1e300,
+      "attendu": {"valeur": 100, "texte": "100"}
+    },
+    {
+      "nom": "entier : un geste absurde négatif (-1e300) tombe au minimum",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": -1e300,
+      "attendu": {"valeur": 0, "texte": "0"}
+    },
+    {
+      "nom": "entier : les deux bornes exactes",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste": 100,
+      "attendu": {"valeur": 100, "texte": "100"}
+    },
+    {
+      "nom": "entier pas 5 : 63 se pose sur 65",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5},
+      "geste": 63,
+      "attendu": {"valeur": 65, "texte": "65"}
+    },
+    {
+      "nom": "entier pas 5 : 62 se pose sur 60",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5},
+      "geste": 62,
+      "attendu": {"valeur": 60, "texte": "60"}
+    },
+    {
+      "nom": "entier pas 5 : 62,5 est pile entre deux marches, il monte",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5},
+      "geste": 62.5,
+      "attendu": {"valeur": 65, "texte": "65"}
+    },
+    {
+      "nom": "entier pas 5 : 97,4 reste à 95",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5},
+      "geste": 97.4,
+      "attendu": {"valeur": 95, "texte": "95"}
+    },
+    {
+      "nom": "entier pas 5 : 97,5 monte à 100",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 5},
+      "geste": 97.5,
+      "attendu": {"valeur": 100, "texte": "100"}
+    },
+    {
+      "nom": "entier pas 7 : le maximum n'est pas une marche, la dernière est 98",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 7},
+      "geste": 100,
+      "attendu": {"valeur": 98, "texte": "98"}
+    },
+    {
+      "nom": "entier pas 7 : 99 ne dépasse pas la dernière marche",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 7},
+      "geste": 99,
+      "attendu": {"valeur": 98, "texte": "98"}
+    },
+    {
+      "nom": "entier min 10 : la grille part du minimum, pas de zéro (14 -> 10)",
+      "parametre": {"type": "entier", "min": 10, "max": 90, "pas": 10},
+      "geste": 14,
+      "attendu": {"valeur": 10, "texte": "10"}
+    },
+    {
+      "nom": "entier min 10 : 15 est pile entre 10 et 20, il monte",
+      "parametre": {"type": "entier", "min": 10, "max": 90, "pas": 10},
+      "geste": 15,
+      "attendu": {"valeur": 20, "texte": "20"}
+    },
+    {
+      "nom": "entier min 10 : 95 tombe sur le maximum 90",
+      "parametre": {"type": "entier", "min": 10, "max": 90, "pas": 10},
+      "geste": 95,
+      "attendu": {"valeur": 90, "texte": "90"}
+    },
+    {
+      "nom": "entier à bornes négatives : -26 se pose sur -30",
+      "parametre": {"type": "entier", "min": -50, "max": 50, "pas": 10},
+      "geste": -26,
+      "attendu": {"valeur": -30, "texte": "-30"}
+    },
+    {
+      "nom": "entier à bornes négatives : 4 se pose sur 0",
+      "parametre": {"type": "entier", "min": -50, "max": 50, "pas": 10},
+      "geste": 4,
+      "attendu": {"valeur": 0, "texte": "0"}
+    },
+    {
+      "nom": "décimal 7-28 pas 0,5 (thermostat) : 20,26 se pose sur 20,5",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 20.26,
+      "attendu": {"valeur": 20.5, "texte": "20.5"}
+    },
+    {
+      "nom": "décimal pas 0,5 : 20,25 est pile entre 20 et 20,5, il monte",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 20.25,
+      "attendu": {"valeur": 20.5, "texte": "20.5"}
+    },
+    {
+      "nom": "décimal pas 0,5 : 20,24 retombe sur 20 (écrit sans zéro inutile)",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 20.24,
+      "attendu": {"valeur": 20, "texte": "20"}
+    },
+    {
+      "nom": "décimal pas 0,5 : 19,999 est 20, pas 19.999",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 19.999,
+      "attendu": {"valeur": 20, "texte": "20"}
+    },
+    {
+      "nom": "décimal : sous le minimum, 7",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 6,
+      "attendu": {"valeur": 7, "texte": "7"}
+    },
+    {
+      "nom": "décimal : au-dessus du maximum, 28",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste": 30,
+      "attendu": {"valeur": 28, "texte": "28"}
+    },
+    {
+      "nom": "décimal à bornes négatives : -0,2 se pose sur -0,25",
+      "parametre": {"type": "decimal", "min": -1, "max": 1, "pas": 0.25},
+      "geste": -0.2,
+      "attendu": {"valeur": -0.25, "texte": "-0.25"}
+    },
+    {
+      "nom": "décimal à bornes négatives : -0,1 se pose sur 0 (jamais « -0 »)",
+      "parametre": {"type": "decimal", "min": -1, "max": 1, "pas": 0.25},
+      "geste": -0.1,
+      "attendu": {"valeur": 0, "texte": "0"}
+    },
+    {
+      "nom": "décimal à bornes négatives : 0,99 se pose sur le maximum",
+      "parametre": {"type": "decimal", "min": -1, "max": 1, "pas": 0.25},
+      "geste": 0.99,
+      "attendu": {"valeur": 1, "texte": "1"}
+    },
+    {
+      "nom": "décimal au millième : 0,1234 se pose sur 0,123",
+      "parametre": {"type": "decimal", "min": 0, "max": 1, "pas": 0.001},
+      "geste": 0.1234,
+      "attendu": {"valeur": 0.123, "texte": "0.123"}
+    },
+    {
+      "nom": "un geste non numérique (NaN) est refusé, jamais borné",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste_texte": "nan",
+      "attendu": {"refus": "geste_non_fini"}
+    },
+    {
+      "nom": "un geste infini est refusé, jamais borné au maximum",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1},
+      "geste_texte": "inf",
+      "attendu": {"refus": "geste_non_fini"}
+    },
+    {
+      "nom": "un geste infini négatif est refusé, jamais borné au minimum",
+      "parametre": {"type": "decimal", "min": 7, "max": 28, "pas": 0.5},
+      "geste_texte": "-inf",
+      "attendu": {"refus": "geste_non_fini"}
+    },
+    {
+      "nom": "déclaration : un pas nul",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 0},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un pas négatif",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": -5},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : min égal à max",
+      "parametre": {"type": "entier", "min": 50, "max": 50, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : min au-dessus de max",
+      "parametre": {"type": "entier", "min": 100, "max": 0, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un pas plus grand que la plage",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 101},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un pas égal à la plage est permis (deux marches : min et max)",
+      "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 100},
+      "geste": 60,
+      "attendu": {"valeur": 100, "texte": "100"}
+    },
+    {
+      "nom": "déclaration : un entier à borne décimale",
+      "parametre": {"type": "entier", "min": 0.5, "max": 100, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un entier écrit 100.0 n'est pas un entier",
+      "parametre_texte": "{\"type\": \"entier\", \"min\": 0, \"max\": 100.0, \"pas\": 1}",
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un décimal à quatre décimales (jamais arrondi en silence)",
+      "parametre": {"type": "decimal", "min": 0, "max": 100, "pas": 0.0005},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : une borne au-delà d'un million",
+      "parametre": {"type": "entier", "min": 0, "max": 1000001, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : le plus petit entier de 64 bits ne fait pas déborder le calcul des bornes",
+      "parametre_texte": "{\"type\": \"entier\", \"min\": -9223372036854775808, \"max\": 0, \"pas\": 1}",
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : le plus grand entier de 64 bits non plus",
+      "parametre_texte": "{\"type\": \"entier\", \"min\": 0, \"max\": 9223372036854775807, \"pas\": 9223372036854775807}",
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un million exactement est permis",
+      "parametre": {"type": "entier", "min": -1000000, "max": 1000000, "pas": 1000},
+      "geste": 123456,
+      "attendu": {"valeur": 123000, "texte": "123000"}
+    },
+    {
+      "nom": "déclaration : un type inconnu",
+      "parametre": {"type": "texte", "min": 0, "max": 1, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un type manquant",
+      "parametre": {"min": 0, "max": 1, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : une borne écrite en texte",
+      "parametre": {"type": "entier", "min": "0", "max": 100, "pas": 1},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : un pas manquant",
+      "parametre": {"type": "entier", "min": 0, "max": 100},
+      "attendu": {"erreur": "commande_invalide"}
+    },
+    {
+      "nom": "déclaration : le paramètre n'est pas un objet",
+      "parametre": 5,
+      "attendu": {"erreur": "commande_invalide"}
+    }
+  ]
+}

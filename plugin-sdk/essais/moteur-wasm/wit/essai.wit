@@ -1,0 +1,8 @@
+// Interface JETABLE du banc V2 § 2.0 : juste de quoi mesurer un rendu type (un appel qui entre, un import qui sort).
+// Ce n'est PAS l'interface `dashboard:plugin` : celle-là s'écrira à la phase 2.1, après les décisions de contrat.
+package essai:moteur@0.0.0;
+
+world essai {
+  import journal: func(msg: string);
+  export rendre: func(config: string) -> result<string, string>;
+}

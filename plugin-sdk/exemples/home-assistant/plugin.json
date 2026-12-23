@@ -1,0 +1,49 @@
+{
+  "schema": 2,
+  "id": "home-assistant",
+  "nom": "Home Assistant",
+  "version": "0.1.0",
+  "composant": "list",
+  "formes": ["medium", "tall", "wide", "large"],
+  "transport": {
+    "type": "wasm",
+    "module": "home-assistant.wasm",
+    "entetes": { "Authorization": "Bearer {secret.ha_token}" }
+  },
+  "relecture_s": 60,
+  "actions_autorisees": [],
+  "reglages": [
+    { "cle": "serveur", "type": "adresse", "libelle": "Serveur Home Assistant", "requis": true },
+    { "cle": "lampe", "type": "texte", "libelle": "Lampe (light.…)", "requis": true },
+    { "cle": "prise", "type": "texte", "libelle": "Prise (switch.…)" },
+    { "cle": "capteur", "type": "texte", "libelle": "Capteur (sensor.…)" },
+    { "cle": "scene_calme", "type": "texte", "libelle": "Scène « Calme » (scene.…)" },
+    { "cle": "scene_soiree", "type": "texte", "libelle": "Scène « Soirée » (scene.…)" }
+  ],
+  "secrets": [
+    { "nom": "ha_token", "libelle": "Jeton Home Assistant", "hotes": "adresse:serveur" }
+  ],
+  "commandes": [
+    { "id": "basculer_lampe", "libelle": "Basculer", "methode": "POST",
+      "url": "http://{reglage.serveur}/api/services/light/toggle",
+      "corps": { "entity_id": "{reglage.lampe}" },
+      "entetes": { "Authorization": "Bearer {secret.ha_token}" } },
+    { "id": "regler_lampe", "libelle": "Luminosité", "methode": "POST",
+      "url": "http://{reglage.serveur}/api/services/light/turn_on",
+      "corps": { "entity_id": "{reglage.lampe}", "brightness_pct": "{valeur.niveau}" },
+      "entetes": { "Authorization": "Bearer {secret.ha_token}" },
+      "parametres": { "niveau": { "type": "entier", "min": 0, "max": 100, "pas": 1 } } },
+    { "id": "basculer_prise", "libelle": "Basculer", "methode": "POST",
+      "url": "http://{reglage.serveur}/api/services/switch/toggle",
+      "corps": { "entity_id": "{reglage.prise}" },
+      "entetes": { "Authorization": "Bearer {secret.ha_token}" } },
+    { "id": "scene_calme", "libelle": "Calme", "methode": "POST",
+      "url": "http://{reglage.serveur}/api/services/scene/turn_on",
+      "corps": { "entity_id": "{reglage.scene_calme}" },
+      "entetes": { "Authorization": "Bearer {secret.ha_token}" } },
+    { "id": "scene_soiree", "libelle": "Soirée", "methode": "POST",
+      "url": "http://{reglage.serveur}/api/services/scene/turn_on",
+      "corps": { "entity_id": "{reglage.scene_soiree}" },
+      "entetes": { "Authorization": "Bearer {secret.ha_token}" } }
+  ]
+}

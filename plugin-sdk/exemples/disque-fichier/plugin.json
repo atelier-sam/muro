@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "disque",
+  "nom": "Disque du Mac",
+  "version": "0.1.0",
+  "composant": "gauge",
+  "formes": ["small", "medium"],
+  "transport": { "type": "file", "chemin": "{dossier}/reponse.json" },
+  "relecture_s": 300,
+  "actions_autorisees": []
+}

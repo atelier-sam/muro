@@ -1,0 +1,17 @@
+name: Idea
+description: A card, a source or a change you would like.
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to see on your wall?
+      description: Describe the moment when you would look at it. English or French.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where does the data come from?
+      description: An app, a file, a website, a device. A plugin may already be able to read it.

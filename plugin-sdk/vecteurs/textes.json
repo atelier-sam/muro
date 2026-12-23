@@ -1,0 +1,216 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Assainissement d'un texte de plugin : bornes en scalaires Unicode, contr\u00f4les et marques de sens d'\u00e9criture retir\u00e9s.",
+  "cas": [
+    {
+      "nom": "simple",
+      "entree": "Bonjour",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "Bonjour"
+    },
+    {
+      "nom": "espaces de bord",
+      "entree": "  Bonjour  ",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "Bonjour"
+    },
+    {
+      "nom": "tabulation devient espace",
+      "entree": "a\tb",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "saut de ligne devient espace",
+      "entree": "a\nb",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "CRLF devient une espace",
+      "entree": "a\r\nb",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "CR seul devient une espace",
+      "entree": "a\rb",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "NUL devient espace",
+      "entree": "a\u0000b",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "inversion de sens retir\u00e9e",
+      "entree": "exe\u202etxt.fdp",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "exetxt.fdp"
+    },
+    {
+      "nom": "isolat de sens retir\u00e9",
+      "entree": "a\u2066b\u2069c",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "abc"
+    },
+    {
+      "nom": "marque gauche-droite retir\u00e9e",
+      "entree": "a\u200eb\u200fc",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "abc"
+    },
+    {
+      "nom": "espace de largeur nulle retir\u00e9e",
+      "entree": "a\u200bb\u2060c\ufeffd",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "abcd"
+    },
+    {
+      "nom": "marque arabe retir\u00e9e",
+      "entree": "a\u061cb",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "ab"
+    },
+    {
+      "nom": "s\u00e9parateur de ligne U+2028",
+      "entree": "a\u2028b",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "s\u00e9parateur de paragraphe U+2029",
+      "entree": "a\u2029b",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "contr\u00f4le C1",
+      "entree": "a\u0085b",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "a b"
+    },
+    {
+      "nom": "jointure conserv\u00e9e",
+      "entree": "\ud83d\udc68\u200d\ud83d\udc69",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "\ud83d\udc68\u200d\ud83d\udc69"
+    },
+    {
+      "nom": "accents conserv\u00e9s",
+      "entree": "R\u00e9par\u00e9 \u00e0 l'atelier",
+      "max": 32,
+      "multiligne": false,
+      "attendu": "R\u00e9par\u00e9 \u00e0 l'atelier"
+    },
+    {
+      "nom": "pile \u00e0 la borne",
+      "entree": "abcdefgh",
+      "max": 8,
+      "multiligne": false,
+      "attendu": "abcdefgh"
+    },
+    {
+      "nom": "une de trop",
+      "entree": "abcdefghi",
+      "max": 8,
+      "multiligne": false,
+      "attendu": "abcdefg\u2026"
+    },
+    {
+      "nom": "coupe sur une espace",
+      "entree": "abcdef  ghijk",
+      "max": 8,
+      "multiligne": false,
+      "attendu": "abcdef\u2026"
+    },
+    {
+      "nom": "borne de 1",
+      "entree": "abc",
+      "max": 1,
+      "multiligne": false,
+      "attendu": "\u2026"
+    },
+    {
+      "nom": "vide",
+      "entree": "",
+      "max": 8,
+      "multiligne": false,
+      "attendu": ""
+    },
+    {
+      "nom": "que des espaces",
+      "entree": "   \t ",
+      "max": 8,
+      "multiligne": false,
+      "attendu": ""
+    },
+    {
+      "nom": "multiligne garde LF",
+      "entree": "a\nb",
+      "max": 32,
+      "multiligne": true,
+      "attendu": "a\nb"
+    },
+    {
+      "nom": "multiligne CRLF devient LF",
+      "entree": "a\r\nb",
+      "max": 32,
+      "multiligne": true,
+      "attendu": "a\nb"
+    },
+    {
+      "nom": "multiligne CR devient LF",
+      "entree": "a\rb",
+      "max": 32,
+      "multiligne": true,
+      "attendu": "a\nb"
+    },
+    {
+      "nom": "multiligne retire les lignes vides de bord",
+      "entree": "\n\na\nb\n\n",
+      "max": 32,
+      "multiligne": true,
+      "attendu": "a\nb"
+    },
+    {
+      "nom": "multiligne contr\u00f4le devient espace",
+      "entree": "a\u0000b\nc",
+      "max": 32,
+      "multiligne": true,
+      "attendu": "a b\nc"
+    },
+    {
+      "nom": "multiligne tronque sans laisser de saut",
+      "entree": "abcd\nefgh",
+      "max": 6,
+      "multiligne": true,
+      "attendu": "abcd\u2026"
+    },
+    {
+      "nom": "Markdown laiss\u00e9 tel quel",
+      "entree": "**gras** [lien](https://pirate.fr)",
+      "max": 64,
+      "multiligne": false,
+      "attendu": "**gras** [lien](https://pirate.fr)"
+    }
+  ]
+}

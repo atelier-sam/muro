@@ -1,0 +1,505 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Un THÈME en jetons (V1 §1.4). Chaque cas part d'un fichier de plugin-sdk/exemples/themes/<base>.theme.json (atelier ou ardoise), y applique des `modifs` ({chemin: [...], valeur} pose, {chemin: [...], supprime: true} retire), ou donne un `texte` / un `hex` bruts, ou ajoute `espaces` blancs à la fin (taille). `attendu` = {ok: true, nom, titres, corps, hex: {\"mode.jeton\": \"#RRGGBB[AA]\"}} ou {ok: false, code, phrase?}. Quand `phrase` est donnée, les DEUX lecteurs (Rust, Swift) la rendent mot pour mot. `attendu.version` (facultatif) : la version de CE thème (SemVer 2.0 strict, `$extensions` → `fr.atelier-sam.dashboard` → `version`, jamais `theme` qui est la version du FORMAT), ou null = « non versionné ».",
+  "cas": [
+    {
+      "nom": "l'Atelier tel qu'il est écrit",
+      "base": "atelier",
+      "attendu": { "ok": true, "nom": "Atelier", "version": "1.0.6", "titres": "Inter", "corps": "Inter",
+        "hex": { "clair.fond": "#F6F1EA", "clair.accent": "#D84D2B", "clair.trait": "#26201A1F", "clair.ombre": "#000000", "sombre.fond": "#14110D", "sombre.accent": "#E86A47", "sombre.trait": "#F3EDE41F" } }
+    },
+    {
+      "nom": "un autre thème, avec deux autres familles",
+      "base": "ardoise",
+      "attendu": { "ok": true, "nom": "Ardoise", "version": "1.0.0", "titres": "Playfair Display", "corps": "Poppins",
+        "hex": { "clair.fond": "#EEF1F5", "clair.ombre": "#0B1630", "sombre.accent": "#6AA9F0" } }
+    },
+    {
+      "nom": "une opacité à mi-course s'arrondit à 8 bits (127,5 devient 128)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "trait", "$value", "alpha"], "valeur": 0.5 }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.trait": "#26201A80" } }
+    },
+    {
+      "nom": "les composantes s'arrondissent à 8 bits : 0,9647 est F6",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "components", 0], "valeur": 0.9647 }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "hex facultatif",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.9647058823529412, 0.9450980392156862, 0.9176470588235294] } }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "hex en minuscules, accepté s'il dit la même chose",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "hex"], "valeur": "#f6f1ea" }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "un nom de quarante caractères accentués (40 scalaires, pas 40 octets)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "valeur": "Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùç" }],
+      "attendu": { "ok": true, "nom": "Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùç", "titres": "Inter", "corps": "Inter", "hex": {} }
+    },
+    {
+      "nom": "un jeton peut porter sa description DTCG",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$description"], "valeur": "le fond du mur" }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "texte sur fond : 4,54 passe (gris 76 sur blanc)",
+      "base": "atelier",
+      "modifs": [
+        { "chemin": ["clair", "fond", "$value"], "valeur": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+        { "chemin": ["clair", "surface", "$value"], "valeur": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+        { "chemin": ["clair", "texte", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.4627450980392157, 0.4627450980392157, 0.4627450980392157] } },
+        { "chemin": ["clair", "texte-secondaire", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.4627450980392157, 0.4627450980392157, 0.4627450980392157] } }
+      ],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.texte": "#767676", "clair.fond": "#FFFFFF" } }
+    },
+    {
+      "nom": "texte sur fond : 4,48 refusé (gris 77 sur blanc), tronqué à 4,4",
+      "base": "atelier",
+      "modifs": [
+        { "chemin": ["clair", "fond", "$value"], "valeur": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+        { "chemin": ["clair", "surface", "$value"], "valeur": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+        { "chemin": ["clair", "texte", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.4666666666666667, 0.4666666666666667, 0.4666666666666667] } }
+      ],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « texte » sur « fond » est de 4,4:1 en clair ; il en faut au moins 4,5:1." }
+    },
+    {
+      "nom": "texte sur surface : une surface sombre sous un texte sombre",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "surface", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.2901960784313726, 0.2901960784313726, 0.2901960784313726] } }],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « texte » sur « surface » est de 1,8:1 en clair ; il en faut au moins 4,5:1." }
+    },
+    {
+      "nom": "texte secondaire sur surface : un gris trop clair",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "texte-secondaire", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.7333333333333333, 0.7333333333333333, 0.7333333333333333] } }],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « texte-secondaire » sur « surface » est de 1,8:1 en clair ; il en faut au moins 4,5:1." }
+    },
+    {
+      "nom": "accent sur fond : 3,03 passe (gris 8B)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "accent", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.5450980392156862, 0.5450980392156862, 0.5450980392156862] } }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.accent": "#8B8B8B" } }
+    },
+    {
+      "nom": "accent sur fond : 2,99 refusé (gris 8C), tronqué à 2,9",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "accent", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.5490196078431373, 0.5490196078431373, 0.5490196078431373] } }],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « accent » sur « fond » est de 2,9:1 en clair ; il en faut au moins 3,0:1." }
+    },
+    {
+      "nom": "accent presque de la couleur du fond",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "accent", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.9411764705882353, 0.9098039215686274, 0.8470588235294118] } }],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « accent » sur « fond » est de 1,0:1 en clair ; il en faut au moins 3,0:1." }
+    },
+    {
+      "nom": "le mode sombre est jugé aussi",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["sombre", "texte", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.1] } }],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « texte » sur « fond » est de 1,0:1 en sombre ; il en faut au moins 4,5:1." }
+    },
+    {
+      "nom": "deux défauts de contraste : le clair est dit avant le sombre",
+      "base": "atelier",
+      "modifs": [
+        { "chemin": ["clair", "accent", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.9411764705882353, 0.9098039215686274, 0.8470588235294118] } },
+        { "chemin": ["sombre", "texte", "$value"], "valeur": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.1] } }
+      ],
+      "attendu": { "ok": false, "code": "theme_contraste_insuffisant", "phrase": "Le contraste de « accent » sur « fond » est de 1,0:1 en clair ; il en faut au moins 3,0:1." }
+    },
+    {
+      "nom": "un jeton manque dans le clair",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_jeton_manquant", "phrase": "Il manque « fond » dans « clair »." }
+    },
+    {
+      "nom": "un jeton manque dans le sombre (le dernier)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["sombre", "ombre"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_jeton_manquant", "phrase": "Il manque « ombre » dans « sombre »." }
+    },
+    {
+      "nom": "deux jetons manquent : le premier dans l'ordre des jetons est dit (alerte avant danger)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "danger"], "supprime": true }, { "chemin": ["clair", "alerte"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_jeton_manquant", "phrase": "Il manque « alerte » dans « clair »." }
+    },
+    {
+      "nom": "un jeton qu'aucun écran ne lit est refusé, pas ignoré",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "bordure"], "valeur": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0, 0, 0] } } }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : clé inconnue « bordure » dans « clair »." }
+    },
+    {
+      "nom": "clé inconnue à la racine",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["scripts"], "valeur": ["rm -rf"] }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : clé inconnue « scripts » dans le thème." }
+    },
+    {
+      "nom": "clé inconnue ET jeton manquant : la clé inconnue d'abord",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond"], "supprime": true }, { "chemin": ["clair", "zzz"], "valeur": 1 }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "deux clés inconnues : la première dans l'ordre des octets",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["zzz"], "valeur": 1 }, { "chemin": ["aaa"], "valeur": 1 }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : clé inconnue « aaa » dans le thème." }
+    },
+    {
+      "nom": "le groupe sombre manque",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["sombre"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : le groupe « sombre » manque." }
+    },
+    {
+      "nom": "le groupe clair n'est pas un objet",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair"], "valeur": "clair" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le nom manque",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le nom est vide",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "valeur": "" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le nom a quarante et un caractères",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "valeur": "Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ Éàùçœ" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le nom a un retour à la ligne",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "valeur": "Deux\nlignes" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le nom a une espace au bord",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$description"], "valeur": " Atelier" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "la version du format manque",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "la version du thème : du SemVer 2.0 avec préversion et construction",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "1.2.3-rc.1+b5" }],
+      "attendu": { "ok": true, "nom": "Atelier", "version": "1.2.3-rc.1+b5", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "la version du thème est facultative : absente, le thème est valide et « non versionné »",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "supprime": true }],
+      "attendu": { "ok": true, "nom": "Atelier", "version": null, "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" } }
+    },
+    {
+      "nom": "la version du thème : « v1 » est refusée, et la phrase la nomme",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "v1" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version « v1 » n'est pas du SemVer 2.0 : retire le « v » du début." }
+    },
+    {
+      "nom": "la version du thème : « 1.0 » est refusée",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "1.0" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version « 1.0 » n'est pas du SemVer 2.0 : il faut trois nombres séparés par des points, comme 1.2.3." }
+    },
+    {
+      "nom": "la version du thème : « beta » est refusée",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "beta" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version « beta » n'est pas du SemVer 2.0 : il faut trois nombres séparés par des points, comme 1.2.3." }
+    },
+    {
+      "nom": "la version du thème : un zéro de tête est refusé",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "01.0.0" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version « 01.0.0 » n'est pas du SemVer 2.0 : un nombre ne commence pas par un zéro (1, pas 01)." }
+    },
+    {
+      "nom": "la version du thème : un texte vide est refusé (écrite, elle doit être une version)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version «  » n'est pas du SemVer 2.0 : la version est vide." }
+    },
+    {
+      "nom": "la version du thème : un nombre n'est pas un texte",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": 1 }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : « version » s'écrit entre guillemets, comme \"1.0.0\"." }
+    },
+    {
+      "nom": "la version du thème : trop longue, la phrase n'en cite que 40 caractères",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "version"], "valeur": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : la version « xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx » n'est pas du SemVer 2.0 : la version dépasse 64 caractères." }
+    },
+    {
+      "nom": "la version du thème : une clé voisine est toujours refusée",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "auteur"], "valeur": "moi" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "une version plus récente que celle du Dashboard",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "theme"], "valeur": 2 }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : ce thème est d'une version plus récente (v2) que celle de ce Dashboard (v1)." }
+    },
+    {
+      "nom": "la version est un texte",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "theme"], "valeur": "1" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "la version est zéro",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "theme"], "valeur": 0 }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "une autre extension, ignorée par personne : refusée",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "com.exemple.autre"], "valeur": {} }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "le groupe typo manque",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "typo : une troisième famille",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "mono"], "valeur": { "$type": "fontFamily", "$value": "Inter" } }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "typo : le corps manque",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "corps"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "typo : un mauvais $type",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "titres", "$type"], "valeur": "color" }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "typo : une liste de familles (une seule, jamais de repli)",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "corps", "$value"], "valeur": ["Inter", "Poppins"] }],
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "une famille qui n'est pas embarquée",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "titres", "$value"], "valeur": "Helvetica" }],
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Helvetica » (« titres ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+    },
+    {
+      "nom": "la casse compte : « inter » n'est pas « Inter »",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "corps", "$value"], "valeur": "inter" }],
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « inter » (« corps ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+    },
+    {
+      "nom": "une pile de repli n'est pas une famille",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "corps", "$value"], "valeur": "Poppins, sans-serif" }],
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Poppins, sans-serif » (« corps ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+    },
+    {
+      "nom": "une famille vide",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["typo", "titres", "$value"], "valeur": "" }],
+      "attendu": { "ok": false, "code": "theme_police_refusee" }
+    },
+    {
+      "nom": "couleur : un mauvais $type",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$type"], "valeur": "dimension" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide", "phrase": "La couleur « clair.fond » n'est pas valable : « $type » doit valoir « color »." }
+    },
+    {
+      "nom": "couleur : un autre espace de couleur",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "colorSpace"], "valeur": "display-p3" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide", "phrase": "La couleur « clair.fond » n'est pas valable : « colorSpace » doit valoir « srgb »." }
+    },
+    {
+      "nom": "couleur : deux composantes seulement",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "components"], "valeur": [0.9, 0.9] }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : une composante au-dessus de 1",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "components", 1], "valeur": 1.5 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide", "phrase": "La couleur « clair.fond » n'est pas valable : chaque composante est un nombre entre 0 et 1." }
+    },
+    {
+      "nom": "couleur : une composante négative",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "components", 2], "valeur": -0.1 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : une composante en texte",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "components", 0], "valeur": "0.5" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : une opacité au-dessus de 1",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "trait", "$value", "alpha"], "valeur": 2 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : « hex » dit autre chose que les composantes",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "hex"], "valeur": "#000000" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide", "phrase": "La couleur « clair.fond » n'est pas valable : « hex » dit autre chose que « components »." }
+    },
+    {
+      "nom": "couleur : « hex » à huit chiffres",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "hex"], "valeur": "#F6F1EAFF" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : « hex » qui n'est pas un texte",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "hex"], "valeur": 16118250 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : un fond translucide ne se juge pas",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "alpha"], "valeur": 0.5 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide", "phrase": "La couleur « clair.fond » n'est pas valable : cette couleur doit être opaque." }
+    },
+    {
+      "nom": "couleur : le texte tertiaire est opaque aussi",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["sombre", "texte-tertiaire", "$value", "alpha"], "valeur": 0.9 }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : l'ombre peut être translucide",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["sombre", "ombre", "$value"], "valeur": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 0.5 } }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "sombre.ombre": "#00000080" } }
+    },
+    {
+      "nom": "couleur : une clé inconnue dans la valeur",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value", "css"], "valeur": "red" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : une clé inconnue dans le jeton",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$deprecated"], "valeur": true }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : un jeton qui est un texte",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond"], "valeur": "#F6F1EA" }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "couleur : pas de $value",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["clair", "fond", "$value"], "supprime": true }],
+      "attendu": { "ok": false, "code": "theme_couleur_invalide" }
+    },
+    {
+      "nom": "JSON : une accolade ouverte",
+      "texte": "{",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "JSON : une clé dupliquée (le premier lecteur garde la première, l'autre la dernière : refusé)",
+      "texte": "{\"$description\":\"A\",\"$description\":\"B\"}",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "JSON : de l'UTF-8 invalide",
+      "hex": "7b2224ff227d",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "JSON : la racine est une liste",
+      "texte": "[]",
+      "attendu": { "ok": false, "code": "theme_invalide" }
+    },
+    {
+      "nom": "JSON : une virgule finale",
+      "texte": "{\"$description\":\"A\",}",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "chorégraphie : la clé facultative de l'extension est permise, ses effets valables sont retenus",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "choregraphie"], "valeur": { "apparition": "montee", "arret": "fondu", "pause": "assoupissement" } }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" }, "choregraphie": { "apparition": "montee", "arret": "fondu", "pause": "assoupissement" } }
+    },
+    {
+      "nom": "chorégraphie : un moment ou un effet inconnu ne refuse jamais le thème",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "choregraphie"], "valeur": { "fin": "fondu", "lecture": "eclair", "changement": "aucun" } }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" }, "choregraphie": { "changement": "aucun" } }
+    },
+    {
+      "nom": "chorégraphie : une liste à la place de l'objet est ignorée, le thème sert",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "choregraphie"], "valeur": ["eveil"] }],
+      "attendu": { "ok": true, "nom": "Atelier", "titres": "Inter", "corps": "Inter", "hex": { "clair.fond": "#F6F1EA" }, "choregraphie": {} }
+    },
+    {
+      "nom": "chorégraphie : la clé n'est permise que dans l'extension du Dashboard, pas à la racine",
+      "base": "atelier",
+      "modifs": [{ "chemin": ["choregraphie"], "valeur": { "lecture": "releve" } }],
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : clé inconnue « choregraphie » dans le thème." }
+    },
+    {
+      "nom": "taille : un thème de plus de 16 Ko",
+      "base": "atelier",
+      "espaces": 17000,
+      "attendu": { "ok": false, "code": "taille_excessive" }
+    }
+  ]
+}

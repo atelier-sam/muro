@@ -1,0 +1,698 @@
+{
+  "$defs": {
+    "Abonnement": {
+      "description": "Le temps réel d'un plugin : un serveur que l'hôte écoute, avec un jeton cité par son nom.",
+      "properties": {
+        "attributs": {
+          "description": "Les attributs d'entité que le plugin lit (douze au plus) : l'hôte ne garde que l'état et ceux-là.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "hote": {
+          "description": "Le site : un site exact (`nas.local:8123`) ou `adresse:<cle>` (le réglage de type adresse de l'exemplaire).",
+          "type": "string"
+        },
+        "secret": {
+          "description": "Le nom d'un jeton déclaré dans `secrets` du même manifeste, dont les sites incluent `hote`.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "securise": {
+          "description": "`wss` plutôt que `ws` (le serveur est en HTTPS).",
+          "type": "boolean"
+        },
+        "type": {
+          "description": "Le seul type connu : `homeassistant`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "hote",
+        "secret",
+        "securise",
+        "attributs"
+      ],
+      "type": "object"
+    },
+    "ActionAutorisee": {
+      "description": "Une action déclarée dans `actions_autorisees`. Le manifeste fixe les schémas, les sites et les applications ;\nla réponse ne fait que choisir parmi eux.",
+      "oneOf": [
+        {
+          "description": "Une adresse : son schéma est dans `schemas`, son site dans `hotes` (`*.exemple.fr` couvre les\nsous-domaines, jamais le domaine lui-même).",
+          "properties": {
+            "hotes": {
+              "description": "Les sites permis.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "schemas": {
+              "description": "Les schémas permis (`https`, `obsidian`…). Jamais `file`, `javascript`, `data`, `vbscript`, `blob`, `about`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "schemas",
+            "hotes"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "L'ouverture d'une application, par identifiant de paquet.",
+          "properties": {
+            "ids": {
+              "description": "Les identifiants de paquet permis (`com.apple.Notes`).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "app",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "ids"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Commande": {
+      "description": "Une commande déclarée : ce que le bouton fera, écrit d'avance dans le manifeste.",
+      "properties": {
+        "corps": {
+          "description": "Le corps JSON (objet ou liste) : ses chaînes peuvent citer `{reglage.cle}` et `{valeur.nom}`. Absent = pas de corps."
+        },
+        "entetes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Les en-têtes de la requête (huit au plus) : nom → modèle de valeur, comme ceux d'un transport `http`.",
+          "type": "object"
+        },
+        "id": {
+          "description": "Minuscules, chiffres et tiret bas, une lettre en tête, 32 au plus : c'est ce qu'une réponse cite\n(`{\"type\": \"commande\", \"id\": \"basculer\"}`).",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "libelle": {
+          "description": "Le texte du bouton (24 caractères au plus) : celui du manifeste, jamais un texte de la réponse.",
+          "type": "string"
+        },
+        "methode": {
+          "$ref": "#/$defs/Methode",
+          "description": "`POST` ou `PUT`."
+        },
+        "parametres": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SchemaParametre"
+          },
+          "description": "La valeur d'un geste (V1.7) : un seul paramètre au plus, que le corps cite par `{valeur.nom}`. L'hôte le borne\net l'arrondit au pas avant de l'écrire. Absent = commande ordinaire (un bouton).",
+          "type": "object"
+        },
+        "url": {
+          "description": "L'adresse, avec ses gabarits `{reglage.cle}` éventuels.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "libelle",
+        "methode",
+        "url"
+      ],
+      "type": "object"
+    },
+    "Composant": {
+      "description": "Ce qu'un plugin dessine. L'hôte définit le rendu de chaque composant dans chaque forme (`docs/plugins.md`).",
+      "oneOf": [
+        {
+          "const": "stat",
+          "description": "Un chiffre, avec son libellé et sa tendance.",
+          "type": "string"
+        },
+        {
+          "const": "list",
+          "description": "Une liste de lignes (douze au plus).",
+          "type": "string"
+        },
+        {
+          "const": "status",
+          "description": "Un état : un titre et un message.",
+          "type": "string"
+        },
+        {
+          "const": "gauge",
+          "description": "Une jauge entre deux bornes.",
+          "type": "string"
+        },
+        {
+          "const": "text",
+          "description": "Un texte.",
+          "type": "string"
+        }
+      ]
+    },
+    "Forme": {
+      "description": "Les six formes du mur : cases de la grille (5 colonnes, 2 lignes).",
+      "oneOf": [
+        {
+          "const": "small",
+          "description": "Une case.",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "Deux cases de large, une de haut.",
+          "type": "string"
+        },
+        {
+          "const": "wide",
+          "description": "Trois cases de large, une de haut.",
+          "type": "string"
+        },
+        {
+          "const": "tall",
+          "description": "Deux cases de large, deux de haut.",
+          "type": "string"
+        },
+        {
+          "const": "large",
+          "description": "Trois cases de large, deux de haut.",
+          "type": "string"
+        },
+        {
+          "const": "full",
+          "description": "Le mur entier : cinq cases de large, deux de haut.",
+          "type": "string"
+        }
+      ]
+    },
+    "Methode": {
+      "description": "La méthode d'une commande : une écriture, jamais une lecture (`GET`) ni une suppression.",
+      "oneOf": [
+        {
+          "const": "POST",
+          "description": "`POST`",
+          "type": "string"
+        },
+        {
+          "const": "PUT",
+          "description": "`PUT`",
+          "type": "string"
+        }
+      ]
+    },
+    "OAuth2": {
+      "description": "Une autorisation OAuth 2 déclarée (V2 §2.4). PKCE est obligatoire et il n'y a pas de secret client : l'identifiant\nd'application est public, comme celui de toute application installée (RFC 8252).\n\nRègles, les mêmes côté hôte (`SecretPlugin.swift`, vecteurs `manifestes-v2.json`) :\n- les deux adresses en `https`, lues par l'analyseur strict, sans fragment, dans l'alphabet de RFC 3986 (un « % » suivi\n  de deux chiffres hexadécimaux) : une adresse que le système lirait autrement que l'analyseur est refusée ;\n- l'adresse d'autorisation ne pose aucun des paramètres que l'application écrit elle-même (`redirect_uri`, `scope`,\n  `state`, `code_challenge`…), ni un nom de paramètre encodé (« %73cope ») ;\n- seize portées au plus (RFC 6749 §3.3), doublons retirés, ordre d'écriture gardé ;\n- un identifiant d'application de 1 à 200 caractères visibles, sans espace ;\n- les sites du jeton sont une LISTE écrite dans le manifeste, jamais `adresse:` : le jeton d'un fournisseur ne part\n  pas vers un serveur choisi après l'approbation.",
+      "properties": {
+        "autorisation": {
+          "description": "La page d'autorisation du fournisseur, que le navigateur ouvre (https).",
+          "maxLength": 2048,
+          "minLength": 9,
+          "type": "string"
+        },
+        "client_id": {
+          "description": "L'identifiant de l'application inscrite chez le fournisseur.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "jeton": {
+          "description": "L'adresse où l'application échange le code et rafraîchit le jeton (https).",
+          "maxLength": 2048,
+          "minLength": 9,
+          "type": "string"
+        },
+        "portees": {
+          "description": "Les portées demandées (seize au plus).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        }
+      },
+      "required": [
+        "autorisation",
+        "jeton",
+        "portees",
+        "client_id"
+      ],
+      "type": "object"
+    },
+    "Points": {
+      "description": "Les points qu'un plugin remplit, lit et commande. Vide : le plugin n'en touche aucun.",
+      "properties": {
+        "commande": {
+          "description": "Les points dont le plugin peut demander un geste (chacun est aussi dans `lit`).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "lit": {
+          "description": "Les points dont le plugin reçoit l'état sur son entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "remplit": {
+          "description": "Les points dont le plugin est une source.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Reglage": {
+      "description": "Un réglage déclaré : la forme d'un champ du formulaire « Ajouter un exemplaire ».",
+      "properties": {
+        "choix": {
+          "description": "Les valeurs permises (réglage « choix » seulement ; 1 à 16, 40 caractères au plus chacune).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cle": {
+          "description": "Minuscules, chiffres et tiret bas, une lettre en tête, 32 au plus : c'est le nom qu'un gabarit écrit\n(`{reglage.entite}`) et qu'un plugin `exec` retrouve dans son entrée.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "defaut": {
+          "description": "La valeur proposée. Jamais pour une adresse : c'est la personne qui choisit le serveur."
+        },
+        "libelle": {
+          "description": "Le libellé du champ (32 caractères au plus).",
+          "type": "string"
+        },
+        "requis": {
+          "description": "Un exemplaire ne se lance pas tant qu'un réglage requis n'a ni valeur ni défaut.",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeReglage",
+          "description": "Ce que la personne saisit."
+        }
+      },
+      "required": [
+        "cle",
+        "type",
+        "libelle",
+        "choix",
+        "requis"
+      ],
+      "type": "object"
+    },
+    "SchemaHotesSecret": {
+      "anyOf": [
+        {
+          "description": "Un à quatre sites exacts, avec leur port éventuel.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "description": "Le site choisi par la personne : `adresse:` suivi de la clé d'un réglage de type adresse.",
+          "pattern": "^adresse:[a-z][a-z0-9_]*$",
+          "type": "string"
+        }
+      ],
+      "description": "La forme publiée des sites d'un jeton : une liste de sites, ou `adresse:<cle>`."
+    },
+    "SchemaParametre": {
+      "description": "La forme publiée d'un paramètre (les nombres sont des nombres JSON ordinaires, au millième pour un `decimal`).",
+      "properties": {
+        "max": {
+          "description": "La plus grande valeur, strictement supérieure à `min`.",
+          "format": "double",
+          "type": "number"
+        },
+        "min": {
+          "description": "La plus petite valeur (au plus 1 000 000 en valeur absolue).",
+          "format": "double",
+          "type": "number"
+        },
+        "pas": {
+          "description": "Le pas, strictement positif et au plus `max - min`. Un `entier` a des bornes et un pas entiers ; un `decimal`\nles écrit avec trois décimales au plus.",
+          "format": "double",
+          "type": "number"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeParametre",
+          "description": "`entier` ou `decimal`."
+        }
+      },
+      "required": [
+        "type",
+        "min",
+        "max",
+        "pas"
+      ],
+      "type": "object"
+    },
+    "Secret": {
+      "description": "Un jeton déclaré : un nom, un libellé pour le formulaire, et les sites où il peut partir.",
+      "properties": {
+        "hotes": {
+          "$ref": "#/$defs/SchemaHotesSecret",
+          "description": "Où le jeton peut partir."
+        },
+        "libelle": {
+          "description": "Le libellé du champ du formulaire (32 caractères au plus).",
+          "type": "string"
+        },
+        "nom": {
+          "description": "Minuscules, chiffres et tiret bas, une lettre en tête, 32 au plus : c'est le nom que l'en-tête écrit\n(`{secret.jeton}`).",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "oauth2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OAuth2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Le jeton s'obtient par une autorisation OAuth 2 que l'APPLICATION mène (PKCE, V2 §2.4) au lieu d'être collé dans\nun champ. Le plugin ne voit ni le jeton ni son rafraîchissement : il le cite comme les autres (`{secret.nom}`)."
+        }
+      },
+      "required": [
+        "nom",
+        "libelle",
+        "hotes"
+      ],
+      "type": "object"
+    },
+    "Transport": {
+      "description": "D'où vient la réponse.",
+      "oneOf": [
+        {
+          "description": "Lance `argv` (premier élément = chemin ABSOLU de l'exécutable). Jamais par un shell.",
+          "properties": {
+            "argv": {
+              "description": "Le programme, puis ses arguments (1 à 16 éléments).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "exec",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "argv"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "GET sur une adresse http ou https (lue par le Dashboard seulement ; le SDK ne fait aucun accès réseau).",
+          "properties": {
+            "entetes": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Les en-têtes de la requête (contrat v2, huit au plus) : nom → modèle de valeur. Le modèle peut citer un\njeton (`Bearer {secret.jeton}`), que l'hôte remplit au moment de la requête, jamais ici.",
+              "type": "object"
+            },
+            "type": {
+              "const": "http",
+              "type": "string"
+            },
+            "url": {
+              "description": "L'adresse.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url",
+            "entetes"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Lit un fichier qu'un autre programme écrit.",
+          "properties": {
+            "chemin": {
+              "description": "Le chemin absolu (ou `{dossier}/…`).",
+              "type": "string"
+            },
+            "type": {
+              "const": "file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "chemin"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Un module WebAssembly du dossier du plugin, exécuté dans la boîte du Dashboard (contrat v2, PLAN V2 § 2.1). Il\nne lit aucun fichier et ne lance aucun programme ; ses lectures passent par le Dashboard, qui ne joint que\n`hotes` et les sites que la personne a choisis (réglages de type adresse).",
+          "properties": {
+            "entetes": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Les en-têtes que le module peut demander par leur NOM, comme ceux du transport http.",
+              "type": "object"
+            },
+            "hotes": {
+              "description": "Les sites que le module peut lire (`site` ou `site:port`, huit au plus), normalisés.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "module": {
+              "description": "Le nom du fichier du module dans le dossier du plugin (`plugin.wasm`) : minuscules, chiffres, `.`, `_`,\n`-`, terminé par `.wasm`, jamais un chemin.",
+              "type": "string"
+            },
+            "type": {
+              "const": "wasm",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "module",
+            "hotes",
+            "entetes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TypeParametre": {
+      "description": "Le type d'un paramètre.",
+      "oneOf": [
+        {
+          "const": "entier",
+          "description": "Un entier (luminosité en %, ouverture d'un volet).",
+          "type": "string"
+        },
+        {
+          "const": "decimal",
+          "description": "Un nombre au millième (consigne d'un thermostat, pas de 0,5).",
+          "type": "string"
+        }
+      ]
+    },
+    "TypeReglage": {
+      "description": "Ce que la personne saisit pour un réglage.",
+      "oneOf": [
+        {
+          "const": "texte",
+          "description": "Une ligne de texte.",
+          "type": "string"
+        },
+        {
+          "const": "nombre",
+          "description": "Un nombre.",
+          "type": "string"
+        },
+        {
+          "const": "booleen",
+          "description": "Oui ou non.",
+          "type": "string"
+        },
+        {
+          "const": "choix",
+          "description": "Une valeur parmi celles du manifeste.",
+          "type": "string"
+        },
+        {
+          "const": "adresse",
+          "description": "Un site et un port éventuel (`nas.local:8123`), choisis par la personne pour CET exemplaire.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Le manifeste lu : tous les défauts posés. Sérialisé, il donne l'arbre « normalisé » que comparent les\nvecteurs d'or, et c'est aussi la forme du schéma JSON publié (`schema`).",
+  "properties": {
+    "abonnement": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Abonnement"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Le temps réel (contrat v2, V1.7 bis) : un serveur que l'HÔTE écoute pour ce plugin, avec un jeton cité par son\nnom et qui ne part que vers un de ses sites. Absent : le plugin se relit à son rythme, comme avant. Un\nmanifeste de schéma 1 qui écrirait ce champ le verrait ignoré."
+    },
+    "actions_autorisees": {
+      "default": [],
+      "description": "Ce que le plugin pourra demander d'ouvrir (huit au plus), et rien d'autre.",
+      "items": {
+        "$ref": "#/$defs/ActionAutorisee"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "choregraphie": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "La chorégraphie de la musique pour le widget du plugin (tâche #73) : `{ moment: effet }`, seulement `lecture`\n(`eveil`, `releve`, `aucun`) et `pause` (`assoupissement`, `figer`, `effacer`), retenue quand le plugin est la\nSOURCE de la musique. Un plugin ne dessine rien : il choisit un effet que le Dashboard sait jouer. Lecture\ntolérante : une entrée fausse est ignorée (sa raison est dans `choregraphie::lire`), jamais un refus du manifeste.\nFacultatif ; ignoré en schéma 1. Ici, les effets RETENUS.",
+      "type": "object"
+    },
+    "commandes": {
+      "description": "Ce que le plugin peut faire faire au Dashboard, sur le toucher de la personne (huit au plus) : une requête\n`POST` ou `PUT` écrite d'avance, que la réponse ne fait que citer par son identifiant. Contrat v2 : un\nmanifeste de schéma 1 qui écrirait ce champ le verrait ignoré.",
+      "items": {
+        "$ref": "#/$defs/Commande"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "composant": {
+      "$ref": "#/$defs/Composant",
+      "description": "Ce que le plugin dessine."
+    },
+    "connecteurs": {
+      "description": "Les connecteurs dont le plugin a besoin (huit au plus) : des IDENTIFIANTS de comptes (`square`), jamais un\nsecret. Le compte vit dans la bibliothèque de connecteurs du Dashboard, connecté et retiré à un seul endroit pour\ntous les plugins qui le citent. Facultatif. Un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "formes": {
+      "description": "Les formes qu'il sait remplir, la préférée d'abord. Sa place est celle que la personne lui donne.",
+      "items": {
+        "$ref": "#/$defs/Forme"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "id": {
+      "description": "Minuscules, chiffres et tirets, 40 au plus ; nomme aussi le dossier du plugin.",
+      "maxLength": 40,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "nom": {
+      "description": "Le nom montré à la personne (40 caractères au plus).",
+      "type": "string"
+    },
+    "points": {
+      "$ref": "#/$defs/Points",
+      "description": "Les points d'extension que le plugin remplit, lit ou commande (contrat v2, V2 §2.4 : `musique.source@1`).\nCouverts par l'approbation. Un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré."
+    },
+    "reglages": {
+      "description": "Ce que la personne peut régler pour chaque exemplaire du plugin (douze au plus). Contrat v2 : un manifeste\nde schéma 1 qui écrirait ce champ le verrait ignoré.",
+      "items": {
+        "$ref": "#/$defs/Reglage"
+      },
+      "maxItems": 12,
+      "type": "array"
+    },
+    "relecture_s": {
+      "default": 60,
+      "description": "Secondes entre deux lectures (10 à 86 400, 60 par défaut).",
+      "format": "int64",
+      "maximum": 86400,
+      "minimum": 10,
+      "type": "integer"
+    },
+    "schema": {
+      "description": "Version du contrat DÉCLARÉE par le plugin (1 ou 2) : la 2 ouvre les champs de la version 2.",
+      "format": "int64",
+      "maximum": 2,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "secrets": {
+      "description": "Les jetons que le plugin nomme (quatre au plus) : la valeur vit au trousseau, jamais ici, et ne part que vers\nles sites déclarés du jeton. Contrat v2 : un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré.",
+      "items": {
+        "$ref": "#/$defs/Secret"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "transport": {
+      "$ref": "#/$defs/Transport",
+      "description": "D'où vient la réponse."
+    },
+    "version": {
+      "description": "La version du plugin : du SemVer 2.0 strict (`0.1.0`, `1.2.3-beta.1+b5`), 64 caractères au plus. Ce n'est pas\nla version du contrat (`schema`) : elle dit ce que l'auteur a livré.",
+      "maxLength": 64,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(-(0|[1-9][0-9]{0,8}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\\.(0|[1-9][0-9]{0,8}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\\+[0-9a-zA-Z-]+(\\.[0-9a-zA-Z-]+)*)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "nom",
+    "version",
+    "composant",
+    "formes",
+    "transport"
+  ],
+  "title": "Manifeste",
+  "type": "object"
+}

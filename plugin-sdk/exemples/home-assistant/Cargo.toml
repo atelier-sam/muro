@@ -1,0 +1,43 @@
+# Exemple du kit des auteurs (PLAN V2 § 2.2) : une lampe, une prise, un capteur et deux scènes d'un Home Assistant,
+# lus par `GET /api/states/<entite>` dans la boîte WebAssembly du Dashboard, et dessinés en objets riches que le Dashboard
+# pilote par les commandes du manifeste. Le jeton n'entre jamais dans le module : le Dashboard le pose dans l'en-tête.
+[package]
+name = "home-assistant"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Exemple de plugin wasm : les états d'entités Home Assistant, en lampe, prise, capteur et scènes."
+
+# Un plugin wasm est une bibliothèque : `cdylib` pour le module, `rlib` pour ses tests natifs.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+dashboard-plugin-pdk = { path = "../../crates/dashboard-plugin-pdk" }
+# Les états se lisent en `Value`, champ par champ : un attribut d'un type inattendu (Home Assistant en change selon
+# l'intégration) ne fait pas tomber l'entité entière.
+serde_json = "=1.0.154"
+
+# Seul : ce dossier n'appartient pas à l'espace de travail du SDK (il se construit pour wasm32, avec son Cargo.lock).
+[workspace]
+
+# Un module plus petit se charge plus vite (16 Mo au plus).
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# `exporter!` enferme le seul code `unsafe` (celui que wit-bindgen génère) dans un bloc qui l'autorise : `deny`, pas
+# `forbid`, sinon ce bloc ne compilerait plus.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

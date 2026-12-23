@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Muro doesn't work as it should.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or French.
+
+        **This issue is public.** Remove addresses, tokens, client names and private calendar events from your text and screenshots.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, and what did you see?
+      placeholder: "I moved the music card to the right column, and it came back to the left after a restart."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: input
+    id: version
+    attributes:
+      label: Muro version
+      description: Settings › Advanced.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: "Mac mini M4, macOS 15.2"
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen size and resolution
+      placeholder: "5 inches, 1280 × 720"

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "charge",
+  "nom": "Charge du Mac",
+  "version": "0.1.0",
+  "composant": "stat",
+  "formes": ["small", "medium"],
+  "transport": { "type": "exec", "argv": ["{dossier}/charge"] },
+  "relecture_s": 30,
+  "actions_autorisees": []
+}

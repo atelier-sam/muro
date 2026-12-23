@@ -1,0 +1,26 @@
+# Le kit des AUTEURS de plugins WebAssembly (PLAN V2 § 2.2). Un plugin `wasm` est une bibliothèque `cdylib` qui dépend de
+# ce crate, compilée pour `wasm32-unknown-unknown` puis emballée en composant par `dashboard-plugin build`.
+#
+# Ce crate ne fait que trois choses : brancher la fonction de l'auteur sur l'export `rendre` du contrat
+# (`wit/dashboard-plugin.wit`, LE fichier du contrat, jamais recopié ici), lui passer sa configuration lue, et lui donner
+# les trois imports de la boîte (lecture HTTP par le Dashboard, heure du Mac, journal). Les types de la réponse sont ceux
+# du contrat (`dashboard-plugin`) : un plugin `wasm` écrit la même réponse qu'un plugin `exec`.
+[package]
+name = "dashboard-plugin-pdk"
+description = "Écrire un plugin WebAssembly pour le Dashboard : l'export rendre, la configuration, les lectures par le Dashboard."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dashboard-plugin = { path = "../dashboard-plugin" }
+serde.workspace = true
+serde_json.workspace = true
+# 0.63.0 : celle du plugin d'essai de la boîte (`dashboard-plugin-hote/tests/invite`), déjà prouvée contre l'hôte.
+# `macros` pour `generate!`, `realloc` pour `cabi_realloc` (le composant en a besoin pour recevoir des chaînes).
+wit-bindgen = { version = "0.63.0", default-features = false, features = ["macros", "realloc"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+{"lectures": [
+  {"url": "https://carnet.exemple.fr/feed.xml", "statut": 200,
+   "entetes": {"content-type": "application/rss+xml; charset=utf-8"}, "corps_fichier": "carnet.xml"},
+  {"url": "https://carnet.exemple.fr/atom.xml", "statut": 200,
+   "entetes": {"content-type": "application/atom+xml"}, "corps_fichier": "journal.xml"},
+  {"url": "https://carnet.exemple.fr/page.html", "statut": 200,
+   "entetes": {"content-type": "text/html"}, "corps": "<!DOCTYPE html><html><body>Bienvenue</body></html>"},
+  {"url": "https://carnet.exemple.fr/ancien.xml", "statut": 301,
+   "entetes": {"location": "https://carnet.exemple.fr/feed.xml"}},
+  {"url": "https://carnet.exemple.fr/disparu.xml", "statut": 404, "corps": "introuvable"},
+  {"url": "https://carnet.exemple.fr/lent.xml", "echec": "delai-depasse"}
+]}

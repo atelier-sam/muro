@@ -1,0 +1,3 @@
+# Les lignes du dépôt Swift vont à 120 colonnes ; le SDK suit la même mesure.
+max_width = 120
+use_small_heuristics = "Max"

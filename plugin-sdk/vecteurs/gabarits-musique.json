@@ -1,0 +1,346 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Un GABARIT DE MUSIQUE (V1.7 étape 4) : une composition déclarative des blocs du Dashboard sur une grille de 12 colonnes x 6 lignes, pour la tuile et l'ambient. Chaque cas donne `entree` (l'objet JSON), ou `texte` (octets bruts), ou `entree` + `espaces` (ajoute N espaces à la fin : taille). `attendu` = {ok: true, nom, tuile: [blocs dans l'ordre] | null, ambient: [...] | null, places: {\"tuile.titre\": [c, l, w, h]}} ou {ok: false, code, phrase?}. Quand `phrase` est donnée, les DEUX lecteurs (Rust, Swift) la rendent mot pour mot. `attendu.version` (facultatif) : la version de CE gabarit (SemVer 2.0 strict, `version` à la racine, jamais le `schema`), ou null = « non versionné ». Ordre des refus : taille, JSON, racine, clés de la racine, schema, nom, version (si écrite), puis la tuile et l'ambient dans cet ordre, chacune bloc par bloc (objet, nom du bloc, clés du bloc, bloc permis sur la surface, bloc en double, place, paramètres), puis les superpositions, puis le titre ; enfin « ni tuile ni ambient ».",
+  "cas": [
+    {
+      "nom": "un gabarit complet, tuile et ambient",
+      "entree": {
+        "schema": 1, "nom": "Affiche",
+        "tuile": [
+          { "bloc": "pochette", "place": [0, 0, 5, 6], "rayon": 18 },
+          { "bloc": "titre", "place": [5, 0, 7, 2], "lignes": 2, "taille": "grand" },
+          { "bloc": "artiste", "place": [5, 2, 7, 1], "taille": "moyen" },
+          { "bloc": "progression", "place": [5, 3, 7, 1], "temps": true },
+          { "bloc": "controles", "place": [5, 4, 7, 2], "volume": false }
+        ],
+        "ambient": [
+          { "bloc": "neon", "place": [0, 0, 12, 6], "intensite": "doux" },
+          { "bloc": "pochette", "place": [0, 0, 4, 5], "rayon": 24 },
+          { "bloc": "titre", "place": [4, 0, 8, 2], "lignes": 2 },
+          { "bloc": "artiste", "place": [4, 2, 8, 1] },
+          { "bloc": "paroles", "place": [4, 3, 8, 2] },
+          { "bloc": "onde", "place": [0, 5, 12, 1] }
+        ]
+      },
+      "attendu": { "ok": true, "nom": "Affiche",
+        "tuile": ["pochette", "titre", "artiste", "progression", "controles"],
+        "ambient": ["neon", "pochette", "titre", "artiste", "paroles", "onde"],
+        "places": { "tuile.titre": [5, 0, 7, 2], "ambient.neon": [0, 0, 12, 6], "ambient.onde": [0, 5, 12, 1] } }
+    },
+    {
+      "nom": "une seule surface : l'autre garde le dessin du Dashboard",
+      "entree": { "schema": 1, "nom": "Tuile seule", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 3] }] },
+      "attendu": { "ok": true, "nom": "Tuile seule", "tuile": ["titre"], "ambient": null, "places": { "tuile.titre": [0, 0, 12, 3] } }
+    },
+    {
+      "nom": "la case du coin bas droit est dans la grille",
+      "entree": { "schema": 1, "nom": "Coin", "ambient": [{ "bloc": "titre", "place": [11, 5, 1, 1] }] },
+      "attendu": { "ok": true, "nom": "Coin", "tuile": null, "ambient": ["titre"], "places": { "ambient.titre": [11, 5, 1, 1] } }
+    },
+    {
+      "nom": "le néon est la seule exception à la règle des blocs qui ne se recouvrent pas",
+      "entree": { "schema": 1, "nom": "Lumière", "tuile": [
+        { "bloc": "titre", "place": [0, 0, 6, 2] },
+        { "bloc": "neon", "place": [0, 0, 12, 6], "intensite": "fort" },
+        { "bloc": "artiste", "place": [0, 2, 6, 1] }] },
+      "attendu": { "ok": true, "nom": "Lumière", "tuile": ["titre", "neon", "artiste"], "ambient": null, "places": { "tuile.neon": [0, 0, 12, 6] } }
+    },
+    {
+      "nom": "des paramètres à leurs bornes",
+      "entree": { "schema": 1, "nom": "Bornes", "tuile": [
+        { "bloc": "pochette", "place": [0, 0, 3, 3], "rayon": 0 },
+        { "bloc": "titre", "place": [3, 0, 9, 1], "lignes": 3, "taille": "petit" },
+        { "bloc": "artiste", "place": [3, 1, 9, 1], "taille": "grand" },
+        { "bloc": "controles", "place": [0, 3, 6, 1], "volume": true },
+        { "bloc": "progression", "place": [6, 3, 6, 1], "temps": false }] },
+      "attendu": { "ok": true, "nom": "Bornes", "tuile": ["pochette", "titre", "artiste", "controles", "progression"], "ambient": null }
+    },
+    {
+      "nom": "le nom s'assainit : les blancs du bord tombent",
+      "entree": { "schema": 1, "nom": "  Sobre  ", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": true, "nom": "Sobre", "tuile": ["titre"], "ambient": null }
+    },
+
+    {
+      "nom": "du JSON cassé",
+      "texte": "{",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "une clé dupliquée : refus, jamais « la première » ou « la dernière »",
+      "texte": "{\"schema\":1,\"schema\":1,\"nom\":\"T\",\"tuile\":[{\"bloc\":\"titre\",\"place\":[0,0,12,2]}]}",
+      "attendu": { "ok": false, "code": "json_illisible" }
+    },
+    {
+      "nom": "plus de 16 Ko",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "espaces": 17000,
+      "attendu": { "ok": false, "code": "taille_excessive" }
+    },
+    {
+      "nom": "la racine est une liste",
+      "entree": [],
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : le gabarit doit être un objet." }
+    },
+    {
+      "nom": "une clé inconnue à la racine : la première dans l'ordre des octets",
+      "entree": { "schema": 1, "nom": "T", "zeta": 1, "alpha": 2, "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : clé inconnue « alpha » dans le gabarit." }
+    },
+    {
+      "nom": "schema manquant",
+      "entree": { "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : « schema » manque." }
+    },
+    {
+      "nom": "schema 0",
+      "entree": { "schema": 0, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "schema en texte",
+      "entree": { "schema": "1", "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "schema 1.0 n'est pas un entier",
+      "texte": "{\"schema\":1.0,\"nom\":\"T\",\"tuile\":[{\"bloc\":\"titre\",\"place\":[0,0,12,2]}]}",
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "la version du gabarit : du SemVer 2.0 avec préversion et construction",
+      "entree": { "schema": 1, "nom": "T", "version": "2.0.0-beta.2+b7", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": true, "nom": "T", "version": "2.0.0-beta.2+b7", "tuile": ["titre"], "ambient": null }
+    },
+    {
+      "nom": "la version du gabarit est facultative : absente, le gabarit est valide et « non versionné »",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": true, "nom": "T", "version": null, "tuile": ["titre"], "ambient": null }
+    },
+    {
+      "nom": "la version du gabarit : « v1 » est refusée, et la phrase la nomme",
+      "entree": { "schema": 1, "nom": "T", "version": "v1", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : la version « v1 » n'est pas du SemVer 2.0 : retire le « v » du début." }
+    },
+    {
+      "nom": "la version du gabarit : « 1.0 » est refusée",
+      "entree": { "schema": 1, "nom": "T", "version": "1.0", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : la version « 1.0 » n'est pas du SemVer 2.0 : il faut trois nombres séparés par des points, comme 1.2.3." }
+    },
+    {
+      "nom": "la version du gabarit : un zéro de tête est refusé",
+      "entree": { "schema": 1, "nom": "T", "version": "01.0.0", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : la version « 01.0.0 » n'est pas du SemVer 2.0 : un nombre ne commence pas par un zéro (1, pas 01)." }
+    },
+    {
+      "nom": "la version du gabarit : un nombre n'est pas un texte",
+      "entree": { "schema": 1, "nom": "T", "version": 1, "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : « version » s'écrit entre guillemets, comme \"1.0.0\"." }
+    },
+    {
+      "nom": "la version du gabarit passe avant la tuile : une version fausse sur une tuile fausse dit la version",
+      "entree": { "schema": 1, "nom": "T", "version": "beta", "tuile": [{ "bloc": "inconnu", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : la version « beta » n'est pas du SemVer 2.0 : il faut trois nombres séparés par des points, comme 1.2.3." }
+    },
+    {
+      "nom": "schema d'une version future",
+      "entree": { "schema": 2, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_schema_trop_recent", "phrase": "Ce gabarit est d'une version plus récente (v2) que celle de ce Dashboard (v1)." }
+    },
+    {
+      "nom": "nom manquant",
+      "entree": { "schema": 1, "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : « nom » manque ou n'est pas un texte." }
+    },
+    {
+      "nom": "nom fait de blancs",
+      "entree": { "schema": 1, "nom": "   ", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "ni tuile ni ambient",
+      "entree": { "schema": 1, "nom": "Rien" },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : ni « tuile » ni « ambient » : il n'y a rien à poser." }
+    },
+    {
+      "nom": "la tuile n'est pas une liste",
+      "entree": { "schema": 1, "nom": "T", "tuile": { "bloc": "titre" } },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : « tuile » doit être une liste de blocs." }
+    },
+    {
+      "nom": "la tuile est vide",
+      "entree": { "schema": 1, "nom": "T", "tuile": [] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "un bloc n'est pas un objet",
+      "entree": { "schema": 1, "nom": "T", "tuile": ["titre"] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "un bloc sans nom",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : un bloc de « tuile » n'a pas de « bloc »." }
+    },
+    {
+      "nom": "un bloc que le Dashboard ne dessine pas",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "video", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_bloc_inconnu", "phrase": "Le bloc « video » n'existe pas : pochette, titre, artiste, paroles, onde, controles, progression, neon." }
+    },
+    {
+      "nom": "une clé qu'aucun bloc ne connaît",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2], "couleur": "rouge" }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide", "phrase": "Le gabarit est mal écrit : clé inconnue « couleur » dans le bloc « titre »." }
+    },
+    {
+      "nom": "l'onde est refusée sur la tuile (elle anime)",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }, { "bloc": "onde", "place": [0, 5, 12, 1] }] },
+      "attendu": { "ok": false, "code": "gabarit_bloc_interdit", "phrase": "Le bloc « onde » ne se pose pas sur « tuile » : l'onde bouge sans cesse, elle reste à l'ambient." }
+    },
+    {
+      "nom": "un bloc posé deux fois",
+      "entree": { "schema": 1, "nom": "T", "ambient": [{ "bloc": "titre", "place": [0, 0, 6, 2] }, { "bloc": "titre", "place": [6, 0, 6, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_bloc_en_double", "phrase": "Le bloc « titre » est posé deux fois sur « ambient »." }
+    },
+    {
+      "nom": "une place de trois entiers",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide", "phrase": "La place de « titre » sur « tuile » n'est pas valable : « place » est [colonne, ligne, colonnes, lignes], quatre entiers." }
+    },
+    {
+      "nom": "une place à virgule",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12.5, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide" }
+    },
+    {
+      "nom": "une place sans largeur",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 0, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide", "phrase": "La place de « titre » sur « tuile » n'est pas valable : un bloc prend au moins une case en largeur et en hauteur." }
+    },
+    {
+      "nom": "une place qui sort de la grille par la droite",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [1, 0, 12, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide", "phrase": "La place de « titre » sur « tuile » n'est pas valable : la grille a 12 colonnes et 6 lignes, le bloc en sortirait." }
+    },
+    {
+      "nom": "une place qui sort par le bas",
+      "entree": { "schema": 1, "nom": "T", "ambient": [{ "bloc": "titre", "place": [0, 5, 4, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide" }
+    },
+    {
+      "nom": "une colonne au plus grand entier : la somme ne doit pas déborder (un débordement arrêterait l'hôte)",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [9223372036854775807, 0, 1, 1] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide", "phrase": "La place de « titre » sur « tuile » n'est pas valable : la grille a 12 colonnes et 6 lignes, le bloc en sortirait." }
+    },
+    {
+      "nom": "une largeur au plus grand entier : même chose",
+      "entree": { "schema": 1, "nom": "T", "ambient": [{ "bloc": "titre", "place": [1, 0, 9223372036854775807, 1] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide", "phrase": "La place de « titre » sur « ambient » n'est pas valable : la grille a 12 colonnes et 6 lignes, le bloc en sortirait." }
+    },
+    {
+      "nom": "une ligne négative",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, -1, 4, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide" }
+    },
+    {
+      "nom": "un rayon trop grand",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 3, 3], "rayon": 33 }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide", "phrase": "Le réglage de « pochette » sur « tuile » n'est pas valable : « rayon » est un entier de 0 à 32." }
+    },
+    {
+      "nom": "un rayon en texte",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 3, 3], "rayon": "18" }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide" }
+    },
+    {
+      "nom": "quatre lignes de titre",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 3], "lignes": 4 }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide", "phrase": "Le réglage de « titre » sur « tuile » n'est pas valable : « lignes » est un entier de 1 à 3." }
+    },
+    {
+      "nom": "une taille de texte hors liste",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 3], "taille": "énorme" }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide", "phrase": "Le réglage de « titre » sur « tuile » n'est pas valable : « taille » est petit, moyen ou grand." }
+    },
+    {
+      "nom": "un volume qui n'est pas un booléen",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }, { "bloc": "controles", "place": [0, 3, 12, 1], "volume": "oui" }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide" }
+    },
+    {
+      "nom": "des temps qui sont un entier",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }, { "bloc": "progression", "place": [0, 3, 12, 1], "temps": 1 }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide" }
+    },
+    {
+      "nom": "une intensité de néon hors liste",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }, { "bloc": "neon", "place": [0, 0, 12, 6], "intensite": "max" }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide", "phrase": "Le réglage de « neon » sur « tuile » n'est pas valable : « intensite » est doux, normal ou fort." }
+    },
+    {
+      "nom": "le réglage d'un autre bloc",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2], "rayon": 8 }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide", "phrase": "Le réglage de « titre » sur « tuile » n'est pas valable : « rayon » ne s'applique pas à ce bloc." }
+    },
+    {
+      "nom": "deux blocs qui se recouvrent",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 6, 6] }, { "bloc": "titre", "place": [5, 0, 7, 2] }] },
+      "attendu": { "ok": false, "code": "gabarit_superposition", "phrase": "Sur « tuile », « pochette » et « titre » se recouvrent : seuls les blocs néon se posent sous les autres." }
+    },
+    {
+      "nom": "des blocs qui se touchent sans se recouvrir",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 5, 6] }, { "bloc": "titre", "place": [5, 0, 7, 2] }] },
+      "attendu": { "ok": true, "nom": "T", "tuile": ["pochette", "titre"], "ambient": null }
+    },
+    {
+      "nom": "pas de titre",
+      "entree": { "schema": 1, "nom": "T", "ambient": [{ "bloc": "pochette", "place": [0, 0, 6, 6] }] },
+      "attendu": { "ok": false, "code": "gabarit_titre_manquant", "phrase": "Sur « ambient », il manque le bloc « titre » : une surface doit dire ce qui joue." }
+    },
+    {
+      "nom": "la tuile est jugée avant l'ambient : son titre manquant passe avant le bloc inconnu de l'ambient",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 6, 6] }], "ambient": [{ "bloc": "video", "place": [0, 0, 6, 6] }] },
+      "attendu": { "ok": false, "code": "gabarit_titre_manquant" }
+    },
+    {
+      "nom": "dans un bloc, la clé inconnue passe avant le bloc interdit",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "onde", "place": [0, 5, 12, 1], "couleur": "rouge" }] },
+      "attendu": { "ok": false, "code": "gabarit_invalide" }
+    },
+    {
+      "nom": "le bloc interdit passe avant la place invalide",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "onde", "place": [0, 5, 99, 1] }] },
+      "attendu": { "ok": false, "code": "gabarit_bloc_interdit" }
+    },
+    {
+      "nom": "la place invalide passe avant le paramètre invalide",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 99, 1], "rayon": 99 }] },
+      "attendu": { "ok": false, "code": "gabarit_place_invalide" }
+    },
+    {
+      "nom": "le paramètre invalide passe avant la superposition",
+      "entree": { "schema": 1, "nom": "T", "tuile": [{ "bloc": "pochette", "place": [0, 0, 6, 6] }, { "bloc": "titre", "place": [5, 0, 7, 2], "lignes": 9 }] },
+      "attendu": { "ok": false, "code": "gabarit_parametre_invalide" }
+    },
+    {
+      "nom": "chorégraphie : la clé facultative est permise, ses effets valables sont retenus",
+      "entree": { "schema": 1, "nom": "Danse", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }], "choregraphie": { "lecture": "releve", "pause": "figer", "changement": "fondu" } },
+      "attendu": { "ok": true, "nom": "Danse", "tuile": ["titre"], "ambient": null, "choregraphie": { "changement": "fondu", "lecture": "releve", "pause": "figer" } }
+    },
+    {
+      "nom": "chorégraphie : un effet inconnu ou hors de son moment ne refuse jamais le gabarit",
+      "entree": { "schema": 1, "nom": "Danse", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }], "choregraphie": { "arret": "envol", "lecture": "figer", "pause": "effacer" } },
+      "attendu": { "ok": true, "nom": "Danse", "tuile": ["titre"], "ambient": null, "choregraphie": { "pause": "effacer" } }
+    },
+    {
+      "nom": "chorégraphie : une valeur qui n'est pas un objet est ignorée, le gabarit sert",
+      "entree": { "schema": 1, "nom": "Danse", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }], "choregraphie": "eveil" },
+      "attendu": { "ok": true, "nom": "Danse", "tuile": ["titre"], "ambient": null, "choregraphie": {} }
+    },
+    {
+      "nom": "chorégraphie : sans la clé, rien n'est déclaré (un gabarit d'avant se lit comme avant)",
+      "entree": { "schema": 1, "nom": "Danse", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
+      "attendu": { "ok": true, "nom": "Danse", "tuile": ["titre"], "ambient": null, "choregraphie": {} }
+    }
+  ]
+}

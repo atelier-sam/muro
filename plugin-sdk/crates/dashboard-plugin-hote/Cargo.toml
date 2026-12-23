@@ -1,0 +1,34 @@
+# L'hôte des plugins WebAssembly du Dashboard (PLAN V2 § 2.1) : la BOÎTE où tourne le code des tiers.
+#
+# Un binaire que l'application lance et à qui elle parle en JSON lines (stdin/stdout), et une bibliothèque que le kit des
+# auteurs réutilise (`dashboard-plugin run`, § 2.2) pour exécuter un plugin exactement comme l'application.
+# Choix du moteur mesuré au § 2.0 (`essais/moteur-wasm/`) : wasmtime, interpréteur Pulley, AUCUNE permission de runtime
+# durci (Cranelift natif demandait `allow-unsigned-executable-memory` sur le binaire qui exécute le code des autres).
+[package]
+name = "dashboard-plugin-hote"
+description = "La boîte WebAssembly des plugins du Dashboard : moteur Pulley borné, protocole JSON lines."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# wasmtime 51.0.0 (crates.io, 20/11/2026, dernière version stable ; ≥ 50.0.1 pour les correctifs du § 2.0).
+# `cranelift` est le COMPILATEUR qui produit le code Pulley (des données interprétées) : aucune page exécutable n'est créée.
+# Ni `wat` (l'hôte ne lit jamais de texte), ni `cache` (rien sur disque), ni `async`, ni WASI.
+wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "cranelift", "pulley", "component-model", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Empreinte des modules (les octets compilés sont les octets approuvés) ; corps des réponses HTTP sur le fil.
+sha2 = "0.11.1"
+base64 = "0.22.1"
+
+[dev-dependencies]
+# Emballer les modules d'essai en composants (comme le fera `dashboard-plugin build`), et fabriquer à la main les
+# composants qui demandent un import interdit (wasm-encoder, la brique de wit-component : rien de plus à télécharger).
+wit-component = "0.263.0"
+wasm-encoder = "0.263.0"

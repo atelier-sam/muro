@@ -1,0 +1,42 @@
+[package]
+name = "dashboard-plugin-cli"
+description = "La ligne de commande des plugins du Dashboard : init, validate, run, render."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "dashboard_plugin_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dashboard-plugin"
+path = "src/main.rs"
+
+[dependencies]
+dashboard-plugin = { path = "../dashboard-plugin" }
+# La MÊME boîte que l'app (`run` d'un plugin wasm, jugement de `build`) : pas une imitation.
+dashboard-plugin-hote = { path = "../dashboard-plugin-hote" }
+# Emballer le module de l'auteur en composant (`build`), la version que les essais de la boîte utilisent.
+wit-component = "0.263.0"
+# La base des fuseaux (`--fuseau Europe/Paris`, ou celui de ce Mac) : le fuseau que l'app donne à la boîte, rejoué pour
+# un auteur. Ici SEULEMENT : l'hôte ne connaît aucune base, il sert la table qu'on lui donne. Rust pur, sans
+# dépendance, MIT OU Apache-2.0 (comme ce dépôt), version exacte.
+tz-rs = "=0.7.3"
+clap.workspace = true
+serde_json.workspace = true
+rustix.workspace = true
+# Le catalogue public (V5) : signer l'index (`catalogue signer`). ed25519-dalek 3.0.0 (crates.io, 06/07/2026, dernière
+# stable ; dalek-cryptography, l'implémentation de référence en Rust pur, auditée, `verify_strict` contre la malléabilité).
+# Écartées : ring (C et assembleur, API de signature sans clé brute de 32 octets), ed25519-zebra 5.0.1 (règles de
+# validation consensus Zcash, plus larges que celles de CryptoKit côté app). Sans `rand_core` : la CLI ne génère aucune clé.
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
+# Les fiches sources du dépôt du catalogue (`plugins/<id>.toml`). toml 1.2.3 (crates.io, 25/11/2026, dernière stable).
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde"] }
+# Clé et signature écrites en base64 (déjà dans l'arbre, par l'hôte).
+base64 = "0.22.1"
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+{
+  "description": "La liste FERMÉE des icônes qu'un accessoire (commandes riches, V1.7 bis) peut demander : des noms de SF Symbols. Un autre nom, ou aucun, donne l'icône générique (`generique`). Lue par le SDK Rust (`riche::ICONES_PERMISES`) ET par l'hôte Swift (`IconeAccessoire.permises`) : la même liste, dans le même ordre. Le Dashboard vérifie en plus que chaque nom existe sur le Mac.",
+  "generique": "generique",
+  "permises": [
+    "thermometer.medium", "humidity.fill", "drop.fill", "bolt.fill", "sun.max.fill", "wind", "flame.fill", "snowflake",
+    "lock.fill", "lock.open.fill", "door.left.hand.closed", "shield.fill", "bell.fill", "video.fill", "figure.walk",
+    "fan.fill", "fanblades.fill", "washer.fill", "powerplug.fill", "house.fill", "leaf.fill",
+    "hifispeaker.fill", "tv.fill", "play.circle.fill", "speaker.wave.2.fill", "music.note",
+    "sparkles", "car.fill", "antenna.radiowaves.left.and.right"
+  ]
+}

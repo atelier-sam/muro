@@ -1,0 +1,14 @@
+{
+  "entity_id": "light.salon",
+  "state": "on",
+  "attributes": {
+    "supported_color_modes": ["color_temp", "xy"],
+    "color_mode": "color_temp",
+    "brightness": 161,
+    "color_temp_kelvin": 2700,
+    "rgb_color": [255, 167, 87],
+    "friendly_name": "Lampe du salon"
+  },
+  "last_changed": "2026-11-25T17:42:10.120000+00:00",
+  "last_updated": "2026-11-25T17:42:10.120000+00:00"
+}

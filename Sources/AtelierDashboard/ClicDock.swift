@@ -1,0 +1,83 @@
+import SwiftUI
+import AppKit
+import MonitorEngine
+
+// MARK: - Le clic sur l'icône du Dock
+//
+// POURQUOI (30/11/2026 : « Quand je clique sur l'application, le Mac ne le reconnaît pas ») : la seule fenêtre de
+// l'app est le mur, sur le petit écran Wokyis. Un clic sur l'icône du Dock activait l'app SANS RIEN montrer sur l'écran
+// où la personne regarde, et le comportement par défaut de SwiftUI n'ouvre une fenêtre que s'il n'y en a aucune de visible. Les
+// Réglages n'avaient que deux portes, la pastille « ● N/M » de la barre des menus (que la personne ne reconnaissait pas comme
+// l'icône de l'app) et ⌘, (app déjà au premier plan). Le clic du Dock devient une troisième porte, la plus évidente.
+
+/// Ce que fait un clic sur l'icône du Dock. Décision PURE (testée par `ClicDockTests`) ; `DelegueApp` l'exécute.
+enum ClicDock {
+    enum Geste: Equatable {
+        /// Le mur est fermé (⌘W) : on le rouvre, c'est la raison d'être de l'app.
+        case rouvrirMur
+        /// Le mur est dans le Dock (réduit) : on le ramène, on n'en crée pas un second.
+        case ramenerMur
+        /// Le mur est là, sur son écran : le clic ouvre les Réglages, sur l'écran où l'on regarde.
+        case ouvrirReglages
+        /// Un banc (`ModeBanc`) : AppKit fait ce qu'il fait d'habitude, l'app de banc n'ouvre rien d'elle-même.
+        case parDefaut
+    }
+
+    static func geste(murVisible: Bool, murReduit: Bool, banc: Bool) -> Geste {
+        if banc { return .parDefaut }
+        if murReduit { return .ramenerMur }
+        if murVisible { return .ouvrirReglages }
+        return .rouvrirMur
+    }
+
+    /// Ouvre les Réglages. Posé par une vue TOUJOURS vivante (l'étiquette de la barre des menus, comme
+    /// `FenetreMurale.rouvrir`) : le délégué de l'app n'a accès ni à `SettingsStore` ni au démon d'une unité.
+    @MainActor static var ouvrirReglages: (@MainActor () -> Void)?
+    /// Ouvre les Réglages à une page et une fiche (« Reconnecter » d'une tuile dont le connecteur est retiré). Posé au même
+    /// endroit, pour la même raison.
+    @MainActor static var ouvrirReglagesA: (@MainActor (CibleReglages) -> Void)?
+}
+
+/// Le délégué AppKit de l'app, branché par `@NSApplicationDelegateAdaptor`. Il ne sert QU'AU clic du Dock.
+final class DelegueApp: NSObject, NSApplicationDelegate {
+    @MainActor
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let mur = FenetreMurale.fenetre
+        let geste = ClicDock.geste(murVisible: mur?.isVisible ?? false,
+                                   murReduit: mur?.isMiniaturized ?? false,
+                                   banc: ModeBanc.actif)
+        switch geste {
+        case .parDefaut:
+            return true
+        case .ramenerMur:
+            mur?.deminiaturize(nil)
+            if let mur { Fenetres.montrer(mur) }
+            return false
+        case .ouvrirReglages:
+            // Rien pour les ouvrir (étiquette pas encore apparue) : AppKit garde la main, jamais un clic muet de notre fait.
+            guard let ouvrir = ClicDock.ouvrirReglages else { return true }
+            ouvrir()
+            return false
+        case .rouvrirMur:
+            guard let rouvrir = FenetreMurale.rouvrir else { return true }
+            rouvrir()
+            return false
+        }
+    }
+}
+
+/// Pose `ClicDock.ouvrirReglages` depuis l'étiquette de la barre des menus (toujours vivante), comme `PoseRouvrirMur`.
+struct PoseClicDock: ViewModifier {
+    let settings: SettingsStore
+    func body(content: Content) -> some View {
+        content.onAppear {
+            let settings = settings
+            ClicDock.ouvrirReglages = {
+                FenetreReglages.show(cible: .general, settings: settings)
+            }
+            ClicDock.ouvrirReglagesA = { cible in
+                FenetreReglages.show(cible: cible, settings: settings)
+            }
+        }
+    }
+}

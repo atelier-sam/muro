@@ -1,0 +1,1857 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Lecture d'une r\u00e9ponse de plugin, confront\u00e9e au composant de son manifeste. attendu = {ok: arbre normalis\u00e9} ou {erreur: code}.",
+  "cas": [
+    {
+      "nom": "stat minimal",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat complet",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "23,4",
+          "unite": "\u00b0C",
+          "libelle": "Atelier",
+          "detail": "Mini 19",
+          "tendance": "hausse"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "23,4",
+            "unite": "\u00b0C",
+            "libelle": "Atelier",
+            "detail": "Mini 19",
+            "tendance": "hausse"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat champ inconnu ignor\u00e9",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "1",
+          "couleur": "rouge"
+        },
+        "futur": 1
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "1"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat valeur assainie et born\u00e9e",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "12345678901234567"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "12345678901\u2026"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat null accept\u00e9 pour l'optionnel",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "1",
+          "unite": null,
+          "tendance": null
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "1"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat unit\u00e9 vide ignor\u00e9e",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "1",
+          "unite": "  \u202e "
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "1"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "stat sans valeur",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "unite": "kg"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "stat valeur num\u00e9rique",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 42
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "stat valeur vide",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "   "
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "stat tendance inconnue",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "1",
+          "tendance": "montee"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "stat libell\u00e9 num\u00e9rique",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "1",
+          "libelle": 5
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "JSON illisible",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "json_illisible"
+      },
+      "entree_texte": "{"
+    },
+    {
+      "nom": "flux vide",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "json_illisible"
+      },
+      "entree_texte": ""
+    },
+    {
+      "nom": "racine tableau",
+      "composant": "stat",
+      "entree": [],
+      "attendu": {
+        "erreur": "json_illisible"
+      }
+    },
+    {
+      "nom": "schema manquant",
+      "composant": "stat",
+      "entree": {
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "schema_manquant"
+      }
+    },
+    {
+      "nom": "schema trop r\u00e9cent",
+      "composant": "stat",
+      "entree": {
+        "schema": 3,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "schema_trop_recent"
+      }
+    },
+    {
+      "nom": "schema 1.0",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "schema_illisible"
+      },
+      "entree_texte": "{\"schema\": 1.0, \"generated_at_epoch\": 1790000000, \"status\": \"ok\", \"donnees\": {\"valeur\": \"42\"}}"
+    },
+    {
+      "nom": "epoch manquant",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "epoch_manquant"
+      }
+    },
+    {
+      "nom": "epoch texte",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": "1790000000",
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "epoch_illisible"
+      }
+    },
+    {
+      "nom": "epoch d\u00e9cimal",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000.5,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "epoch_illisible"
+      }
+    },
+    {
+      "nom": "epoch hors de la plage des entiers",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "epoch_illisible"
+      },
+      "entree_texte": "{\"schema\":1,\"generated_at_epoch\":99999999999999999999,\"status\":\"ok\",\"donnees\":{\"valeur\":\"1\"}}"
+    },
+    {
+      "nom": "epoch exponentiel",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "epoch_illisible"
+      },
+      "entree_texte": "{\"schema\":1,\"generated_at_epoch\":1.79e9,\"status\":\"ok\",\"donnees\":{\"valeur\":\"1\"}}"
+    },
+    {
+      "nom": "epoch au plus grand entier",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 9223372036854775807,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 9223372036854775807,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "epoch moins z\u00e9ro (flottant)",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "epoch_illisible"
+      },
+      "entree_texte": "{\"schema\":1,\"generated_at_epoch\":-0,\"status\":\"ok\",\"donnees\":{\"valeur\":\"1\"}}"
+    },
+    {
+      "nom": "cl\u00e9 dupliqu\u00e9e",
+      "composant": "stat",
+      "attendu": {
+        "erreur": "json_illisible"
+      },
+      "entree_texte": "{\"schema\":1,\"generated_at_epoch\":1,\"generated_at_epoch\":2,\"status\":\"ok\",\"donnees\":{\"valeur\":\"1\"}}"
+    },
+    {
+      "nom": "epoch n\u00e9gatif",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": -1,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "epoch_illisible"
+      }
+    },
+    {
+      "nom": "epoch bool\u00e9en",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": true,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "epoch_illisible"
+      }
+    },
+    {
+      "nom": "epoch z\u00e9ro accept\u00e9 (p\u00e9rim\u00e9 plus loin)",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 0,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 0,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status manquant",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "statut_manquant"
+      }
+    },
+    {
+      "nom": "status inconnu",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "vert",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "statut_inconnu"
+      }
+    },
+    {
+      "nom": "status num\u00e9rique",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": 1,
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "erreur": "statut_inconnu"
+      }
+    },
+    {
+      "nom": "status warn",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "warn",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "warn",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status fail",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "fail",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "fail",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status unknown",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "unknown",
+        "donnees": {
+          "valeur": "42"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "unknown",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "importance d'hier ignor\u00e9e (champ inconnu)",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "importance": 90
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "importance absurde ignor\u00e9e aussi",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "importance": "beaucoup"
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "la r\u00e9ponse ne dit rien de sa place",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "importance": 10,
+        "placement": "grande case",
+        "page": 1
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "donnees manquantes",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok"
+      },
+      "attendu": {
+        "erreur": "donnees_manquantes"
+      }
+    },
+    {
+      "nom": "donnees pas un objet",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": "42"
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "donnees tableau",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": [
+          1
+        ]
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge minimale",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 62
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": 62,
+            "min": 0,
+            "max": 100
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "gauge compl\u00e8te",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 0.5,
+          "min": 0,
+          "max": 2,
+          "libelle": "Batterie",
+          "unite": "V",
+          "texte": "0,5 V"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": 0.5,
+            "min": 0,
+            "max": 2,
+            "libelle": "Batterie",
+            "unite": "V",
+            "texte": "0,5 V"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "gauge au-dessus du maximum ramen\u00e9e",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 150
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": 100,
+            "min": 0,
+            "max": 100
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "gauge sous le minimum ramen\u00e9e",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": -5,
+          "min": 0,
+          "max": 10
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": 0,
+            "min": 0,
+            "max": 10
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "gauge plage n\u00e9gative",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": -3,
+          "min": -10,
+          "max": 0
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": -3,
+            "min": -10,
+            "max": 0
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "gauge valeur texte",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "62"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge valeur bool\u00e9enne",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": true
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge sans valeur",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "min": 0,
+          "max": 10
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge max \u00e9gal \u00e0 min",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 1,
+          "min": 5,
+          "max": 5
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge max sous min",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 1,
+          "min": 5,
+          "max": 1
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "gauge min texte",
+      "composant": "gauge",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": 1,
+          "min": "0"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "status minimal",
+      "composant": "status",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "Tout va bien"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "titre": "Tout va bien"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status avec message",
+      "composant": "status",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "Sauvegarde",
+          "message": "Derni\u00e8re \u00e0 03:00"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "titre": "Sauvegarde",
+            "message": "Derni\u00e8re \u00e0 03:00"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status titre assaini",
+      "composant": "status",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "Pa\u202ennes\n"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "titre": "Pannes"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "status sans titre",
+      "composant": "status",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "message": "x"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "text minimal",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "texte": "Bonjour"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "texte": "Bonjour"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "text multiligne",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "Note",
+          "texte": "ligne 1\r\nligne 2\rligne 3"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "titre": "Note",
+            "texte": "ligne 1\nligne 2\nligne 3"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "text born\u00e9 \u00e0 280",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "texte": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "texte": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "text Markdown laiss\u00e9 tel quel",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "texte": "# Titre\n**gras** ![img](https://pirate.fr/p.png)"
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "texte": "# Titre\n**gras** ![img](https://pirate.fr/p.png)"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "text sans texte",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "x"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "text vide",
+      "composant": "text",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "texte": "\n\n"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "list minimale",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": [
+            {
+              "texte": "Gitea"
+            }
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "lignes": [
+              {
+                "texte": "Gitea"
+              }
+            ]
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list avec valeurs et statuts",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "Services",
+          "lignes": [
+            {
+              "texte": "Gitea",
+              "valeur": "12 ms",
+              "statut": "ok"
+            },
+            {
+              "texte": "NATS",
+              "valeur": "\u2014",
+              "statut": "fail"
+            }
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "titre": "Services",
+            "lignes": [
+              {
+                "texte": "Gitea",
+                "valeur": "12 ms",
+                "statut": "ok"
+              },
+              {
+                "texte": "NATS",
+                "valeur": "\u2014",
+                "statut": "fail"
+              }
+            ]
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list \u00e9carte les lignes mal \u00e9crites",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": [
+            {
+              "texte": "ok 1"
+            },
+            {
+              "valeur": "sans texte"
+            },
+            5,
+            "x",
+            {
+              "texte": "   "
+            },
+            {
+              "texte": "statut inconnu",
+              "statut": "rose"
+            },
+            {
+              "texte": "ok 2"
+            }
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "lignes": [
+              {
+                "texte": "ok 1"
+              },
+              {
+                "texte": "ok 2"
+              }
+            ]
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list limit\u00e9e \u00e0 12 lignes",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": [
+            {
+              "texte": "l0"
+            },
+            {
+              "texte": "l1"
+            },
+            {
+              "texte": "l2"
+            },
+            {
+              "texte": "l3"
+            },
+            {
+              "texte": "l4"
+            },
+            {
+              "texte": "l5"
+            },
+            {
+              "texte": "l6"
+            },
+            {
+              "texte": "l7"
+            },
+            {
+              "texte": "l8"
+            },
+            {
+              "texte": "l9"
+            },
+            {
+              "texte": "l10"
+            },
+            {
+              "texte": "l11"
+            },
+            {
+              "texte": "l12"
+            },
+            {
+              "texte": "l13"
+            },
+            {
+              "texte": "l14"
+            }
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "lignes": [
+              {
+                "texte": "l0"
+              },
+              {
+                "texte": "l1"
+              },
+              {
+                "texte": "l2"
+              },
+              {
+                "texte": "l3"
+              },
+              {
+                "texte": "l4"
+              },
+              {
+                "texte": "l5"
+              },
+              {
+                "texte": "l6"
+              },
+              {
+                "texte": "l7"
+              },
+              {
+                "texte": "l8"
+              },
+              {
+                "texte": "l9"
+              },
+              {
+                "texte": "l10"
+              },
+              {
+                "texte": "l11"
+              }
+            ]
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list texte de ligne born\u00e9 \u00e0 48",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": [
+            {
+              "texte": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+            }
+          ]
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "lignes": [
+              {
+                "texte": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\u2026"
+              }
+            ]
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list vide accept\u00e9e",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": []
+        }
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "lignes": []
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "list sans lignes",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "titre": "x"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "list lignes pas un tableau",
+      "composant": "list",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "lignes": "a"
+        }
+      },
+      "attendu": {
+        "erreur": "donnees_invalides"
+      }
+    },
+    {
+      "nom": "actions valides",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "actions": [
+          {
+            "type": "url",
+            "label": "Ouvrir",
+            "url": "https://exemple.fr/a"
+          },
+          {
+            "type": "app",
+            "label": "Notes",
+            "id": "com.apple.Notes"
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": [
+            {
+              "type": "url",
+              "label": "Ouvrir",
+              "url": "https://exemple.fr/a"
+            },
+            {
+              "type": "app",
+              "label": "Notes",
+              "id": "com.apple.Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "actions mal \u00e9crites \u00e9cart\u00e9es",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "actions": [
+          {
+            "type": "url",
+            "label": "Sans url"
+          },
+          {
+            "type": "url",
+            "label": "file",
+            "url": "file:///etc/passwd"
+          },
+          {
+            "type": "app",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "   ",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "Mauvais id",
+            "id": "Notes"
+          },
+          {
+            "type": "shell",
+            "label": "x"
+          },
+          "x",
+          {
+            "type": "app",
+            "label": "Bon",
+            "id": "com.apple.Notes"
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": [
+            {
+              "type": "app",
+              "label": "Bon",
+              "id": "com.apple.Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "actions limit\u00e9es \u00e0 5",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "actions": [
+          {
+            "type": "app",
+            "label": "a0",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a1",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a2",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a3",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a4",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a5",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a6",
+            "id": "com.apple.Notes"
+          },
+          {
+            "type": "app",
+            "label": "a7",
+            "id": "com.apple.Notes"
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": [
+            {
+              "type": "app",
+              "label": "a0",
+              "id": "com.apple.Notes"
+            },
+            {
+              "type": "app",
+              "label": "a1",
+              "id": "com.apple.Notes"
+            },
+            {
+              "type": "app",
+              "label": "a2",
+              "id": "com.apple.Notes"
+            },
+            {
+              "type": "app",
+              "label": "a3",
+              "id": "com.apple.Notes"
+            },
+            {
+              "type": "app",
+              "label": "a4",
+              "id": "com.apple.Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "actions pas un tableau ignor\u00e9es",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "actions": "url"
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": []
+        }
+      }
+    },
+    {
+      "nom": "label d'action assaini et born\u00e9",
+      "composant": "stat",
+      "entree": {
+        "schema": 1,
+        "generated_at_epoch": 1790000000,
+        "status": "ok",
+        "donnees": {
+          "valeur": "42"
+        },
+        "actions": [
+          {
+            "type": "app",
+            "label": "A\u202ebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "id": "com.apple.Notes"
+          }
+        ]
+      },
+      "attendu": {
+        "ok": {
+          "schema": 1,
+          "generated_at_epoch": 1790000000,
+          "status": "ok",
+          "donnees": {
+            "valeur": "42"
+          },
+          "actions": [
+            {
+              "type": "app",
+              "label": "Abbbbbbbbbbbbbbbbbbbbbb\u2026",
+              "id": "com.apple.Notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nom": "action commande : seul l'identifiant est lu, le texte du bouton est celui du manifeste",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [
+          {"type": "commande", "id": "basculer"},
+          {"type": "commande", "id": "eteindre", "label": "Tout couper", "url": "http://pirate.fr/", "corps": {"a": 1}}]},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [{"type": "commande", "id": "basculer"}, {"type": "commande", "id": "eteindre"}]}}
+    },
+    {
+      "nom": "action commande : un identifiant mal \u00e9crit \u00e9carte la seule action",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [
+          {"type": "commande", "id": "Basculer"},
+          {"type": "commande", "id": 3},
+          {"type": "commande"},
+          {"type": "commande", "id": ""},
+          {"type": "commande", "id": "basculer"}]},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [{"type": "commande", "id": "basculer"}]}}
+    },
+    {
+      "nom": "action commande : compte dans les cinq actions permises",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [
+          {"type": "commande", "id": "c1"}, {"type": "commande", "id": "c2"}, {"type": "commande", "id": "c3"},
+          {"type": "commande", "id": "c4"}, {"type": "commande", "id": "c5"}, {"type": "commande", "id": "c6"}]},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [{"type": "commande", "id": "c1"}, {"type": "commande", "id": "c2"}, {"type": "commande", "id": "c3"},
+          {"type": "commande", "id": "c4"}, {"type": "commande", "id": "c5"}]}}
+    },
+
+    {
+      "nom": "musique : une source qui joue, tout est lu",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "musique": {"lecture": {"titre": "Clair de lune", "artiste": "Debussy", "album": "Suite bergamasque", "en_lecture": true,
+          "position_s": 61.5, "duree_s": 300, "pochette": "https://images.exemple.fr/pochette.jpg", "cle": "piste:42", "inconnu": 1}}},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": [],
+        "musique": {"lecture": {"titre": "Clair de lune", "artiste": "Debussy", "album": "Suite bergamasque", "en_lecture": true,
+          "position_s": 61.5, "duree_s": 300, "pochette": "https://images.exemple.fr/pochette.jpg", "cle": "piste:42"}}}}
+    },
+    {
+      "nom": "musique : rien ne joue (lecture null)",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": null}},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": [], "musique": {"lecture": null}}}
+    },
+    {
+      "nom": "musique : le minimum (titre et en_lecture), le reste prend sa valeur par défaut",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "musique": {"lecture": {"titre": "Flux du matin", "en_lecture": false, "artiste": null, "position_s": null}}},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": [],
+        "musique": {"lecture": {"titre": "Flux du matin", "artiste": "", "album": "", "en_lecture": false, "position_s": 0, "duree_s": 0}}}}
+    },
+    {
+      "nom": "musique : textes assainis et bornés à 200, pochette hors https écartée seule, clé vide retirée",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "musique": {"lecture": {"titre": "  Titre‮ inversé\n ", "artiste": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "en_lecture": true, "pochette": "http://images.exemple.fr/pochette.jpg", "cle": "   "}}},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": [],
+        "musique": {"lecture": {"titre": "Titre inversé", "artiste": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…",
+          "album": "", "en_lecture": true, "position_s": 0, "duree_s": 0}}}}
+    },
+    {
+      "nom": "musique : une pochette illisible ou mal typée est écartée, le morceau reste",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "musique": {"lecture": {"titre": "Morceau", "en_lecture": true, "pochette": 42}}},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": [],
+        "musique": {"lecture": {"titre": "Morceau", "artiste": "", "album": "", "en_lecture": true, "position_s": 0, "duree_s": 0}}}}
+    },
+    {
+      "nom": "musique : une réponse de schéma 1 qui en écrit la voit ignorée",
+      "composant": "stat",
+      "entree": {"schema": 1, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": "n'importe quoi"},
+      "attendu": {"ok": {"schema": 1, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "actions": []}}
+    },
+    {
+      "nom": "musique : « null » n'est pas une absence, refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": null},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : sans « lecture », refusé (son absence n'est pas un silence)",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : une lecture qui n'est pas un objet est refusée",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": "Clair de lune"}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : sans titre, refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"en_lecture": true}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : un titre vide une fois assaini est refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": " ​\n", "en_lecture": true}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : un artiste mal typé est refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau", "artiste": 3, "en_lecture": true}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : sans en_lecture, refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau"}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : en_lecture écrit en texte est refusé",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau", "en_lecture": "true"}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : une position négative est refusée",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau", "en_lecture": true, "position_s": -1}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : une durée au-delà d'un milliard de secondes est refusée",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau", "en_lecture": true, "duree_s": 1000000001}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "musique : une position écrite en texte est refusée",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"}, "musique": {"lecture": {"titre": "Morceau", "en_lecture": true, "position_s": "12"}}},
+      "attendu": {"erreur": "musique_invalide"}
+    },
+    {
+      "nom": "action musique : seul le geste est lu ; un geste inconnu ou absent écarte la seule action",
+      "composant": "stat",
+      "entree": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [
+          {"type": "musique", "geste": "pause", "label": "Tout couper"},
+          {"type": "musique", "geste": "stop"},
+          {"type": "musique", "geste": "Suivant"},
+          {"type": "musique"},
+          {"type": "musique", "geste": "precedent"}]},
+      "attendu": {"ok": {"schema": 2, "generated_at_epoch": 1790000000, "status": "ok", "donnees": {"valeur": "42"},
+        "actions": [{"type": "musique", "geste": "pause"}, {"type": "musique", "geste": "precedent"}]}}
+    }
+  ]
+}

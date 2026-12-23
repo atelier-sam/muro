@@ -1,0 +1,54 @@
+{
+  "poses" : [
+    {
+      "colonne" : 0,
+      "forme" : "large",
+      "ligne" : 0,
+      "page" : "1",
+      "ref" : "natif.spotify"
+    },
+    {
+      "colonne" : 3,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "1",
+      "ref" : "natif.sales"
+    },
+    {
+      "colonne" : 3,
+      "forme" : "medium",
+      "ligne" : 1,
+      "page" : "1",
+      "ref" : "natif.rdv"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "natif.services"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "masque",
+      "ref" : "natif.agents"
+    },
+    {
+      "colonne" : 0,
+      "forme" : "small",
+      "ligne" : 0,
+      "page" : "2",
+      "ref" : "plugin.horloge-atelier"
+    },
+    {
+      "colonne" : 1,
+      "forme" : "medium",
+      "ligne" : 0,
+      "page" : "2",
+      "ref" : "plugin.disque-fictif"
+    }
+  ],
+  "version" : 1
+}

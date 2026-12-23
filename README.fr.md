@@ -1,0 +1,101 @@
+<p align="center"><img src="Sources/MuroApp/AppIcon.svg" width="96" alt=""></p>
+<h1 align="center">Muro</h1>
+<p align="center">Un tableau de bord pour le petit écran à côté de ton Mac.<br>La musique et ses paroles, la météo, tes rendez-vous.</p>
+<p align="center"><a href="https://github.com/atelier-sam/muro/releases/latest"><b>Télécharger pour Mac</b></a> &nbsp;·&nbsp; <a href="https://muro.atelier-sam.fr/fr/">Le site</a> &nbsp;·&nbsp; <a href="docs/plugins.md">Écrire un plugin</a> &nbsp;·&nbsp; <a href="README.md">English</a></p>
+
+<a href="https://muro.atelier-sam.fr/fr/"><img src="docs/images/muro-fr.webp" width="100%" alt="Muro sur un petit écran de bureau : la musique et ses paroles, la météo et les rendez-vous du jour, la maison le soir, puis un service qui ne répond plus."></a>
+
+Muro est écrit en SwiftUI et dessiné pour un écran de 5 pouces en 1280 × 720, regardé de près. Tout tourne sur ton Mac : pas de compte, pas de serveur, pas de mesure d'audience.
+
+## Ce qu'il montre
+
+- **Musique** : ce qui joue sur ce Mac, avec la pochette, les commandes, et les paroles qui défilent quand elles existent. Elle passe en plein écran quand rien d'autre ne presse. Spotify ajoute le volume, la playlist et la file d'attente.
+- **Rendez-vous** : ceux de l'app Calendrier, ou d'une adresse iCal privée. Lecture seule.
+- **Météo** : par [Open-Meteo](https://open-meteo.com), sans compte.
+- **Services** : des vérifications HTTP et TCP depuis ton Mac, avec des notifications sur le Mac ou par Telegram.
+- **Maison** : les appareils qu'un plugin expose, Home Assistant par exemple.
+- **Tes plugins** : un script, un fichier, une adresse web ou un module WebAssembly isolé.
+
+| La musique, en plein écran | Ta journée |
+|---|---|
+| ![Pochette, commandes et paroles](docs/images/music-fr.webp) | ![Musique, météo des prochaines heures et rendez-vous](docs/images/day-fr.webp) |
+
+Tu ranges les cartes directement sur le mur. Quand quelque chose tombe en panne, sa carte prend la grande case jusqu'à ce que ce soit réglé.
+
+L'application suit la langue du Mac : le français si c'est ta première langue, l'anglais sinon.
+
+## Installer
+
+Il faut un Mac à puce Apple et macOS 14 ou plus récent.
+
+1. Télécharge `Muro-x.y.z.zip` depuis la [dernière version](../../releases/latest) et décompresse-la.
+2. Glisse Muro dans Applications et ouvre-le.
+3. Déplace sa fenêtre sur ton petit écran et passe-la en plein écran.
+
+L'application est signée et validée par Apple. Elle propose de chercher les mises à jour une fois par jour ; ça se change dans **Réglages › Avancé**.
+
+## Construire
+
+Il faut Swift 6.3, Rust et CMake.
+
+```sh
+swift build -c release --product Muro
+Scripts/dev-build.sh   # fabrique build/Muro.app
+```
+
+L'application construite ainsi a une signature provisoire : macOS peut redemander ses autorisations après chaque construction.
+
+## Surveiller tes services
+
+Crée `services.yaml` dans `~/Library/Application Support/Muro/` :
+
+```yaml
+poll_interval_seconds: 30
+services:
+  - id: blog
+    name: Blog
+    type: http
+    url: https://example.com/
+    ok_codes: [200, 301]
+    timeout_seconds: 10
+    monitored_by: [mac]
+  - id: nas
+    name: NAS
+    type: tcp
+    host: 192.0.2.10
+    port: 445
+    monitored_by: [mac]
+```
+
+Un service sans `monitored_by: [mac]` est ignoré.
+
+## Écrire un plugin
+
+Un plugin est un dossier avec un fichier `plugin.json`. Il donne des données, Muro les dessine. Un plugin ne choisit pas sa place sur le mur, et rien ne tourne avant que tu aies lu ce qu'il fera et donné ton accord. Si ses fichiers changent, il est suspendu jusqu'à un nouvel accord.
+
+Un plugin `exec` tourne avec tes droits, sans bac à sable. Un plugin `wasm` tourne dans une boîte et ne lit que les sites qu'il déclare : préfère-le pour un plugin que tu partages.
+
+```sh
+cd plugin-sdk
+cargo build --release -p dashboard-plugin-cli
+target/release/dashboard-plugin init ~/mes-plugins/horloge --composant stat --formes small,medium
+target/release/dashboard-plugin validate ~/mes-plugins/horloge
+```
+
+Le contrat complet est dans [docs/plugins.md](docs/plugins.md), les exemples dans [plugin-sdk/exemples](plugin-sdk/exemples).
+
+## Vie privée
+
+Les jetons sont dans le trousseau de macOS. Il n'y a ni suivi, ni serveur Muro. Voici ce que l'application contacte :
+
+- **Les paroles, à chaque nouveau morceau :** le titre et l'artiste partent chez [LRCLIB](https://lrclib.net). Pour un morceau Spotify, son identifiant sert aussi à chercher les paroles dans la [base AMLL](https://github.com/amll-dev/amll-ttml-db), sur GitHub. Cette recherche se coupe dans Réglages › Plugins › Musique.
+- **Les services :** ceux de ta liste. Pour distinguer une panne de service d'une coupure de réseau, l'application vérifie aussi que `1.1.1.1` répond ; cette adresse se change dans `services.yaml`.
+- **Ce que tu configures :** Open-Meteo pour la météo, Spotify, ton adresse iCal, Telegram, et les sites que tes plugins déclarent.
+
+## Participer
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Apache License 2.0. Voir [LICENSE](LICENSE), et [NOTICE](NOTICE) pour les polices et les composants d'autres auteurs.

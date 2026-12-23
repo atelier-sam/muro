@@ -1,0 +1,1 @@
+https://github.com/atelier-sam/muro/releases/latest/download/appcast.xml

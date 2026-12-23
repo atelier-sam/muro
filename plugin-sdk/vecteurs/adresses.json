@@ -1,0 +1,298 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Analyse STRICTE d'une adresse venue d'un plugin : sch\u00e9ma + // + site (+ port). attendu = {schema, hote, port} ou null (refus\u00e9e).",
+  "cas": [
+    {
+      "nom": "https simple",
+      "entree": "https://exemple.fr/chemin?q=1#haut",
+      "attendu": {
+        "schema": "https",
+        "hote": "exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "majuscules pli\u00e9es",
+      "entree": "HTTPS://Exemple.FR/",
+      "attendu": {
+        "schema": "https",
+        "hote": "exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "port",
+      "entree": "http://exemple.fr:8080/x",
+      "attendu": {
+        "schema": "http",
+        "hote": "exemple.fr",
+        "port": 8080
+      }
+    },
+    {
+      "nom": "port sans chemin",
+      "entree": "http://192.0.2.72:3200",
+      "attendu": {
+        "schema": "http",
+        "hote": "192.0.2.72",
+        "port": 3200
+      }
+    },
+    {
+      "nom": "sous-domaine",
+      "entree": "https://a.b.exemple.fr",
+      "attendu": {
+        "schema": "https",
+        "hote": "a.b.exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "sch\u00e9ma applicatif",
+      "entree": "obsidian://open?vault=Brain",
+      "attendu": {
+        "schema": "obsidian",
+        "hote": "open",
+        "port": null
+      }
+    },
+    {
+      "nom": "tiret au milieu",
+      "entree": "https://mon-site.fr",
+      "attendu": {
+        "schema": "https",
+        "hote": "mon-site.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "identifiant et mot de passe",
+      "entree": "https://sur.fr@pirate.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "identifiant seul",
+      "entree": "https://moi@exemple.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "arobase dans le chemin seulement",
+      "entree": "https://exemple.fr/a@b",
+      "attendu": {
+        "schema": "https",
+        "hote": "exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "barre oblique inverse",
+      "entree": "https://sur.fr\\@pirate.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "barre oblique inverse dans le chemin",
+      "entree": "https://exemple.fr/a\\b",
+      "attendu": null
+    },
+    {
+      "nom": "espace",
+      "entree": "https://exemple.fr/a b",
+      "attendu": null
+    },
+    {
+      "nom": "tabulation",
+      "entree": "https://exemple.fr/\ta",
+      "attendu": null
+    },
+    {
+      "nom": "saut de ligne",
+      "entree": "https://exemple.fr/\na",
+      "attendu": null
+    },
+    {
+      "nom": "pourcentage dans le site",
+      "entree": "https://exemple%2efr/",
+      "attendu": null
+    },
+    {
+      "nom": "pourcentage dans le chemin",
+      "entree": "https://exemple.fr/a%20b",
+      "attendu": {
+        "schema": "https",
+        "hote": "exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "crochets (IPv6)",
+      "entree": "http://[::1]/",
+      "attendu": null
+    },
+    {
+      "nom": "site vide",
+      "entree": "https:///chemin",
+      "attendu": null
+    },
+    {
+      "nom": "site termin\u00e9 par un point",
+      "entree": "https://exemple.fr./",
+      "attendu": null
+    },
+    {
+      "nom": "site commen\u00e7ant par un point",
+      "entree": "https://.exemple.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "deux points de suite",
+      "entree": "https://exemple..fr/",
+      "attendu": null
+    },
+    {
+      "nom": "tiret en t\u00eate d'\u00e9tiquette",
+      "entree": "https://-exemple.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "tiret en fin d'\u00e9tiquette",
+      "entree": "https://exemple-.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "site non ASCII",
+      "entree": "https://ex\u00e9mple.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "signe Kelvin dans le site",
+      "entree": "https://\u212aexemple.fr/",
+      "attendu": null
+    },
+    {
+      "nom": "chemin non ASCII",
+      "entree": "https://exemple.fr/\u00e9",
+      "attendu": null
+    },
+    {
+      "nom": "sans deux barres",
+      "entree": "https:exemple.fr",
+      "attendu": null
+    },
+    {
+      "nom": "une seule barre",
+      "entree": "https:/exemple.fr",
+      "attendu": null
+    },
+    {
+      "nom": "sans sch\u00e9ma",
+      "entree": "exemple.fr/chemin",
+      "attendu": null
+    },
+    {
+      "nom": "sch\u00e9ma vide",
+      "entree": "://exemple.fr",
+      "attendu": null
+    },
+    {
+      "nom": "sch\u00e9ma commen\u00e7ant par un chiffre",
+      "entree": "1http://exemple.fr",
+      "attendu": null
+    },
+    {
+      "nom": "sch\u00e9ma avec espace",
+      "entree": "ht tp://exemple.fr",
+      "attendu": null
+    },
+    {
+      "nom": "port non num\u00e9rique",
+      "entree": "http://exemple.fr:80a/",
+      "attendu": null
+    },
+    {
+      "nom": "port vide",
+      "entree": "http://exemple.fr:/",
+      "attendu": null
+    },
+    {
+      "nom": "port z\u00e9ro",
+      "entree": "http://exemple.fr:0/",
+      "attendu": null
+    },
+    {
+      "nom": "port trop grand",
+      "entree": "http://exemple.fr:65536/",
+      "attendu": null
+    },
+    {
+      "nom": "port 65535",
+      "entree": "http://exemple.fr:65535/",
+      "attendu": {
+        "schema": "http",
+        "hote": "exemple.fr",
+        "port": 65535
+      }
+    },
+    {
+      "nom": "six chiffres de port",
+      "entree": "http://exemple.fr:000080/",
+      "attendu": null
+    },
+    {
+      "nom": "vide",
+      "entree": "",
+      "attendu": null
+    },
+    {
+      "nom": "contr\u00f4le NUL",
+      "entree": "https://exemple.fr/\u0000",
+      "attendu": null
+    },
+    {
+      "nom": "suppression (DEL)",
+      "entree": "https://exemple.fr/\u007f",
+      "attendu": null
+    },
+    {
+      "nom": "file",
+      "entree": "file:///etc/passwd",
+      "attendu": null
+    },
+    {
+      "nom": "file avec site",
+      "entree": "file://localhost/etc/passwd",
+      "attendu": {
+        "schema": "file",
+        "hote": "localhost",
+        "port": null
+      }
+    },
+    {
+      "nom": "longueur 2048",
+      "entree": "https://exemple.fr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "attendu": {
+        "schema": "https",
+        "hote": "exemple.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "longueur 2049",
+      "entree": "https://exemple.fr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "attendu": null
+    },
+    {
+      "nom": "\u00e9tiquette de 63",
+      "entree": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.fr/",
+      "attendu": {
+        "schema": "https",
+        "hote": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.fr",
+        "port": null
+      }
+    },
+    {
+      "nom": "\u00e9tiquette de 64",
+      "entree": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.fr/",
+      "attendu": null
+    }
+  ]
+}

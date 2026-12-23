@@ -1,0 +1,5 @@
+target/
+# Banc jetable V2 § 2.0 : cible de la variante Pulley et binaires signés (régénérés par mesurer.sh)
+target-*/
+essais/moteur-wasm/signes/
+Cargo.lock.bak

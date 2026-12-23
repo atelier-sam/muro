@@ -1,0 +1,26 @@
+# Banc JETABLE de la phase V2 § 2.0 : Cranelift (code natif, demande `com.apple.security.cs.allow-jit`) contre Pulley
+# (interpréteur, aucune permission) sous runtime durci. Il mesure, il ne livre rien : l'hôte de l'application sera
+# le crate `dashboard-plugin-hote` de la phase 2.1.
+[package]
+name = "essai-moteur-wasm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Hors de l'espace de travail du SDK : wasmtime ne doit alourdir ni `cargo test` ni `cargo clippy` du SDK.
+[workspace]
+
+[features]
+# Ajoute l'interpréteur Pulley au binaire (la cible `pulley64` se choisit alors à l'exécution).
+pulley = ["wasmtime/pulley"]
+
+[dependencies]
+# wasmtime 51.0.0 (crates.io, 20/11/2026, dernière version stable) : au moins la 50.0.1 pour les correctifs wasi-http.
+wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+wit-component = "0.263.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

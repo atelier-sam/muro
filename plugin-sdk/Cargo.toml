@@ -1,0 +1,47 @@
+# SDK des plugins de données du Dashboard (contrat v1). Voir docs/plugins.md à la racine du dépôt.
+#
+# Les versions ci-dessous ont été vérifiées sur crates.io le 2026-11-09 (max_stable_version) :
+# serde 1.0.229, serde_json 1.0.154, schemars 1.2.3, clap 4.6.7.
+[workspace]
+resolver = "3"
+members = [
+    "crates/dashboard-plugin",
+    "crates/dashboard-plugin-cli",
+    "crates/dashboard-plugin-hote",
+    "crates/dashboard-plugin-pdk",
+    "exemples/stat-rust",
+]
+# Le plugin d'essai de la boîte et les exemples wasm se compilent pour wasm32, à part (chacun son `[workspace]`) ;
+# les exclure le dit à cargo.
+exclude = ["crates/dashboard-plugin-hote/tests/invite", "exemples/flux-rss", "exemples/home-assistant"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+schemars = "1.2.3"
+clap = { version = "4.6.7", features = ["derive"] }
+# Attendre la fin d'un plugin SANS le réaper (waitid + WNOWAIT) et frapper son groupe : sans unsafe, comme l'hôte
+# (revue Codex du 09/11, MED 6). `fs` : les drapeaux d'ouverture (O_NONBLOCK, MED 7).
+rustix = { version = "1.1.5", default-features = false, features = ["std", "process", "fs"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

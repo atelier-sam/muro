@@ -1,0 +1,1708 @@
+{
+ "schema_vecteurs": 1,
+ "description": "Le filtre d'actions des plugins : une action demand\u00e9e par une r\u00e9ponse n'est ouverte que si le manifeste la d\u00e9clare. `autorisees` est le champ actions_autorisees normalis\u00e9, `action` l'action de la r\u00e9ponse, `attendu` {ok: l'ouverture accord\u00e9e} ou {erreur: code}. Les codes url_ambigue et plugin_non_approuve n'y figurent pas : le premier d\u00e9pend de l'analyseur de l'h\u00f4te, le second de l'\u00e9tat d'approbation.",
+ "cas": [
+  {
+   "nom": "site exact",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://exemple.fr/"
+    }
+   }
+  },
+  {
+   "nom": "site exact sans chemin",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://exemple.fr"
+    }
+   }
+  },
+  {
+   "nom": "sous-domaine",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://a.exemple.fr/x?y=1#z"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://a.exemple.fr/x?y=1#z"
+    }
+   }
+  },
+  {
+   "nom": "sous-domaine profond",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://b.a.exemple.fr/"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://b.a.exemple.fr/"
+    }
+   }
+  },
+  {
+   "nom": "majuscules : l'adresse est rendue telle quelle",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "HTTPS://EXEMPLE.FR/Chemin"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "HTTPS://EXEMPLE.FR/Chemin"
+    }
+   }
+  },
+  {
+   "nom": "port permis : le site est l'unit\u00e9 de confiance",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr:8443/x"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://exemple.fr:8443/x"
+    }
+   }
+  },
+  {
+   "nom": "adresse de 2048 caracteres",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "https://exemple.fr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   }
+  },
+  {
+   "nom": "sch\u00e9ma applicatif",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "obsidian"
+     ],
+     "hotes": [
+      "open"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "obsidian://open?vault=Brain"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "obsidian://open?vault=Brain"
+    }
+   }
+  },
+  {
+   "nom": "adresse IP locale",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "http"
+     ],
+     "hotes": [
+      "192.0.2.72"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "http://192.0.2.72:3200"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "http://192.0.2.72:3200"
+    }
+   }
+  },
+  {
+   "nom": "deux d\u00e9clarations, la seconde convient",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "a.fr"
+     ]
+    },
+    {
+     "type": "url",
+     "schemas": [
+      "http"
+     ],
+     "hotes": [
+      "b.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "http://b.fr/"
+   },
+   "attendu": {
+    "ok": {
+     "type": "url",
+     "url": "http://b.fr/"
+    }
+   }
+  },
+  {
+   "nom": "application d\u00e9clar\u00e9e",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "com.apple.Notes"
+   },
+   "attendu": {
+    "ok": {
+     "type": "app",
+     "id": "com.apple.Notes"
+    }
+   }
+  },
+  {
+   "nom": "file refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "file:///etc/passwd"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "FILE en majuscules",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "FILE:///etc/passwd"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "file avec un site",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "file://exemple.fr/etc/passwd"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "javascript refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "javascript:alert(1)"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "data refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "data:text/html,x"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "vbscript refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "vbscript:x"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "blob refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "blob:https://exemple.fr/x"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "about refus\u00e9",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "about:blank"
+   },
+   "attendu": {
+    "erreur": "schema_interdit"
+   }
+  },
+  {
+   "nom": "autre sch\u00e9ma",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "http://exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "schema_hors_manifeste"
+   }
+  },
+  {
+   "nom": "autre site",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://pirate.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "suffixe coll\u00e9 n'est pas un sous-domaine",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr.pirate.com/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "pr\u00e9fixe coll\u00e9 n'est pas le site",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://notexemple.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "le joker ne couvre pas le domaine nu",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "*.exemple.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "le site exact ne couvre pas ses sous-domaines",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://a.exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "sch\u00e9ma d'une d\u00e9claration, site d'une autre",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "a.fr"
+     ]
+    },
+    {
+     "type": "url",
+     "schemas": [
+      "http"
+     ],
+     "hotes": [
+      "b.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "http://a.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "sch\u00e9ma de l'une, site de l'autre, mauvais couple",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "a.fr"
+     ]
+    },
+    {
+     "type": "url",
+     "schemas": [
+      "http"
+     ],
+     "hotes": [
+      "b.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://b.fr/"
+   },
+   "attendu": {
+    "erreur": "hote_hors_manifeste"
+   }
+  },
+  {
+   "nom": "aucune adresse d\u00e9clar\u00e9e",
+   "autorisees": [
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "action_non_declaree"
+   }
+  },
+  {
+   "nom": "manifeste sans action",
+   "autorisees": [],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "action_non_declaree"
+   }
+  },
+  {
+   "nom": "aucune application d\u00e9clar\u00e9e",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "com.apple.Notes"
+   },
+   "attendu": {
+    "erreur": "action_non_declaree"
+   }
+  },
+  {
+   "nom": "application hors manifeste",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "com.apple.Safari"
+   },
+   "attendu": {
+    "erreur": "app_hors_manifeste"
+   }
+  },
+  {
+   "nom": "identifiant d'application : la casse compte",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "com.apple.notes"
+   },
+   "attendu": {
+    "erreur": "app_hors_manifeste"
+   }
+  },
+  {
+   "nom": "identifiant dans l'adresse",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr@pirate.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "identifiant et mot de passe",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr:x@pirate.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "barre oblique inverse",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://pirate.fr\\@exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "pourcentage dans le site",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr%2e.pirate.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "espace en t\u00eate",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": " https://exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "espace dans l'adresse",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/a b"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "retour \u00e0 la ligne",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/\n"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "tabulation",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/\t"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "non ASCII dans le chemin",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/\u00e9"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "site en pleine chasse",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://\uff45xemple.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "signe Kelvin",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "k.fr"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://\u212a.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "site avec point final",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr./"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "port z\u00e9ro",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr:0/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "port trop grand",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr:99999/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "port non num\u00e9rique",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr:8a/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "IPv6",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://[::1]/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "sans double barre",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https:exemple.fr"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "une seule barre",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https:/exemple.fr"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "site vide",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https:///exemple.fr"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "sans sch\u00e9ma",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "//exemple.fr/"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "adresse vide",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": ""
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "sch\u00e9ma seul",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https:"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "adresse de 2049 caract\u00e8res",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "url",
+    "url": "https://exemple.fr/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "attendu": {
+    "erreur": "url_invalide"
+   }
+  },
+  {
+   "nom": "identifiant d'application vide",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": ""
+   },
+   "attendu": {
+    "erreur": "app_invalide"
+   }
+  },
+  {
+   "nom": "identifiant d'application avec des barres",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "../com.apple.Notes"
+   },
+   "attendu": {
+    "erreur": "app_invalide"
+   }
+  },
+  {
+   "nom": "identifiant d'application sans point",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "Notes"
+   },
+   "attendu": {
+    "erreur": "app_invalide"
+   }
+  },
+  {
+   "nom": "identifiant d'application avec un espace",
+   "autorisees": [
+    {
+     "type": "url",
+     "schemas": [
+      "https"
+     ],
+     "hotes": [
+      "exemple.fr",
+      "*.exemple.fr"
+     ]
+    },
+    {
+     "type": "app",
+     "ids": [
+      "com.apple.Notes"
+     ]
+    }
+   ],
+   "action": {
+    "type": "app",
+    "id": "com.apple.Notes "
+   },
+   "attendu": {
+    "erreur": "app_invalide"
+   }
+  },
+  {
+   "nom": "commande déclarée par le manifeste : accordée",
+   "autorisees": [],
+   "commandes": ["basculer", "eteindre"],
+   "action": {"type": "commande", "id": "eteindre"},
+   "attendu": {"ok": {"type": "commande", "id": "eteindre"}}
+  },
+  {
+   "nom": "commande déclarée, à côté d'actions url et app : accordée",
+   "autorisees": [
+    {"type": "url", "schemas": ["https"], "hotes": ["exemple.fr"]},
+    {"type": "app", "ids": ["com.apple.Notes"]}
+   ],
+   "commandes": ["basculer"],
+   "action": {"type": "commande", "id": "basculer"},
+   "attendu": {"ok": {"type": "commande", "id": "basculer"}}
+  },
+  {
+   "nom": "commande demandée alors que le manifeste n'en déclare aucune",
+   "autorisees": [{"type": "app", "ids": ["com.apple.Notes"]}],
+   "action": {"type": "commande", "id": "basculer"},
+   "attendu": {"erreur": "action_non_declaree"}
+  },
+  {
+   "nom": "commande demandée mais pas déclarée sous cet identifiant",
+   "autorisees": [],
+   "commandes": ["basculer"],
+   "action": {"type": "commande", "id": "eteindre"},
+   "attendu": {"erreur": "commande_hors_manifeste"}
+  },
+  {
+   "nom": "commande : l'identifiant se compare à l'octet près (majuscule)",
+   "autorisees": [],
+   "commandes": ["basculer"],
+   "action": {"type": "commande", "id": "Basculer"},
+   "attendu": {"erreur": "commande_hors_manifeste"}
+  },
+  {
+   "nom": "une action url ne s'ouvre pas parce que le manifeste déclare des commandes",
+   "autorisees": [],
+   "commandes": ["basculer"],
+   "action": {"type": "url", "url": "https://exemple.fr/"},
+   "attendu": {"erreur": "action_non_declaree"}
+  },
+  {
+   "nom": "geste de musique accordé : le manifeste lit ET commande musique.source@1",
+   "autorisees": [],
+   "points": {"lit": ["musique.source@1"], "commande": ["musique.source@1"]},
+   "action": {"type": "musique", "geste": "pause"},
+   "attendu": {"ok": {"type": "musique", "geste": "pause"}}
+  },
+  {
+   "nom": "geste de musique refusé : lire ne suffit pas, il faut commander",
+   "autorisees": [],
+   "points": {"lit": ["musique.source@1"]},
+   "action": {"type": "musique", "geste": "suivant"},
+   "attendu": {"erreur": "action_non_declaree"}
+  },
+  {
+   "nom": "geste de musique refusé : une SOURCE ne commande pas la musique des autres",
+   "autorisees": [],
+   "points": {"remplit": ["musique.source@1"]},
+   "action": {"type": "musique", "geste": "lecture"},
+   "attendu": {"erreur": "action_non_declaree"}
+  },
+  {
+   "nom": "geste de musique refusé : des adresses et des commandes déclarées n'y donnent pas droit",
+   "autorisees": [{"type": "url", "schemas": ["https"], "hotes": ["exemple.fr"]}],
+   "commandes": ["pause"],
+   "action": {"type": "musique", "geste": "pause"},
+   "attendu": {"erreur": "action_non_declaree"}
+  },
+  {
+   "nom": "une commande nommée comme un geste reste une commande du manifeste, pas un geste de musique",
+   "autorisees": [],
+   "commandes": ["pause"],
+   "points": {"lit": ["musique.source@1"], "commande": ["musique.source@1"]},
+   "action": {"type": "commande", "id": "pause"},
+   "attendu": {"ok": {"type": "commande", "id": "pause"}}
+  }
+ ]
+}

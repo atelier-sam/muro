@@ -1,0 +1,24 @@
+# Plugin invité du banc V2 § 2.0 : un rendu type (lire un JSON de quelques dizaines de Ko, trier, formater la réponse
+# du contrat). Cible `wasm32-unknown-unknown` : AUCUN import WASI, le composant n'importe que `journal`.
+[package]
+name = "essai-invite"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Hors de l'espace de travail du SDK : ce banc se compile à part, sa cible et son Cargo.lock aussi.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.63.0", default-features = false, features = ["macros", "realloc"] }
+serde_json = "1.0.154"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

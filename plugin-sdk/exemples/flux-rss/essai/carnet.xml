@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Flux FICTIF pour `dashboard-plugin run --reponses` : aucun de ces articles n'existe. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Le carnet de l'atelier</title>
+    <link>https://carnet.exemple.fr/</link>
+    <description>Réparations, outils et pièces détachées.</description>
+    <image><title>Logo du carnet</title><url>https://carnet.exemple.fr/logo.png</url></image>
+    <item>
+      <title>Changer la batterie d'un téléphone sans abîmer la nappe de l'écran</title>
+      <pubDate>Tue, 24 Nov 2026 18:30:00 +0100</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Souder <proprement> un connecteur USB-C]]></title>
+      <pubDate>Sun, 22 Nov 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Prix &amp; d&#233;lais de l'hiver</title>
+      <dc:date>2026-11-02T08:00:00Z</dc:date>
+    </item>
+    <item>
+      <title>Les tournevis qu'on garde</title>
+      <pubDate>Mon, 13 Oct 2025 12:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <description>Un article sans titre : il est sauté.</description>
+    </item>
+  </channel>
+</rss>

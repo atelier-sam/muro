@@ -1,0 +1,36 @@
+{
+  "$description": "Atelier",
+  "$extensions": { "fr.atelier-sam.dashboard": { "theme": 1, "version": "1.0.6" } },
+  "clair": {
+    "fond": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9647058823529412, 0.9450980392156862, 0.9176470588235294], "hex": "#F6F1EA" } },
+    "surface": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.9921568627450981, 0.9803921568627451], "hex": "#FFFDFA" } },
+    "surface-profonde": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9254901960784314, 0.8901960784313725, 0.8431372549019608], "hex": "#ECE3D7" } },
+    "texte": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.14901960784313725, 0.12549019607843137, 0.10196078431372549], "hex": "#26201A" } },
+    "texte-secondaire": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.4196078431372549, 0.39215686274509803, 0.3764705882352941], "hex": "#6B6460" } },
+    "texte-tertiaire": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.6392156862745098, 0.6039215686274509, 0.5568627450980392], "hex": "#A39A8E" } },
+    "accent": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8470588235294118, 0.30196078431372547, 0.16862745098039217], "hex": "#D84D2B" } },
+    "succes": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.3607843137254902, 0.47843137254901963, 0.30980392156862746], "hex": "#5C7A4F" } },
+    "alerte": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.7529411764705882, 0.5411764705882353, 0.1803921568627451], "hex": "#C08A2E" } },
+    "danger": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.7019607843137254, 0.2235294117647059, 0.16470588235294117], "hex": "#B3392A" } },
+    "trait": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.14901960784313725, 0.12549019607843137, 0.10196078431372549], "alpha": 0.12156862745098039, "hex": "#26201A" } },
+    "ombre": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" } }
+  },
+  "sombre": {
+    "fond": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.0784313725490196, 0.06666666666666667, 0.050980392156862744], "hex": "#14110D" } },
+    "surface": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.11764705882352941, 0.09803921568627451, 0.0784313725490196], "hex": "#1E1914" } },
+    "surface-profonde": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.16470588235294117, 0.13725490196078433, 0.10588235294117647], "hex": "#2A231B" } },
+    "texte": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9529411764705882, 0.9294117647058824, 0.8941176470588236], "hex": "#F3EDE4" } },
+    "texte-secondaire": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.7019607843137254, 0.6588235294117647, 0.5843137254901961], "hex": "#B3A895" } },
+    "texte-tertiaire": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.49019607843137253, 0.44313725490196076, 0.38823529411764707], "hex": "#7D7163" } },
+    "accent": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9098039215686274, 0.41568627450980394, 0.2784313725490196], "hex": "#E86A47" } },
+    "succes": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.5450980392156862, 0.6274509803921569, 0.41568627450980394], "hex": "#8BA06A" } },
+    "alerte": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8392156862745098, 0.6627450980392157, 0.24705882352941178], "hex": "#D6A93F" } },
+    "danger": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.8980392156862745, 0.3764705882352941, 0.30980392156862746], "hex": "#E5604F" } },
+    "trait": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9529411764705882, 0.9294117647058824, 0.8941176470588236], "alpha": 0.12156862745098039, "hex": "#F3EDE4" } },
+    "ombre": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" } }
+  },
+  "typo": {
+    "titres": { "$type": "fontFamily", "$value": "Inter" },
+    "corps": { "$type": "fontFamily", "$value": "Inter" }
+  }
+}

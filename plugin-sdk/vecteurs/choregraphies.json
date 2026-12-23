@@ -1,0 +1,116 @@
+{
+  "schema_vecteurs": 1,
+  "description": "La CHORÉGRAPHIE de la musique (tâche #73) : la valeur de la clé `choregraphie` d'un thème (`$extensions` → `fr.atelier-sam.dashboard`), d'un gabarit de musique (racine) ou d'un manifeste de plugin (racine, schéma 2). Chaque cas donne `source` (theme, gabarit ou plugin) et `entree` (la valeur de la clé), ou `absente: true` (la clé n'est pas écrite). La lecture ne refuse JAMAIS : `attendu` = {effets: {moment: effet}, raisons: [phrases]}. Les moments, dans l'ordre : apparition, lecture, pause, arret, changement. Les effets permis par moment : apparition {fondu, montee, balayage, aucun} ; lecture {eveil, releve, aucun} ; pause {assoupissement, figer, effacer} ; arret {descente, fondu, aucun} ; changement {balayage, fondu, aucun}. Un plugin ne choisit que la lecture et la pause (son widget). Les raisons suivent l'ordre des clés (octets UTF-8) ; une clé ou un nom d'effet inconnu est cité par ses 40 premiers scalaires. Les DEUX lecteurs (Rust, Swift) rendent les mêmes effets et les mêmes phrases, mot pour mot.",
+  "cas": [
+    {
+      "nom": "la clé absente : rien de déclaré, aucune raison",
+      "source": "theme",
+      "absente": true,
+      "attendu": { "effets": {}, "raisons": [] }
+    },
+    {
+      "nom": "un objet vide : rien de déclaré, aucune raison",
+      "source": "gabarit",
+      "entree": {},
+      "attendu": { "effets": {}, "raisons": [] }
+    },
+    {
+      "nom": "les cinq moments, chacun avec un effet permis",
+      "source": "theme",
+      "entree": { "apparition": "aucun", "lecture": "releve", "pause": "figer", "arret": "fondu", "changement": "fondu" },
+      "attendu": { "effets": { "apparition": "aucun", "lecture": "releve", "pause": "figer", "arret": "fondu", "changement": "fondu" }, "raisons": [] }
+    },
+    {
+      "nom": "l'éveil (l'anneau du bouton) n'est plus le défaut de l'app depuis le 02/12, mais reste au catalogue : un thème le choisit encore",
+      "source": "theme",
+      "entree": { "lecture": "eveil" },
+      "attendu": { "effets": { "lecture": "eveil" }, "raisons": [] }
+    },
+    {
+      "nom": "un plugin peut aussi choisir l'éveil pour son widget",
+      "source": "plugin",
+      "entree": { "lecture": "eveil", "pause": "assoupissement" },
+      "attendu": { "effets": { "lecture": "eveil", "pause": "assoupissement" }, "raisons": [] }
+    },
+    {
+      "nom": "un texte à la place de l'objet",
+      "source": "gabarit",
+      "entree": "eveil",
+      "attendu": { "effets": {}, "raisons": ["« choregraphie » doit être un objet { moment: effet } : elle est ignorée."] }
+    },
+    {
+      "nom": "une liste à la place de l'objet",
+      "source": "theme",
+      "entree": ["eveil"],
+      "attendu": { "effets": {}, "raisons": ["« choregraphie » doit être un objet { moment: effet } : elle est ignorée."] }
+    },
+    {
+      "nom": "null à la place de l'objet",
+      "source": "theme",
+      "entree": null,
+      "attendu": { "effets": {}, "raisons": ["« choregraphie » doit être un objet { moment: effet } : elle est ignorée."] }
+    },
+    {
+      "nom": "un moment inconnu",
+      "source": "theme",
+      "entree": { "fin": "fondu", "lecture": "aucun" },
+      "attendu": { "effets": { "lecture": "aucun" }, "raisons": ["Le moment « fin » n'existe pas (apparition, lecture, pause, arret, changement) : il est ignoré."] }
+    },
+    {
+      "nom": "un effet inconnu",
+      "source": "gabarit",
+      "entree": { "lecture": "explosion" },
+      "attendu": { "effets": {}, "raisons": ["L'effet « explosion » n'existe pas : « lecture » garde le sien."] }
+    },
+    {
+      "nom": "un effet qui ne se joue pas à ce moment",
+      "source": "theme",
+      "entree": { "lecture": "figer", "pause": "eveil" },
+      "attendu": { "effets": {}, "raisons": [
+        "L'effet « figer » ne se joue pas à « lecture » (eveil, releve, aucun) : « lecture » garde le sien.",
+        "L'effet « eveil » ne se joue pas à « pause » (assoupissement, figer, effacer) : « pause » garde le sien."
+      ] }
+    },
+    {
+      "nom": "un effet qui n'est pas un nom",
+      "source": "gabarit",
+      "entree": { "pause": 3, "arret": true, "changement": null },
+      "attendu": { "effets": {}, "raisons": [
+        "L'effet de « arret » doit être un nom : « arret » garde le sien.",
+        "L'effet de « changement » doit être un nom : « changement » garde le sien.",
+        "L'effet de « pause » doit être un nom : « pause » garde le sien."
+      ] }
+    },
+    {
+      "nom": "un plugin ne choisit que la lecture et la pause de son widget",
+      "source": "plugin",
+      "entree": { "arret": "fondu", "lecture": "releve", "pause": "figer", "apparition": "montee" },
+      "attendu": { "effets": { "lecture": "releve", "pause": "figer" }, "raisons": [
+        "Un plugin ne choisit que la lecture et la pause de son widget : « apparition » garde le sien.",
+        "Un plugin ne choisit que la lecture et la pause de son widget : « arret » garde le sien."
+      ] }
+    },
+    {
+      "nom": "les raisons suivent l'ordre des octets UTF-8 des clés (la majuscule passe avant)",
+      "source": "theme",
+      "entree": { "zz": "fondu", "apparition": "eclair", "Pause": "figer" },
+      "attendu": { "effets": {}, "raisons": [
+        "Le moment « Pause » n'existe pas (apparition, lecture, pause, arret, changement) : il est ignoré.",
+        "L'effet « eclair » n'existe pas : « apparition » garde le sien.",
+        "Le moment « zz » n'existe pas (apparition, lecture, pause, arret, changement) : il est ignoré."
+      ] }
+    },
+    {
+      "nom": "une clé trop longue est citée par ses 40 premiers scalaires",
+      "source": "gabarit",
+      "entree": { "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz": "fondu" },
+      "attendu": { "effets": {}, "raisons": ["Le moment « abcdefghijklmnopqrstuvwxyzabcdefghijklmn » n'existe pas (apparition, lecture, pause, arret, changement) : il est ignoré."] }
+    },
+    {
+      "nom": "un nom d'effet accentué n'est pas celui du catalogue",
+      "source": "theme",
+      "entree": { "apparition": "montée", "arret": "descente" },
+      "attendu": { "effets": { "arret": "descente" }, "raisons": ["L'effet « montée » n'existe pas : « apparition » garde le sien."] }
+    }
+  ]
+}

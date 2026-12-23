@@ -1,0 +1,126 @@
+{
+ "schema_vecteurs": 1,
+ "description": "Fra\u00eecheur d'une r\u00e9ponse : frais jusqu'\u00e0 3 x relecture_s, p\u00e9rim\u00e9 ensuite ; une date dans le futur de plus de 120 s est une horloge en avance, jamais fra\u00eeche.",
+ "cas": [
+  {
+   "nom": "\u00e0 l'instant",
+   "generated_at_epoch": 1790000000,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 0
+   }
+  },
+  {
+   "nom": "r\u00e9ponse de 59 s",
+   "generated_at_epoch": 1789999941,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 59
+   }
+  },
+  {
+   "nom": "au seuil exact : 3 relectures",
+   "generated_at_epoch": 1789999820,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 180
+   }
+  },
+  {
+   "nom": "une seconde apr\u00e8s le seuil",
+   "generated_at_epoch": 1789999819,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "perime",
+    "age_s": 181
+   }
+  },
+  {
+   "nom": "relecture minimale",
+   "generated_at_epoch": 1789999970,
+   "relecture_s": 10,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 30
+   }
+  },
+  {
+   "nom": "relecture minimale, p\u00e9rim\u00e9",
+   "generated_at_epoch": 1789999969,
+   "relecture_s": 10,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "perime",
+    "age_s": 31
+   }
+  },
+  {
+   "nom": "tr\u00e8s ancien",
+   "generated_at_epoch": 1789740800,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "perime",
+    "age_s": 259200
+   }
+  },
+  {
+   "nom": "relecture longue",
+   "generated_at_epoch": 1789989200,
+   "relecture_s": 3600,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 10800
+   }
+  },
+  {
+   "nom": "avance tol\u00e9r\u00e9e : 120 s",
+   "generated_at_epoch": 1790000120,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "frais",
+    "age_s": 0
+   }
+  },
+  {
+   "nom": "avance au-del\u00e0 de la tol\u00e9rance",
+   "generated_at_epoch": 1790000121,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "horloge_en_avance",
+    "ecart_s": 121
+   }
+  },
+  {
+   "nom": "date lointaine : jamais frais pour toujours",
+   "generated_at_epoch": 2105360000,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "horloge_en_avance",
+    "ecart_s": 315360000
+   }
+  },
+  {
+   "nom": "\u00e9poque z\u00e9ro",
+   "generated_at_epoch": 0,
+   "relecture_s": 60,
+   "maintenant": 1790000000,
+   "attendu": {
+    "etat": "perime",
+    "age_s": 1790000000
+   }
+  }
+ ]
+}

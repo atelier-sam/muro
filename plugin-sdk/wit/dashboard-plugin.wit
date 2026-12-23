@@ -1,0 +1,125 @@
+// Le contrat WebAssembly d'un plugin de données du Dashboard (contrat v2, transport `wasm`, PLAN V2 § 2.1).
+//
+// Un plugin est du code TIERS. Ce monde dit TOUT ce qu'il peut faire, et il n'y a rien d'autre :
+//  - rendre la réponse du contrat à partir de la configuration de son exemplaire (`rendre`) ;
+//  - demander une lecture HTTP GET (`http-get`), que l'APPLICATION juge avant de l'envoyer (site, en-têtes, jeton) ;
+//  - laisser une ligne pour son auteur (`journal`) ;
+//  - lire l'heure murale, à la seconde (`heure-murale`), et le décalage du fuseau du Mac à tout instant proche
+//    (`decalage-a`), changements d'heure compris.
+// Aucun fichier, aucune socket, aucune variable d'environnement, aucun WASI : ces imports n'existent pas ici, et un
+// composant qui en demande un est refusé AVANT d'être instancié (l'hôte nomme ce qu'il demande).
+//
+// Une seule source : l'hôte (`crates/dashboard-plugin-hote`, `wasmtime::component::bindgen!`) et le kit des auteurs
+// (`dashboard-plugin-pdk`, `wit-bindgen`) lisent CE fichier. Une forme qui change ici change des deux côtés à la fois.
+package dashboard:plugin@2.0.0;
+
+/// Ce que l'hôte offre à un plugin.
+interface hote {
+    /// Un en-tête de réponse. Nom en minuscules ; `set-cookie` n'est jamais rendu.
+    record entete {
+        nom: string,
+        valeur: string,
+    }
+
+    /// Une réponse HTTP complète. Le statut peut être une erreur (404, 500) : c'est au plugin d'en juger. Une redirection
+    /// n'arrive jamais ici (voir `echec-http.redirection`).
+    ///
+    /// Les jetons que l'application a posés dans les en-têtes de ce rendu n'apparaissent jamais dans une réponse : chacun
+    /// y est remplacé par `•••`, dans le corps comme dans les en-têtes, quelle que soit son écriture (telle quelle,
+    /// échappée en JSON, encodée pour cent). Un service qui renvoie l'en-tête reçu (un écho, une erreur qui le recopie)
+    /// ne le rend donc pas au plugin.
+    record reponse-http {
+        statut: u16,
+        /// 32 en-têtes au plus.
+        entetes: list<entete>,
+        /// Le corps, 1 Mo au plus, tel que reçu (le plugin décode lui-même : UTF-8, ISO-8859-1…), à ceci près que les
+        /// valeurs de jeton y sont masquées.
+        corps: list<u8>,
+    }
+
+    /// Pourquoi une lecture n'a pas eu lieu, ou n'a pas abouti. Aucun texte ne porte une valeur de jeton.
+    variant echec-http {
+        /// La garde a refusé AVANT tout envoi : adresse illisible, schéma autre que http ou https, site que cet
+        /// exemplaire n'a pas le droit de joindre, en-tête que le manifeste ne déclare pas, jeton qui ne part pas vers ce
+        /// site, adresse qui recopie un jeton. Le texte dit la raison, en une phrase.
+        refusee(string),
+        /// Le serveur n'a pas pu être joint (le texte dit pourquoi : nom inconnu, connexion refusée…).
+        injoignable(string),
+        /// Pas de réponse complète en 10 secondes.
+        delai-depasse,
+        /// Le corps dépasse 1 Mo : rien n'est rendu.
+        trop-grosse,
+        /// Le serveur répond par une redirection (son statut) : elle n'est jamais suivie.
+        redirection(u16),
+        /// Ce rendu a déjà fait ses 16 lectures.
+        trop-de-lectures,
+    }
+
+    /// L'heure murale du Mac.
+    record instant {
+        /// Secondes écoulées depuis le 1er janvier 1970, UTC. À la seconde, jamais plus fin : un plugin n'a rien à
+        /// mesurer, et une horloge fine est la première pièce d'une attaque par le temps.
+        epoque-s: s64,
+        /// Le décalage du fuseau du Mac à cet instant, en minutes (Paris l'hiver : 60). Toujours égal à
+        /// `decalage-a(epoque-s)` : l'hôte n'a qu'une source.
+        decalage-minutes: s32,
+    }
+
+    /// GET sur `url` (http ou https, 2 048 caractères au plus). `entetes` NOMME, séparés par une virgule
+    /// (`"authorization,accept"`, chaîne vide : aucun), les en-têtes que le manifeste déclare (`transport.entetes`) et que
+    /// cette requête doit porter : huit au plus, 64 caractères chacun, jamais un en-tête écrit par le plugin.
+    /// L'application remplit leurs valeurs (un jeton compris) APRÈS avoir jugé le site, et seulement si chaque jeton
+    /// cité a le droit de partir vers ce site.
+    ///
+    /// Un jeton ne revient jamais au plugin : une adresse qui en contient un (telle quelle ou encodée pour cent) est
+    /// refusée sans être envoyée (`echec-http.refusee`), et la réponse d'une lecture en est débarrassée avant de lui
+    /// parvenir (voir `reponse-http`).
+    ///
+    /// Une chaîne et non une `list<string>` : l'hôte copie CHAQUE élément d'une liste hors de la mémoire du plugin avant
+    /// de pouvoir la compter, et des millions d'éléments désignant la même longue chaîne lui feraient copier bien plus que
+    /// les 32 Mo du plugin. Une chaîne seule ne copie jamais plus que cette mémoire (revue Codex du 25/11/2026).
+    http-get: func(url: string, entetes: string) -> result<reponse-http, echec-http>;
+
+    /// Une ligne pour l'auteur du plugin (`dashboard-plugin run` l'imprime). L'application ne la montre JAMAIS : un
+    /// service peut renvoyer dans sa réponse le jeton que le Dashboard a formé, et un journal affiché le ferait sortir
+    /// à l'écran (revue Codex du 25/11/2026). Le masque des réponses (voir `reponse-http`) ferme ce chemin, et la règle
+    /// reste : une transformation qu'il ne couvre pas (base64, découpage) passerait. Ce que la personne doit lire passe
+    /// par `erreur` du rendu, que l'hôte assainit et borne. 200 caractères et 100 lignes par rendu au plus : le reste
+    /// est jeté. `dashboard-plugin run` masque aussi les jetons de ce rendu dans ce qu'il imprime.
+    journal: func(message: string);
+
+    /// L'heure murale.
+    heure-murale: func() -> instant;
+
+    /// Le décalage du fuseau du Mac à l'instant `epoque-s` (secondes depuis 1970, UTC), en minutes. Exact sur 400 jours
+    /// de part et d'autre du rendu, changements d'heure compris : c'est ce qui dit à quel jour appartient une vente de
+    /// l'été quand on la lit en hiver. Au-delà, le décalage de la borne la plus proche (le fuseau n'est plus connu : il
+    /// ne s'invente pas).
+    decalage-a: func(epoque-s: s64) -> s32;
+}
+
+/// Les types de ce que le plugin rend. Une interface à part (et non un type écrit dans le monde) : c'est la forme que WASI
+/// emploie partout, celle que les deux générateurs de liaisons connaissent le mieux. Elle ne porte aucune fonction.
+interface types {
+    /// Pourquoi un rendu n'a pas abouti, dit par le plugin. Le texte est assaini et borné par l'application (une
+    /// ligne, 200 caractères) ; la phrase montrée dit de quel côté chercher.
+    variant erreur {
+        /// La configuration de l'exemplaire ne convient pas (un réglage manque, une valeur est hors de portée).
+        configuration(string),
+        /// Le service interrogé a mal répondu (statut, forme inattendue) ou n'a pas pu être joint.
+        service(string),
+        /// Autre chose : le plugin ne sait pas rendre.
+        interne(string),
+    }
+}
+
+/// Un plugin de données.
+world plugin {
+    import hote;
+    use types.{erreur};
+
+    /// `config` : la configuration de l'exemplaire, l'objet JSON qu'un plugin `exec` de schéma 2 lit sur son entrée
+    /// (`{"exemplaire": "salon", "reglages": {…}, "schema": 2}`), jamais un jeton. Rend la réponse JSON du contrat
+    /// (`schemas/reponse.schema.json`, 256 Ko au plus), que l'application juge comme celle de tout autre transport.
+    export rendre: func(config: string) -> result<string, erreur>;
+}

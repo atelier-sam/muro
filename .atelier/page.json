@@ -4,6 +4,10 @@
   "fond": "pouls",
   "logo": ".atelier/logo.svg",
   "plateformes": "macOS 14+, puce Apple",
+  "liens": [
+    { "nom": "Télécharger / Download", "url": "https://github.com/atelier-sam/muro/releases/latest" },
+    { "nom": "muro.atelier-sam.fr", "url": "https://muro.atelier-sam.fr/" }
+  ],
   "textes": {
     "fr": {
       "accroche": "La musique, les paroles et ta journée, sur un petit écran à côté du Mac.",

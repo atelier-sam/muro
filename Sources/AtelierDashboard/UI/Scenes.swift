@@ -419,11 +419,19 @@ struct AmbientScene: View {
                 // Le bloc PREND toute la place sous la barre (16 points de marge de part et d'autre) et y pose ses deux
                 // dispositions : passer des paroles au lecteur ne change plus sa hauteur. Avant, entre deux `Spacer`, la
                 // disposition des paroles (364 points) débordait de la place (325) et repoussait l'horloge de 16 points.
-                MusicBlock(p: pp, now: d.now, ns: ns, large: true,
-                           lyrics: lyrics, position: position,
-                           showLyrics: showLyrics, parolesEnAttente: parolesEnAttente, onToggleLyrics: onToggleLyrics,
-                           lyricsOffset: lyricsOffset, onNudgeLyrics: onNudgeLyrics,
-                           onControl: onControl, levels: levels, dynamism: dynamism)
+                Group {
+                    if d.musiqueABrancher {
+                        // Aucun compte et rien à montrer : la même phrase que la tuile, jamais un lecteur vide (25/12).
+                        InvitationABrancher(p: pp, texte: .musique, cible: MusiqueABrancherVue.cible, gabarit: .heros)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        MusicBlock(p: pp, now: d.now, ns: ns, large: true,
+                                   lyrics: lyrics, position: position,
+                                   showLyrics: showLyrics, parolesEnAttente: parolesEnAttente, onToggleLyrics: onToggleLyrics,
+                                   lyricsOffset: lyricsOffset, onNudgeLyrics: onNudgeLyrics,
+                                   onControl: onControl, levels: levels, dynamism: dynamism)
+                    }
+                }
                     // Un écran plus haut ne doit pas écarter les commandes de la pochette : le bloc garde sa hauteur, centré.
                     .frame(maxHeight: planPage == .reference || debout ? .infinity : Self.hauteurMusiqueMaximale)
                     .frame(maxHeight: .infinity)

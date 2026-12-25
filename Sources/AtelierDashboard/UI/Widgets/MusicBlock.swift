@@ -64,7 +64,7 @@ struct MusicBlock: View {
                 // Le libellé vient de `LibelleLecture` (une seule formule pour la tuile, ses formes compactes et l'Ambient).
                 Text(LibelleLecture.etiquette(.aLEcoute, now: now, avecProvenance: false))
                     .font(Typo.sans(10, weight: .semibold)).tracking(0.8).foregroundStyle(p.accent)
-                Text(now.title).font(Typo.serif(17)).foregroundStyle(p.text).lineLimit(1)
+                Text(now.titreAffiche).font(Typo.serif(17)).foregroundStyle(p.text).lineLimit(1)
             }
             Spacer(minLength: 0)
             // Les commandes natives communes (`CommandesLecture.swift`), à l'échelle de la ligne.
@@ -167,12 +167,12 @@ struct MusicBlock: View {
             transportRow.roleMusique(.commandes, p: cible, debout: debout)
             badgeText.roleMusique(.badge, p: cible, debout: debout)
             relais(now.title) {
-                Text(now.title).font(Typo.serif(PlanDispositionMusique.corpsTitreLecteur)).foregroundStyle(p.text)
+                Text(now.titreAffiche).font(Typo.serif(PlanDispositionMusique.corpsTitreLecteur)).foregroundStyle(p.text)
                     .lineLimit(2).minimumScaleFactor(0.5)
             }
             .roleMusique(.titreLecteur, p: cible, debout: debout)
             relais(now.title) {
-                Text(now.title).font(Typo.serif(PlanDispositionMusique.corpsTitreParoles)).foregroundStyle(p.text)
+                Text(now.titreAffiche).font(Typo.serif(PlanDispositionMusique.corpsTitreParoles)).foregroundStyle(p.text)
                     .lineLimit(2).minimumScaleFactor(0.7)
             }
             .roleMusique(.titreParoles, p: cible, debout: debout)
@@ -255,6 +255,7 @@ struct MusicBlock: View {
             }
             tempsEcoule(taille: 13)
         }
+        .seulementAvecMorceau(now)
     }
 
     // Réglage de décalage des paroles (−/+ 0,3 s) — corrige une source mal calée.
@@ -471,6 +472,7 @@ struct TuileHerosMusique: View {
                 }
             }
         }
+        .seulementAvecMorceau(now)
     }
 
     /// Précédent au bord gauche, le disque de lecture au centre, suivant au bord droit, sur la largeur de la barre (retrait

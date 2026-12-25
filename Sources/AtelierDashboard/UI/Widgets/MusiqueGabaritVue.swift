@@ -80,7 +80,7 @@ struct BlocMusiqueVue: View {
     }
 
     private var titre: some View {
-        Text(now.title).font(Typo.serif(style.corpsTitre)).foregroundStyle(p.text)
+        Text(now.titreAffiche).font(Typo.serif(style.corpsTitre)).foregroundStyle(p.text)
             .lineLimit(style.lignesTitre).minimumScaleFactor(0.7)
             .contentTransition(.opacity).animationMouvement(.fondu, value: now.title)
             // Le titre s'aligne sur le BAS de son cadre, l'artiste sur le haut du sien : posés l'un sous l'autre ils forment une
@@ -161,6 +161,7 @@ struct BlocMusiqueVue: View {
                     .font(Typo.sans(12)).foregroundStyle(p.textDim).chiffreAnime(now.elapsed)
             }
         }
+        .seulementAvecMorceau(now)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 

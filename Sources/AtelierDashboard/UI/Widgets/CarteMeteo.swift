@@ -54,8 +54,8 @@ struct WeatherView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(w.place).font(Typo.sans(16, weight: .semibold)).foregroundStyle(p.text).lineLimit(1)
                 if !phrase.isEmpty {
-                    // L'heure d'une météo qui date est ce qui compte : elle passe à la ligne au lieu d'être coupée.
-                    Text(phrase).font(Typo.sans(14)).foregroundStyle(p.textMuted).lineLimit(w.avis.isEmpty ? 1 : 2)
+                    // Heure d'une météo qui date ou pluie annoncée : la phrase passe à la ligne au lieu d'être coupée.
+                    Text(phrase).font(Typo.sans(14)).foregroundStyle(p.textMuted).lineLimit(2)
                         .minimumScaleFactor(0.85).multilineTextAlignment(.trailing)
                 }
             }

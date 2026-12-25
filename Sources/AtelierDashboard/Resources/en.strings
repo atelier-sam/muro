@@ -407,6 +407,7 @@
 "Ouvrir dans Spotify" = "Open in Spotify";
 "Plugins › Météo › Lieu" = "Plugins › Weather › Location";
 "Prévisions indisponibles." = "Forecast unavailable.";
+"Chargement des prévisions…" = "Loading the forecast…";
 "PROCHAINES 24 H" = "NEXT 24 HOURS";
 "Horloge" = "Clock";
 "un widget" = "a widget";
@@ -460,6 +461,7 @@
 "Maintenant" = "Now";
 "Prochains RDV" = "Upcoming";
 "Rien de prévu" = "Nothing planned";
+"Rien à afficher" = "Nothing to show";
 "Toute la journée" = "All day long";
 "jusqu'à" = "until";
 "dans %@ min" = "in %@ min";
@@ -1163,7 +1165,7 @@
 "fermées" = "closed";
 "+ %@ éléments ne tiennent pas ici" = "+ %@ items don't fit here";
 "+ 1 élément ne tient pas ici" = "+ 1 item doesn't fit here";
-"dimanche 31 mai" = "Sunday, May 31";
+"mercredi 3 juin" = "Wednesday, June 3";
 " ou " = " or ";
 "Paroles" = "Lyrics";
 "Chercher les paroles" = "Look up lyrics";
@@ -1187,6 +1189,7 @@
 "Choisis un lieu dans les Réglages." = "Choose a location in Settings.";
 "Aucun lieu choisi" = "No location yet";
 "Le temps des prochaines heures s'affichera ici." = "The next few hours will appear here.";
+"La météo s'affichera ici." = "The weather will appear here.";
 "en cours" = "now";
 "pluie vers %@" = "rain around %@";
 "Maintenant · %@" = "Now · %@";

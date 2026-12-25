@@ -13,7 +13,8 @@ struct MeteoDebout: View {
     @State private var choix = 0
 
     static let hauteurRail: CGFloat = 250
-    static let hauteurJour: CGFloat = 50
+    /// Sept jours à 50 pt débordaient de l'écran : le dernier était rogné par le bas.
+    static let hauteurJour: CGFloat = 46
 
     private var tranches: [HourPoint] { ResumeMeteo.tranches(w) }
     private var rang: Int { min(max(0, choix), max(0, tranches.count - 1)) }
@@ -54,6 +55,9 @@ struct MeteoDebout: View {
         let t = tranches
         let bas = t.map(\.temp).min() ?? 0
         let amplitude = CGFloat(max(1, (t.map(\.temp).max() ?? 1) - bas))
+        // Douze colonnes d'une quarantaine de points : « 0,3 mm » en remplit une à lui seul, les voisins se touchaient. L'unité
+        // s'écrit donc une fois, sur la première heure pluvieuse ; un pourcentage s'écrit collé (« 100% »).
+        let premierePluie = t.firstIndex { $0.pluie.seVoit }
         return GeometryReader { geo in
             let pas = geo.size.width / CGFloat(t.count)
             // La courbe tient entre les icônes (haut) et la pluie (bas).
@@ -85,8 +89,8 @@ struct MeteoDebout: View {
                             RoundedRectangle(cornerRadius: 5).fill(IconeMeteo.eau.opacity(0.55))
                                 .frame(width: pas * 0.5, height: h.pluie.hauteurDeBarre)
                         }
-                        Text(h.pluie.seVoit ? h.pluie.texte() : " ").font(Typo.number(14))
-                            .foregroundStyle(IconeMeteo.eau).lineLimit(1).minimumScaleFactor(h.pluie.echelleDuTexte)
+                        Text(h.pluie.seVoit ? h.pluie.texte(colle: true, unite: i == premierePluie) : " ").font(Typo.number(14))
+                            .foregroundStyle(IconeMeteo.eau).lineLimit(1).fixedSize()
                     }
                     .padding(.vertical, 6)
                     .frame(width: pas, height: geo.size.height)
@@ -110,7 +114,7 @@ struct MeteoDebout: View {
         let bas = w.daily.map(\.lo).min() ?? 0
         let amplitude = CGFloat(max(1, (w.daily.map(\.hi).max() ?? 1) - bas))
         return VStack(spacing: 0) {
-            ForEach(w.daily) { j in
+            ForEach(w.daily.prefix(7)) { j in
                 HStack(spacing: 10) {
                     Text(j.day).font(Typo.sans(20, weight: .semibold)).foregroundStyle(p.text)
                         .lineLimit(1).minimumScaleFactor(0.9).frame(width: 96, alignment: .leading)

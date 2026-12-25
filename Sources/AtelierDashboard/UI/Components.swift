@@ -168,10 +168,23 @@ struct CoverArt: View {
             Color(hex: "3F7D6A"), Color(hex: "E9A24C")], center: .init(x: 0.62, y: 0.38))
     }
 
+    /// Aucune pochette à attendre : une case neutre et une note. Le dégradé coloré se lisait comme la pochette d'un
+    /// morceau qui n'existe pas (25/12) ; il ne reste que le temps de charger une vraie adresse.
+    private var sansAdresse: Bool { (url ?? "").isEmpty }
+
     var body: some View {
         RoundedRectangle(cornerRadius: corner)
-            .fill(gradient)
+            .fill(sansAdresse && image == nil ? AnyShapeStyle(Color.gray.opacity(0.24)) : AnyShapeStyle(gradient))
             .overlay {
+                if sansAdresse && image == nil {
+                    GeometryReader { g in
+                        Image(systemName: "music.note")
+                            .font(.system(size: min(g.size.width, g.size.height) * 0.36, weight: .medium))
+                            .foregroundStyle(Color.gray.opacity(0.8))
+                            .frame(width: g.size.width, height: g.size.height)
+                    }
+                    .accessibilityHidden(true)
+                }
                 if let image {
                     Image(nsImage: image).resizable().scaledToFill()
                         .clipShape(RoundedRectangle(cornerRadius: corner))

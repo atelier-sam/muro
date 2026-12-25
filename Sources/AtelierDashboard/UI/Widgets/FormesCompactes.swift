@@ -129,7 +129,7 @@ struct MusiqueBandeau: View {
 
     private func colonne(_ niveau: NiveauCompact, _ e: EncreTuile, _ sur: Bool, _ m: PlanMusiqueCompacte.Mesures) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(now.title).font(Typo.serif(m.corpsTitre)).foregroundStyle(e.texte)
+            Text(now.titreAffiche).font(Typo.serif(m.corpsTitre)).foregroundStyle(e.texte)
                 .lineLimit(m.lignesTitre).minimumScaleFactor(0.8).truncationMode(.tail)
                 .contentTransition(.opacity).animationMouvement(.fondu, value: now.title)
             if niveau.garde(.artiste) {
@@ -137,8 +137,8 @@ struct MusiqueBandeau: View {
                     .contentTransition(.opacity).animationMouvement(.fondu, value: now.artist)
                     .padding(.top, 2)
             }
-            // La barre et ses heures : la grande carte seule ; une source en panne n'a pas de morceau.
-            if !moyen, !now.sourceEnPanne { progression(niveau, e).padding(.top, 8) }
+            // La barre et ses heures : la grande carte seule, et seulement avec une position à montrer.
+            if !moyen, now.aUneProgression { progression(niveau, e).padding(.top, 8) }
             commandes(niveau, e, sur, m).padding(.top, 8)
         }
     }
@@ -216,7 +216,7 @@ struct PetiteFormeMusique: View {
     private func contenu(avecArtiste: Bool, _ e: EncreTuile, _ sur: Bool) -> some View {
         let m = PlanMusiqueCompacte.mesures(.small)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(now.title).font(Typo.serif(m.corpsTitre)).foregroundStyle(e.texte)
+            Text(now.titreAffiche).font(Typo.serif(m.corpsTitre)).foregroundStyle(e.texte)
                 .lineLimit(m.lignesTitre).minimumScaleFactor(0.85).truncationMode(.tail)
                 .contentTransition(.opacity).animationMouvement(.fondu, value: now.title)
             if avecArtiste {

@@ -60,14 +60,16 @@ public enum Pluie: Equatable, Sendable {
     }
 
     /// `colle` : « 60% » dans la carte couchée, « 60 % » ailleurs. Une quantité s'écrit toujours avec son espace.
-    func texte(colle: Bool = false, langue: Langue = Traduction.langue) -> String {
+    func texte(colle: Bool = false, unite: Bool = true, langue: Langue = Traduction.langue) -> String {
+        // `unite: false` : une rangée d'heures serrées écrit « mm » une seule fois, les suivantes n'ont que le nombre.
+        let suffixe = unite ? "\u{00A0}mm" : ""
         switch self {
         case .probabilite(let p): return colle ? "\(p)%" : "\(p) %"
         case .quantite(let mm):
             let dixiemes = Int((mm * 10).rounded())
             // Au-delà de 10 mm, le dixième n'apprend rien et ne tient pas dans la colonne.
-            if dixiemes >= 100 { return "\(Int(mm.rounded()))\u{00A0}mm" }
-            return "\(dixiemes / 10)\(langue == .francais ? "," : ".")\(dixiemes % 10)\u{00A0}mm"
+            if dixiemes >= 100 { return "\(Int(mm.rounded()))" + suffixe }
+            return "\(dixiemes / 10)\(langue == .francais ? "," : ".")\(dixiemes % 10)" + suffixe
         }
     }
 }

@@ -53,6 +53,10 @@ final class Backend {
     /// Timestamp du dernier fetch SCP de la config (limite 1 fetch / 5min).
     private var lastConfigFetch: Date = .distantPast
 
+    /// Le dernier échec de chargement écrit au journal. Sans configuration (installation neuve du produit public), le
+    /// chargement est retenté à chaque cycle : la même erreur n'est dite qu'une fois.
+    private var derniereErreurDeConfig: String?
+
     /// Task qui contient la boucle principale de poll. nil = arrêtée.
     private var pollTask: Task<Void, Never>?
 
@@ -1020,8 +1024,12 @@ final class Backend {
             let newConfig = try await registre.source.charger(forcerLaRelecture: false)
             config = newConfig
             lastConfigFetch = Date()
+            derniereErreurDeConfig = nil
         } catch {
-            log("config load failed: \(error)")
+            let erreur = "\(error)"
+            guard erreur != derniereErreurDeConfig else { return }
+            derniereErreurDeConfig = erreur
+            log("config load failed: \(erreur)")
         }
     }
 

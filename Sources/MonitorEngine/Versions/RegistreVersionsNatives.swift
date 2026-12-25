@@ -161,7 +161,7 @@ public enum RegistreVersionsNatives {
           "source": "natif",
           "portee": "public",
           "d_office": true,
-          "version": "1.18.5",
+          "version": "1.18.7",
           "declare": [
             "Sources/AtelierDashboard/UI/Widgets/MusicBlock.swift",
             "Sources/AtelierDashboard/UI/Widgets/CommandesLecture.swift",
@@ -180,7 +180,7 @@ public enum RegistreVersionsNatives {
             "Sources/MonitorEngine/Musique/",
             "Sources/AtelierDashboard/UI/Widgets/ModuleMusique.swift"
           ],
-          "empreinte": "f8119a9eeb4a00d4967c2179798122812c072f16b45b40c77d0c7520ad82bd1f",
+          "empreinte": "d8c74fc9a94d7509c8dcc09b7e6e5ef5520a6db8ced7fb558ebd0a5988856c83",
           "fichiers": {
             "Sources/AtelierDashboard/Data/AudioTap.swift": "43a768894ed90ebea7326b5ec62d85257e7a1975a86bbc9e32af59a49e95f155",
             "Sources/AtelierDashboard/Data/LyricsClient.swift": "37aefbe7b9b3b051ddec25c8e9563fc29b5855b4fc8d6f6a8fe61f4533f3bde6",
@@ -191,7 +191,7 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Model/Musique/DispositionAmbient.swift": "62bc8cb18b3d5f494f070bcd6493ceb0fdb4339bb441f65d44c40f42de5c9527",
             "Sources/AtelierDashboard/Model/Musique/EtatMusique.swift": "9c8a73b0409b56be89086a3d9e6ec7d01481faf655b7b2c1276fc62ab79de73c",
             "Sources/AtelierDashboard/Model/Musique/FondPochette.swift": "6743e9723a646c9e70a94506ce531fe56a4fc2e4b895e50ddb14ff27d842bf36",
-            "Sources/AtelierDashboard/Model/Musique/LibelleLecture.swift": "1985877996c0e2bade81d2b2797279139c3f3e7a8c6d47e941b8e3807ce88a62",
+            "Sources/AtelierDashboard/Model/Musique/LibelleLecture.swift": "b4c976d9cfda1f05ebf2ef9f7810fa5ffc61a78321a38354e1d82c2fa8738a56",
             "Sources/AtelierDashboard/Model/Musique/MusiquePlan.swift": "47942a81a7e6ae2e8fe482e16431cbce0153ead4a6e616fa092391d250b300f1",
             "Sources/AtelierDashboard/Model/Musique/PassageMusique.swift": "b555fbeb3a4827ab0ff1f9d15e69455bd1554d4192f8d5dce417736135062c54",
             "Sources/AtelierDashboard/Model/Musique/PlanAVenir.swift": "c3aa43bccdbadb8e03fa053573b7f0b973505466bad31b96dd7dd737b32b4e85",
@@ -209,8 +209,8 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/UI/Widgets/DispositionMusique.swift": "ff45171b4bd88f785d16c971fcba451a39feb0bc9a30ae2850531c56abd86f86",
             "Sources/AtelierDashboard/UI/Widgets/LyricsView.swift": "f62d5aa2f5261b66a80efbf5831481e1f9a8e01b5cef1aedd01c8c3bc3af2e9e",
             "Sources/AtelierDashboard/UI/Widgets/ModuleMusique.swift": "b9155b78a6a712fa4ab671c6b4a98e50636ecfdb7969f7ec1c8f76c905dcabb6",
-            "Sources/AtelierDashboard/UI/Widgets/MusicBlock.swift": "6dddf58eec2c0cc385cb925604c070af94928ae08c139883ed664c1614bea077",
-            "Sources/AtelierDashboard/UI/Widgets/MusiqueGabaritVue.swift": "6c045e093de699d01673f19776a9f63900746c5ed66abb361264294457cc4bb3",
+            "Sources/AtelierDashboard/UI/Widgets/MusicBlock.swift": "2e735c8a44ff9e7fd8a34ad77960cb35bcb30c428944364cff2a36963f876bef",
+            "Sources/AtelierDashboard/UI/Widgets/MusiqueGabaritVue.swift": "e2d4127e7a3b0260abb329ceab3c181e9c0499ba9fd0d598669caf1ad8b62b3d",
             "Sources/AtelierDashboard/UI/Widgets/MusiqueVol.swift": "47fd030a05bb8643fccfca85f8187a5368bce220dd5c59a4d51af0e91f2d72c6",
             "Sources/MonitorEngine/Musique/ChoregraphieMusique.swift": "3a175051627b72a265c6ac866c16c578181d0b86d87b18558d1c27cc160fed07",
             "Sources/MonitorEngine/Musique/DossierGabarits.swift": "78dcb695f18ae8868f533fe323c3492cc00d66474d14138f1a400fc81cb3924d",
@@ -260,7 +260,7 @@ public enum RegistreVersionsNatives {
           "source": "natif",
           "portee": "public",
           "d_office": true,
-          "version": "1.7.5",
+          "version": "1.7.9",
           "declare": [
             "Sources/AtelierDashboard/UI/Widgets/ModuleMeteo.swift",
             "Sources/AtelierDashboard/UI/Widgets/CarteMeteo.swift",
@@ -270,13 +270,13 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Data/PositionCoreLocation.swift",
             "Sources/AtelierDashboard/UI/Reglages/ReglagesMeteoVue.swift"
           ],
-          "empreinte": "626aedd76ab2618fcac8efaf7e0b999f93f7ef3aa6b401b477dcff2a9f827cd2",
+          "empreinte": "aebde6a3f2af8ffb7569eb25d69b88da01f3890a01dc242917c73382c01c53e3",
           "fichiers": {
             "Sources/AtelierDashboard/Data/GeocodageMeteo.swift": "8022a622bbb29e93e6e6b6bc265d6906b73227f4c7ecee19c30c3b4f610dbc04",
             "Sources/AtelierDashboard/Data/PositionCoreLocation.swift": "c8778af094bafe8d7313aced1bdb7b6a2e7371106ff62d4a544de24f11cbe18a",
             "Sources/AtelierDashboard/Model/Meteo/LecteurMET.swift": "0eaa15b7837cfc3823c6258514323cc3945fc0d8d7825af871ddfd27ba481f8f",
             "Sources/AtelierDashboard/Model/Meteo/LieuMeteo.swift": "d4bb869a63fa8df56bed1a8fca9a13d6485f88a9aab73af6c77db8d9369b7ec1",
-            "Sources/AtelierDashboard/Model/Meteo/Pluie.swift": "7378fa7f74ac59681e4888be975360b48c050edf539760f8f987fc4a0e7d3894",
+            "Sources/AtelierDashboard/Model/Meteo/Pluie.swift": "9f73fcc2436db9da8fa49abaccb1755baaf3cfd8b2cba87c1e0f0e31554ff2da",
             "Sources/AtelierDashboard/Model/Meteo/PositionMeteo.swift": "3383a265cf6d850945192f325418de8f1269669d8f40259f3fcb4d9791702e14",
             "Sources/AtelierDashboard/Model/Meteo/PrevisionsMET.swift": "07206c20b420b78b866e188d0d0516d295eb58c77a893ed3ec54844bd7f2fe91",
             "Sources/AtelierDashboard/Model/Meteo/RechercheLieuModele.swift": "d4e2215e46b547f96cb74540e59d83d9645c93f5a56f754bfbc2b8fbea05138b",
@@ -284,8 +284,8 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Model/Meteo/SuggestionsLieu.swift": "b04c3514ecf339ce960df69c39aadd8a001d1819570e53b4be9c4f70a356c89d",
             "Sources/AtelierDashboard/Model/Meteo/VillesEmbarquees.swift": "da65e11f97fc9797e40a1b91e61dd3b1d8af49e6c3faa7f32b1315bcfc7dce81",
             "Sources/AtelierDashboard/UI/Reglages/ReglagesMeteoVue.swift": "307431a853221711c5432fdc3b06defbcc12a9b26083c00189fad189d3f632f9",
-            "Sources/AtelierDashboard/UI/Widgets/CarteMeteo.swift": "a8c4271afc352fced4ebe76ad6e64c8fd6c38672b488bf496136a78fb0520d71",
-            "Sources/AtelierDashboard/UI/Widgets/MeteoDebout.swift": "a94fb91d33e42f84fa14a70ca3bed009672db0e036ec6db2497a62eef0f70721",
+            "Sources/AtelierDashboard/UI/Widgets/CarteMeteo.swift": "541052a5b8ca742b35ad24a475f0643e63f9a2501bc86f974399e073b9fe1b8c",
+            "Sources/AtelierDashboard/UI/Widgets/MeteoDebout.swift": "d673e1f179a4e7c244786611595baf4f5291896c65a5e29571fc57e47a5ccbec",
             "Sources/AtelierDashboard/UI/Widgets/ModuleMeteo.swift": "4c84009154308ca5a9ea494611170c3fbf92f05983eb7a0b92d9a4cce19291cc"
           }
         },
@@ -314,7 +314,7 @@ public enum RegistreVersionsNatives {
           "source": "natif",
           "portee": "public",
           "d_office": true,
-          "version": "1.6.5",
+          "version": "1.6.6",
           "declare": [
             "Sources/AtelierDashboard/UI/Widgets/CarteServices.swift",
             "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift",
@@ -323,13 +323,13 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Model/Preferences/ModeleVisibiliteServices.swift",
             "Sources/MonitorEngine/Models/AlertesRegroupees.swift"
           ],
-          "empreinte": "52b8ff392f7587e170b6a8571fa7fcccc913a691321f8138edc7c1796e11731e",
+          "empreinte": "727b410e58b7f7c222d0bf5fd14ac5615d5c258dbbc38824b2f885a2d1859f40",
           "fichiers": {
             "Sources/AtelierDashboard/Data/ServiceActions.swift": "825a0ac2e5c5675de02b62a3675971270ce9d3372ea5dc8f5dd0e1e66ade0037",
             "Sources/AtelierDashboard/Data/ServicesFileClient.swift": "46cde4d335ff68f6d5c661c395fe58c51ba27470ae5388ba4f3f38b640e475b0",
             "Sources/AtelierDashboard/Model/Preferences/ModeleVisibiliteServices.swift": "0ac0495342a3ff2c490203c2b16b7a9bbec1b85cd4d186ea2656b21d7ec90ee0",
             "Sources/AtelierDashboard/UI/Widgets/CarteServices.swift": "cd4cbaaf04e6b4a8b86bcfc3ba5db069c6e31431d03a56b3f76c31576225a042",
-            "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift": "cbee3862ef8fcb08f637bcac95a7a22ae580fb9e0f31b9f14e37cc95dbaf13cd",
+            "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift": "356923ef26c4c4462823202b8764c8c30277bcb4c5935abdf64ad2e4f5417532",
             "Sources/MonitorEngine/Models/AlertesRegroupees.swift": "55ffe975e537e4e50ad4b20046ef5b3fe662a9bb45ddfe0e509ad8fcdc726ed2"
           }
         },
@@ -370,7 +370,7 @@ public enum RegistreVersionsNatives {
           "source": "natif",
           "portee": "public",
           "d_office": false,
-          "version": "1.2.2",
+          "version": "1.2.4",
           "declare": [
             "Sources/AtelierDashboard/UI/Plugins/Maison/",
             "Sources/AtelierDashboard/Model/Plugins/AbonnementsMaison.swift",
@@ -384,7 +384,7 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Model/Plugins/VariantesMaison.swift",
             "Sources/MonitorEngine/Plugins/Abonnement/"
           ],
-          "empreinte": "f0ce9c1cae94b579b914e0d23d999ec0b828d474c4facc19eea9b64271931b7f",
+          "empreinte": "23717041c40256f64f4d81a0e95a5889124779092ae641695d938a384a22a5e2",
           "fichiers": {
             "Sources/AtelierDashboard/Model/Plugins/AbonnementsMaison.swift": "62ab8b1f63ba35772323d41bcff7dc65222bd1b24deb766a146b559df1eb44ff",
             "Sources/AtelierDashboard/Model/Plugins/CouleurLampe.swift": "32f08acca0bfc17607d1111360cd6917dafc2e204773fb551463f154970951d0",
@@ -401,7 +401,7 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/UI/Plugins/Maison/SeancesMaison.swift": "11d981f4c4b7130bd69b7e7c61d12d0dd9c8da5632dc03c69d54e5ae4d17a62d",
             "Sources/AtelierDashboard/UI/Plugins/Maison/TuileAccessoire.swift": "06e873fd62ac5bd9e350777a54c7b6c3857ea855d676aca4df97413c6a5da8eb",
             "Sources/AtelierDashboard/UI/Plugins/Maison/TuileStatique.swift": "94c2a510cccfdc992a1f69a97a4986ee3934fe90d60619b9d66a2f972e8d16e2",
-            "Sources/AtelierDashboard/UI/Plugins/Maison/TuilesMaison.swift": "4aba6979cd29ff2664a7587f124765484e184ad8dffa6a2b40bc33f5a506f8e7",
+            "Sources/AtelierDashboard/UI/Plugins/Maison/TuilesMaison.swift": "8acffcb7ea495f223bdca35fe94f30f2c8418b17a2fb27cb8bbcea11afcba295",
             "Sources/AtelierDashboard/UI/Plugins/Maison/TuilesMaisonVives.swift": "969d16e9ddf57e9a4c24a825653df473f192fb32490c2017972fe24cc3940ee1",
             "Sources/AtelierDashboard/UI/Plugins/Maison/UniteMaison.swift": "7ae02392a637577bef50dbbe3f2100d7f0f3fa09998990872b875fdfd20e41c7",
             "Sources/MonitorEngine/Plugins/Abonnement/ConnexionAbonnement.swift": "09b7397a466b2853ac0f23071b55c319b0310520767dd7bed204d97abb860b85",

@@ -129,6 +129,7 @@ struct CartePluginVue: View {
             Text(verbatim: L("Première lecture en cours…"))
                 .font(Typo.sans(petit ? 16 : 22, weight: .semibold)).foregroundStyle(p.textMuted)
                 .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
     }
 
@@ -152,6 +153,8 @@ struct CartePluginVue: View {
                     .lineLimit(3)
                     .texteQuiChange(raison)
             }
+            // Centré : posé en bas, l'état laissait les trois quarts d'une grande case vides.
+            Spacer(minLength: 0)
         }
     }
 
@@ -205,11 +208,15 @@ struct CartePluginVue: View {
                     .texteQuiChange(detail)
             }
         }
+        // Le texte garde sa colonne : sans ce plancher, une valeur longue (« 1234567,89 ») prenait toute la largeur et le
+        // libellé se dessinait en traits verticaux d'un point. La valeur, elle, sait rétrécir.
+        let aDuTexte = d.libelle != nil || d.detail != nil || (d.tendance != nil && g.tendanceEnMots)
+        let plancher = aDuTexte ? PlanCartePlugin.largeurUtile(forme, grille: grille) * 0.34 : 0
         return Group {
             if g.horizontal {
                 HStack(alignment: .center, spacing: 22) {
                     valeur.layoutPriority(1)
-                    texte.frame(maxWidth: .infinity, alignment: .leading)
+                    texte.frame(minWidth: plancher, maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: .infinity)
             } else {
@@ -361,6 +368,12 @@ struct CartePluginVue: View {
                 Text(verbatim: titre).font(Typo.sans(g.police + 2, weight: .semibold)).foregroundStyle(p.text)
                     .lineLimit(1).frame(height: g.hauteurLigne, alignment: .leading)
                     .texteQuiChange(titre)
+            }
+            // Une liste vide se dit : sans cette ligne, la carte ne montrait qu'un titre sur du blanc, comme une panne.
+            if d.lignes.isEmpty {
+                Text(verbatim: L("Rien à afficher"))
+                    .font(Typo.sans(g.police)).foregroundStyle(p.textDim)
+                    .frame(height: g.hauteurLigne, alignment: .leading)
             }
             HStack(alignment: .top, spacing: 26) {
                 ForEach(Array(colonnes.enumerated()), id: \.offset) { _, colonne in

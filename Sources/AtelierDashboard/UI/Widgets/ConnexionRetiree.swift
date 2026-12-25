@@ -91,7 +91,7 @@ public struct InvitationTexte: Equatable, Sendable {
     static let meteo = InvitationTexte(
         symbole: "cloud.sun", titre: L("Aucun lieu choisi"),
         promesse: L("Le temps des prochaines heures s'affichera ici."),
-        promesseCourte: L("Le temps des prochaines heures s'affichera ici."),
+        promesseCourte: L("La météo s'affichera ici."),
         bouton: L("Choisir un lieu"))
 }
 

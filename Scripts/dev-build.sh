@@ -233,6 +233,9 @@ if [ "${NO_INSTALL:-0}" != "1" ]; then
   cp -R "$OUT" "$INSTALLED"
   echo "▸ installé: $INSTALLED"
   TARGET="$INSTALLED"
+  # La copie de construction part : chaque .app gardée sur le disque est une copie de plus sous le même identifiant pour
+  # macOS, qui redemande alors le droit « réseau local » (23/12, une quarantaine de copies connues).
+  rm -rf "$OUT"
 else
   TARGET="$OUT"
 fi

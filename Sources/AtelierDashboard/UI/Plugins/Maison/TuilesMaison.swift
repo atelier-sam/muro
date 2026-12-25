@@ -798,6 +798,21 @@ struct DessinThermostat: View {
         let fraction = bornes.map { ThermostatCouleur.fraction(consigne: consigne, min: $0.min, max: $0.max) } ?? 0.5
         let fractionMesure = bornes.flatMap { b in mesure.map { ThermostatCouleur.fraction(consigne: $0, min: b.min, max: b.max) } }
         let etroite = taille.width < MesuresTuile.largeurEtroite
+        if taille.height <= MesuresTuile.hauteurBarre {
+            TuileBasse(p: p, taille: taille, nom: nom, lieu: lieu, valeur: PlanMaison.texteTemperature(consigne),
+                       cle: Int((consigne * 10).rounded()),
+                       legende: etroite ? nil : mesure.map { L("Mesure \(PlanMaison.texteTemperature($0))") }, phrase: phrase) {
+                JaugeThermostat(p: p, fraction: fraction, fractionMesure: fractionMesure, cote: pas == nil ? 44 : 32)
+                    .animationMouvement(.reglage, value: fraction)
+                if let pas {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        BoutonPas(p: p, symbole: "−", libelle: L("Baisser la consigne"), diametre: etroite ? 28 : 35, action: pas.bas)
+                        BoutonPas(p: p, symbole: "+", libelle: L("Monter la consigne"), diametre: etroite ? 28 : 35, action: pas.haut)
+                    }
+                }
+            }
+        } else {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 NomEtLieu(p: p, nom: nom, lieu: lieu)
@@ -827,6 +842,45 @@ struct DessinThermostat: View {
                 }
             }
         }
+        }
+    }
+}
+
+/// Le chauffage et le volet dans une tuile basse (écran en hauteur, 76 à 104 pt) : la légende passe À CÔTÉ de la valeur et
+/// le dessin prend la colonne de droite. Empilés comme sur le mur, ils demandaient 125 pt et la légende collait au bord.
+private struct TuileBasse<Dessin: View>: View {
+    let p: Palette
+    let taille: CGSize
+    let nom: String
+    let lieu: String?
+    let valeur: String
+    let cle: Int
+    let legende: String?
+    let phrase: String?
+    @ViewBuilder let dessin: () -> Dessin
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                NomEtLieu(p: p, nom: nom, lieu: lieu)
+                Spacer(minLength: 0)
+                if let phrase { PhraseTuile(p: p, texte: phrase) } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        GrosChiffre(p: p, texte: valeur, cle: cle, taille: taille.height < 90 ? 22 : 26).fixedSize()
+                        if let legende {
+                            Text(verbatim: legende).font(Typo.sans(12.5)).foregroundStyle(p.textMuted)
+                                .lineLimit(1).minimumScaleFactor(0.85)
+                        }
+                    }
+                }
+            }
+            // La phrase d'erreur prend toute la largeur, comme sur le mur où elle remplace les boutons : à côté d'eux elle se coupait.
+            if phrase == nil {
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 0) { dessin() }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -928,18 +982,26 @@ struct DessinVolet: View {
     /// valeur en bas à gauche. La bulle « Réglage » passe en bas à droite : le haut à droite est la fenêtre.
     @ViewBuilder var contenuTuile: some View {
         let n = Int(ouverture.rounded())
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                NomEtLieu(p: p, nom: nom, lieu: lieu)
-                Spacer(minLength: 4)
-                FenetreVolet(p: p, ouverture: ouverture, cote: JaugeThermostat.cote(tuile: taille))
-            }
-            Spacer(minLength: 0)
-            if let phrase { PhraseTuile(p: p, texte: phrase) } else {
-                VStack(alignment: .leading, spacing: 1) {
-                    GrosChiffre(p: p, texte: "\(n) %", cle: n)
-                    Text(verbatim: n >= 100 ? L("Grand ouvert") : (n <= 0 ? L("Fermé") : L("Ouvert")))
-                        .font(Typo.sans(12.5)).foregroundStyle(p.textMuted).lineLimit(1)
+        let etat = n >= 100 ? L("Grand ouvert") : (n <= 0 ? L("Fermé") : L("Ouvert"))
+        Group {
+            if taille.height <= MesuresTuile.hauteurBarre {
+                TuileBasse(p: p, taille: taille, nom: nom, lieu: lieu, valeur: "\(n) %", cle: n, legende: etat, phrase: phrase) {
+                    FenetreVolet(p: p, ouverture: ouverture, cote: 44)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top) {
+                        NomEtLieu(p: p, nom: nom, lieu: lieu)
+                        Spacer(minLength: 4)
+                        FenetreVolet(p: p, ouverture: ouverture, cote: JaugeThermostat.cote(tuile: taille))
+                    }
+                    Spacer(minLength: 0)
+                    if let phrase { PhraseTuile(p: p, texte: phrase) } else {
+                        VStack(alignment: .leading, spacing: 1) {
+                            GrosChiffre(p: p, texte: "\(n) %", cle: n)
+                            Text(verbatim: etat).font(Typo.sans(12.5)).foregroundStyle(p.textMuted).lineLimit(1)
+                        }
+                    }
                 }
             }
         }

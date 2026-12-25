@@ -33,6 +33,10 @@ struct NowPlaying: Sendable, Equatable {
     func peut(_ geste: CommandeMusique) -> Bool { gestesComplets || gestesPermis.contains(geste) }
     /// Le bouton lecture/pause de l'instant (pause si ça joue) : dessiné seulement s'il partira.
     var peutBasculer: Bool { peut(isPlaying ? .pause : .lecture) }
+    /// Le titre tel qu'il s'écrit sur plusieurs lignes : le tiret de « Conditions - Edit » reste avec le mot qui précède.
+    var titreAffiche: String {
+        title.replacingOccurrences(of: " - ", with: "\u{00A0}- ").replacingOccurrences(of: " – ", with: "\u{00A0}– ")
+    }
 }
 
 struct ServiceItem: Sendable, Equatable, Identifiable {
@@ -197,7 +201,7 @@ public struct DisplayState: Sendable, Equatable {
     var sansCompteMusique = false
     /// La tuile musique dit « Spotify n'est pas branché. » et comment le brancher, sans lecteur ni boutons (P4b) : sans compte
     /// ET rien à montrer. Une lecture réelle (le Mac qui joue, l'application Spotify ouverte) reste montrée : c'est une donnée.
-    var musiqueABrancher: Bool { sansCompteMusique && now.title.isEmpty && !now.isPlaying && !now.sourceEnPanne }
+    var musiqueABrancher: Bool { sansCompteMusique && !EtatLecture(now).titre && !now.isPlaying && !now.sourceEnPanne }
 
     var servicesOK: Int { services.filter { $0.status == .ok || $0.status == .warn }.count }
     var servicesTotal: Int { services.count }
@@ -228,7 +232,8 @@ public struct DisplayState: Sendable, Equatable {
                 Appointment(day: $0.jour, time: $0.heure, title: $0.titre, place: $0.lieu, source: "iCal")
             },
             weather: .init(icon: "sun.max.fill", temp: "14°", place: noms.lieu),
-            dayLabel: L("dimanche 31 mai"),
+            // Un mercredi : les prévisions de démonstration commencent le jeudi.
+            dayLabel: L("mercredi 3 juin"),
             clock: "14:32")
     }
 
@@ -1098,7 +1103,12 @@ final class AppModel {
                     let w = await lireMeteo(lieu)
                     // Le lieu a changé pendant la lecture : cette météo n'est plus celle des réglages.
                     guard lieu == lieuMeteo else { return }
-                    if let w { publier { $0.weather = w } }
+                    // Un échec sans rien avoir lu se dit : sans cela la carte annonçait un chargement sans fin.
+                    publier {
+                        if let w { $0.weather = w } else if $0.weather.icon == "ellipsis" {
+                            $0.weather = WeatherInfo(icon: "icloud.slash", temp: "—", place: lieu.nom, avis: L("Pas de réponse"))
+                        }
+                    }
                     relectureMeteo.noter(succes: w != nil, maintenant: Date(), cle: lieu.empreinte)
                     if !meteoTentee { meteoTentee = true }
                 }

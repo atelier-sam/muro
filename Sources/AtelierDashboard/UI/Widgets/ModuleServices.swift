@@ -65,6 +65,7 @@ struct ModuleServices: ModuleUnite {
 
     @MainActor func carte(_ c: ContexteCarte) -> DetailUnite {
         .carte(titre: L("Services"), defilement: .defile,
-               contenu: AnyView(ServicesDetail(p: c.p, services: c.d.services, flux: c.flux)))
+               contenu: AnyView(ServicesDetail(p: c.p, services: c.d.services, flux: c.flux,
+                                               aConfigurer: c.d.servicesAConfigurer)))
     }
 }

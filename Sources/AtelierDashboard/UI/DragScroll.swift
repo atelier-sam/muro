@@ -57,8 +57,17 @@ public struct DragScroll<Content: View>: View {
         }
         .overlay(EcouteMolette(peutDefiler: { dy in dy > 0 ? offset < -0.5 : offset > -maxOff + 0.5 },
                                onWheel: { dy in offset = clamp(offset + dy); startOffset = offset }))
-        .clipped()
+        // Rien à défiler : rien à couper en haut ni en bas non plus, l'ombre de la pochette se tranchait net.
+        // Avant la première mesure (`viewH` nul), on coupe au plus juste : l'instantané d'une carte longue ne déborde pas.
+        .clipShape(CoupeElargie(lateral: 34, vertical: viewH > 0 && maxOff == 0 ? 34 : 0))
     }
+}
+
+/// La zone de coupe d'un `DragScroll`, élargie vers les marges de la carte : une ombre y finit, un contenu qui défile non.
+private struct CoupeElargie: Shape {
+    var lateral: CGFloat
+    var vertical: CGFloat
+    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: -lateral, dy: -vertical)) }
 }
 
 private struct EcouteMolette: NSViewRepresentable {

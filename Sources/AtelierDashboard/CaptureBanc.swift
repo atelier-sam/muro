@@ -152,7 +152,7 @@ enum CaptureBanc {
         d.servicesAConfigurer = true
         d.sansCompteMusique = true
         d.weather = .sansLieu
-        d.dayLabel = L("dimanche 31 mai")
+        d.dayLabel = L("mercredi 3 juin")
         d.clock = "14:32"
         return d
     }

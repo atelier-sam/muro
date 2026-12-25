@@ -122,16 +122,20 @@ struct ServicesDetail: View {
     /// Pourquoi les états ne sont pas fiables (nil = flux sain). En tête de carte : la phrase complète que l'ancien bandeau du
     /// Dashboard portait, maintenant que l'en-tête n'en garde que la pastille.
     let flux: BandeauFlux?
+    /// Rien à surveiller (`DisplayState.servicesAConfigurer`) : la carte dit comment ajouter un service.
+    let aConfigurer: Bool
 
     @State private var etat: EtatServicesDetail
     /// Debout, les lignes se touchent au doigt : plus hautes, en cartes.
     @Environment(\.planCanevas) private var plan
 
     /// `etat` : l'état de départ, que seul un test fournit ; la carte vivante part d'un état vide.
-    init(p: Palette, services: [ServiceItem], flux: BandeauFlux? = nil, etat: EtatServicesDetail = EtatServicesDetail()) {
+    init(p: Palette, services: [ServiceItem], flux: BandeauFlux? = nil, aConfigurer: Bool = false,
+         etat: EtatServicesDetail = EtatServicesDetail()) {
         self.p = p
         self.services = services
         self.flux = flux
+        self.aConfigurer = aConfigurer
         _etat = State(initialValue: etat)
     }
 
@@ -143,6 +147,20 @@ struct ServicesDetail: View {
     var body: some View {
         VStack(spacing: 8) {            // scroll géré par la carte (DetailOverlay)
             if let flux { FluxPhrase(p: p, flux: flux).apparition(.remontee()) }
+            // Une carte sans ligne ne reste jamais blanche (25/12) : elle dit comment ajouter un service, ou qu'on attend
+            // le premier relevé. Sous une phrase de flux, celle-ci suffit.
+            if services.isEmpty, flux == nil {
+                VStack(spacing: 12) {
+                    if aConfigurer {
+                        InvitationABrancher(p: p, texte: .services, cible: .services, gabarit: .heros)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(L("Connexion aux services…")).font(Typo.sans(17)).foregroundStyle(p.textDim)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 64)
+            }
             ForEach(sorted) { s in row(s) }
         }
         // La phrase du flux arrive et repart en remontée + fondu, les lignes glissent avec elle : la porte est sur la
@@ -288,7 +306,7 @@ struct MusicDetail: View {
                 .shadow(color: .black.opacity(0.4), radius: 26, y: 12)
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(now.title.isEmpty ? L("Rien en lecture") : now.title)
+                    Text(now.title.isEmpty ? L("Rien en lecture") : now.titreAffiche)
                         .font(Typo.serif(38)).foregroundStyle(p.text).lineLimit(2).minimumScaleFactor(0.6)
                     Text([now.artist, now.album].filter { !$0.isEmpty }.joined(separator: " — "))
                         .font(Typo.sans(20)).foregroundStyle(p.textMuted).lineLimit(1)
@@ -311,7 +329,7 @@ struct MusicDetail: View {
             VStack(alignment: .leading, spacing: resserree ? 12 : 16) {
                 CoverArt(url: now.artURL, corner: 22).frame(width: pochette, height: pochette)
                     .shadow(color: .black.opacity(0.4), radius: 26, y: 12)
-                Text(now.title.isEmpty ? L("Rien en lecture") : now.title)
+                Text(now.title.isEmpty ? L("Rien en lecture") : now.titreAffiche)
                     .font(Typo.serif(resserree ? 28 : 34)).foregroundStyle(p.text).lineLimit(resserree ? 1 : 2).minimumScaleFactor(0.6)
                 Text([now.artist, now.album].filter { !$0.isEmpty }.joined(separator: " — "))
                     .font(Typo.sans(20)).foregroundStyle(p.textMuted).lineLimit(1)
@@ -360,6 +378,7 @@ struct MusicDetail: View {
             HStack { Text(now.elapsed); Spacer(); Text(now.duration) }
                 .font(Typo.sans(12)).foregroundStyle(p.textDim)
         }
+        .seulementAvecMorceau(now)
     }
 
     private var controls: some View {
@@ -445,11 +464,8 @@ struct WeatherDetail: View {
     let w: WeatherInfo
 
     @Environment(\.planCanevas) private var plan
-    /// Écran couché de 540 pt de haut : tout se resserre pour que les sept jours tiennent sans défiler.
-    private var resserree: Bool { plan.canevas.height <= PlanCanevas.reference.canevas.height }
-
     /// Une journée entière se partage la largeur (37 pt par heure) ; au-delà, la bande défile.
-    private var heuresEtalees: Bool { resserree && w.hourly.count <= 24 }
+    private var heuresEtalees: Bool { w.hourly.count <= 24 }
 
     private var maxHi: Int { w.daily.map(\.hi).max() ?? 1 }
     private var minLo: Int { w.daily.map(\.lo).min() ?? 0 }
@@ -466,11 +482,28 @@ struct WeatherDetail: View {
             }
             .frame(maxWidth: .infinity)
         } else if w.hourly.isEmpty && w.daily.isEmpty {
-            VStack { Spacer(); Text(w.avis.isEmpty ? L("Prévisions indisponibles.") : w.avis).font(Typo.sans(17)).foregroundStyle(p.textDim); Spacer() }
+            // « ellipsis » : le premier relevé n'est pas encore arrivé (`DisplayState.empty`, lieu qui vient de changer).
+            // On attend, on n'annonce pas une panne (25/12).
+            VStack {
+                Spacer()
+                Text(!w.avis.isEmpty ? w.avis : w.icon == "ellipsis" ? L("Chargement des prévisions…") : L("Prévisions indisponibles."))
+                    .font(Typo.sans(17)).foregroundStyle(p.textDim)
+                Spacer()
+            }
                 .frame(maxWidth: .infinity)
         } else if plan.enHauteur {
             MeteoDebout(p: p, w: w)
         } else {
+            // La grande mise en page si elle tient entière, sinon la resserrée : choisir sur la hauteur du canevas coupait
+            // lundi et mardi à 1280 × 800.
+            ViewThatFits(in: .vertical) {
+                couchee(resserree: false)
+                couchee(resserree: true)
+            }
+        }
+    }
+
+    private func couchee(resserree: Bool) -> some View {
             VStack(alignment: .leading, spacing: resserree ? 12 : 26) {
                 // En-tête : grosse température + ressenti.
                 HStack(alignment: .center, spacing: 22) {
@@ -490,12 +523,12 @@ struct WeatherDetail: View {
                         Text(L("PROCHAINES 24 H")).font(Typo.sans(12, weight: .semibold)).tracking(1.2).foregroundStyle(p.textDim)
                         if heuresEtalees {
                             HStack(spacing: 0) {
-                                ForEach(w.hourly) { h in heure(h).frame(maxWidth: .infinity) }
+                                ForEach(w.hourly) { h in heure(h, resserree: resserree).frame(maxWidth: .infinity) }
                             }
                         } else {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 18) {
-                                    ForEach(w.hourly) { h in heure(h) }
+                                    ForEach(w.hourly) { h in heure(h, resserree: resserree) }
                                 }
                             }
                         }
@@ -507,17 +540,16 @@ struct WeatherDetail: View {
                     VStack(alignment: .leading, spacing: resserree ? 6 : 10) {
                         Text(L("7 JOURS")).font(Typo.sans(12, weight: .semibold)).tracking(1.2).foregroundStyle(p.textDim)
                         VStack(spacing: resserree ? 1 : 4) {
-                            ForEach(w.daily) { d in dayRow(d) }
+                            ForEach(w.daily) { d in dayRow(d, resserree: resserree) }
                         }
                     }
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 
-    private func heure(_ h: HourPoint) -> some View {
+    private func heure(_ h: HourPoint, resserree: Bool) -> some View {
         VStack(spacing: resserree ? 4 : 7) {
             Text(h.hour).font(Typo.sans(13)).foregroundStyle(p.textMuted)
             IconeMeteo(p: p, nom: h.icon, corps: 20).frame(height: 24)
@@ -533,7 +565,7 @@ struct WeatherDetail: View {
         }
     }
 
-    private func dayRow(_ d: DayPoint) -> some View {
+    private func dayRow(_ d: DayPoint, resserree: Bool) -> some View {
         HStack(spacing: 14) {
             Text(d.day).font(Typo.sans(16, weight: .medium)).foregroundStyle(p.text)
                 .frame(width: 56, alignment: .leading)

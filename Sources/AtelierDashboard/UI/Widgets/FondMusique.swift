@@ -165,7 +165,7 @@ struct FondMusique: DynamicProperty {
                 if let f, let url = now.artURL {
                     peinture(f, voile: Self.voile(url: url, fond: f, forme: forme), now: now)
                 }
-                if avecFil {
+                if avecFil, now.aUneProgression {
                     // Le fil avance comme la barre du héros : la MÊME pièce, la même progression (`now.progress`, relevée
                     // toutes les 3 s), sans geste (une barre à lire, pas à toucher) ; son rempli est l'accent.
                     BarreScrub(p: encre(p, pour: now.artURL).barre, valeur: now.progress, hauteur: Self.hauteurFil,

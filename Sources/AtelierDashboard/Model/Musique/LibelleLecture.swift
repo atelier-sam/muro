@@ -1,5 +1,6 @@
 import Foundation
 import MonitorEngine
+import SwiftUI
 
 // Le petit titre de la musique : « EN LECTURE · Salon », « À L'ÉCOUTE · Spotify », « EN PAUSE », « MUSIQUE ».
 //
@@ -11,6 +12,21 @@ import MonitorEngine
 // « Mac mini du bureau »), sinon la source elle-même (« Spotify », « Le Mac », le nom du plugin). Jamais un point suivi de
 // rien : si même la source n'a pas de nom, le libellé s'arrête au mot. La tuile, ses formes compactes et l'Ambient lisent
 // toutes cette fonction ; aucune ne recompose le libellé.
+extension NowPlaying {
+    /// Il y a une position à montrer : un morceau est là, ou le son joue sans que la source donne son titre. Sans cela
+    /// (rien en lecture, source en panne, premier relevé pas encore arrivé), le mur montrait « En pause » et une barre à
+    /// 0:00, comme un morceau qu'on aurait arrêté (25/12).
+    var aUneProgression: Bool { !sourceEnPanne && (isPlaying || EtatLecture(self).titre) }
+}
+
+extension View {
+    /// La barre et ses temps gardent leur PLACE (rien ne saute quand un morceau arrive) mais ne se voient ni ne se
+    /// touchent tant qu'il n'y a pas de position.
+    func seulementAvecMorceau(_ now: NowPlaying) -> some View {
+        opacity(now.aUneProgression ? 1 : 0).allowsHitTesting(now.aUneProgression).accessibilityHidden(!now.aUneProgression)
+    }
+}
+
 enum LibelleLecture {
 
     /// Les deux tournures de l'écran quand ça joue : le badge du lecteur plein cadre et le petit titre de la tuile.
@@ -27,9 +43,9 @@ enum LibelleLecture {
     }
 
     /// Le mot seul, en minuscules sauf l'initiale (« À l'écoute », « En pause », « Musique ») : la petite case écrit ainsi.
-    /// Une source en panne n'est pas « en pause » : le petit titre dit « Musique » (V1 §1.5).
+    /// Une source en panne n'est pas « en pause », et un mur sans morceau non plus : le petit titre dit « Musique » (V1 §1.5).
     static func mot(_ tournure: Tournure, now: NowPlaying) -> String {
-        if now.sourceEnPanne { return L("Musique") }
+        if !now.aUneProgression { return L("Musique") }
         return now.isPlaying ? tournure.mot : L("En pause")
     }
 
@@ -56,7 +72,7 @@ enum LibelleLecture {
     /// salon »). En pause : « En pause sur … ». Une source en panne : « Musique » (sa phrase est dans la tuile, dessous).
     /// Jamais une virgule suivie de rien, jamais « Sur » suivi de rien.
     static func ligneSource(now: NowPlaying) -> String {
-        if now.sourceEnPanne { return L("Musique") }
+        if !now.aUneProgression { return L("Musique") }
         let lieu = lieu(now)
         guard now.isPlaying else { return lieu.isEmpty ? L("En pause") : L("En pause sur \(lieu)") }
         var ligne = lieu.isEmpty ? L("En lecture") : L("Sur \(lieu)")

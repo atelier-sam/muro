@@ -251,7 +251,7 @@ To write a `wasm` plugin, you need Rust: `rustup target add wasm32-unknown-unkno
 
 ## Publish in the library
 
-Anyone can submit a plugin, with a GitHub account. There is no Muro account and nothing to buy. The form isn't open yet, but you can get your plugin ready.
+Anyone can submit a plugin, with a GitHub account. There is no Muro account and nothing to buy. You submit it from the "Submit a plugin" page on the Muro website, which opens the form.
 
 1. Write a `wasm` plugin: the library publishes nothing else.
 2. Fill in `publication.toml`, and keep sample data in `exemple.json`, never your own: everyone will see it. Images aren't accepted: your card is drawn from this answer in every size you declare, so it has to fill each one.

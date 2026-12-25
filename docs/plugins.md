@@ -1821,8 +1821,8 @@ points, connecteurs, connexions) sont comparées à celles que le registre a not
 
 ### Publier dans la bibliothèque
 
-Tout le monde peut proposer un plugin, avec un compte GitHub. Il n'y a pas de compte Muro, et rien à acheter. Le formulaire
-n'est pas encore ouvert ; ton plugin peut déjà être prêt.
+Tout le monde peut proposer un plugin, avec un compte GitHub. Il n'y a pas de compte Muro, et rien à acheter. On propose depuis la page
+« Proposer un plugin » du site de Muro, qui ouvre le formulaire.
 
 1. Écris un plugin `wasm` (`muro-plugin init mon-plugin --modele rust`) : la bibliothèque ne publie rien d'autre. Il faut Rust. Le
    dossier créé prend le kit dans le dépôt public de Muro, par une étiquette, et porte une licence MIT, que tu peux changer.

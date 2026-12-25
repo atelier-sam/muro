@@ -77,8 +77,8 @@ enum ServicesParser {
             switch st {
             case .down: meta = msg.isEmpty ? L("hors-ligne") : msg
             case .warn:
-                if isPending { meta = "vérification…" }
-                else if stale { meta = "non vérifié depuis \(Self.ageLabel(age))" }
+                if isPending { meta = L("vérification…") }
+                else if stale { meta = L("non vérifié depuis \(Self.ageLabel(age))") }
                 // La RAISON plutôt qu'une latence : « 42 ms ↑ » ne dit rien sur un
                 // service dégradé, et rien du tout sur une sonde de contenu.
                 // Seulement la tête de phrase : la ligne est en lineLimit(1) sur un
@@ -103,9 +103,16 @@ enum ServicesParser {
             }
 
             let info = cfg[id]
-            let item = ServiceItem(name: clean(info?.name ?? id), status: st, meta: meta, log: log,
+            var item = ServiceItem(name: clean(info?.name ?? id), status: st, meta: meta, log: log,
                                    critical: info?.critical ?? true,
                                    container: info?.container, webURL: info?.webURL)
+            let debut = (entry["status_since_ts"] as? Double) ?? 0
+            if st != .ok, debut > 0 { item.depuis = Date(timeIntervalSince1970: debut) }
+            if stale, st != .down, !isPending {
+                item.nonVerifie = true
+                item.vu = Date(timeIntervalSince1970: ts)
+                item.depuis = nil
+            }
             items.append(defautDeSondeIds.contains(id) ? item.marqueNonVerifiable() : item)
         }
         // incidents d'abord, puis warnings, puis ok ; nom stable en tie-break
@@ -221,14 +228,16 @@ enum RaisonDeRelance: String, Equatable, Sendable, CaseIterable {
 
 extension ServiceItem {
     /// Libellé d'un service dont le verdict ne peut pas être cru.
-    static let libelleNonVerifiable = "non vérifiable"
+    static var libelleNonVerifiable: String { L("non vérifiable") }
 
     /// Le même service, en ambre « non vérifiable » : ni rouge (fausse panne), ni vert (faux « tout va
     /// bien »). Le dernier verdict reste lisible dans le détail, étiqueté non fiable.
     func marqueNonVerifiable() -> ServiceItem {
         var x = self
         x.status = .warn
-        x.log = ["Dernier verdict (non fiable) : \(meta)", log].compactMap { $0 }.joined(separator: "\n")
+        x.nonVerifie = true
+        x.depuis = nil
+        x.log = [L("Dernier verdict (non fiable) : \(meta)"), log].compactMap { $0 }.joined(separator: "\n")
         x.meta = Self.libelleNonVerifiable
         return x
     }

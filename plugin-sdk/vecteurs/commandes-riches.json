@@ -409,11 +409,11 @@
        {"composant": "interrupteur", "id": "g", "libelle": "G", "entite": "light.salon-2", "etat": {"allume": true}}],
      "attendu": {"ok": []}},
 
-    {"nom": "entité (V1.7 bis) : soixante-quatre scalaires permis, soixante-cinq écartent l'élément",
+    {"nom": "entité (V1.7 bis) : cent vingt-huit scalaires permis, cent vingt-neuf écartent l'élément",
      "riches": [
-       {"composant": "interrupteur", "id": "ok64", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}},
-       {"composant": "interrupteur", "id": "ko65", "libelle": "B", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}],
-     "attendu": {"ok": [{"composant": "interrupteur", "id": "ok64", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}]}},
+       {"composant": "interrupteur", "id": "ok128", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}},
+       {"composant": "interrupteur", "id": "ko129", "libelle": "B", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "ok128", "libelle": "A", "entite": "light.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "etat": {"allume": true}}]}},
 
     {"nom": "accessoire (V1.7 bis) : un capteur dit une mesure et son unité, sans contrôle",
      "riches": [{"composant": "accessoire", "id": "temp_salon", "libelle": "Température", "piece": "Salon", "icone": "thermometer.medium", "entite": "sensor.salon_temperature", "etat": {"valeur": 21.5, "unite": "°C", "teinte": "ok"}}],
@@ -565,6 +565,56 @@
     {"nom": "accessoire (V1.7 bis) : un manifeste sans commande refuse la première citation, l'accessoire reste",
      "commandes": [],
      "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "etat": {"texte": "x"}, "controles": [{"type": "action", "commande": "demarrer"}]}],
-     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_hors_manifeste", "detail": "demarrer"}}]}}
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_hors_manifeste", "detail": "demarrer"}}]}},
+
+    {"nom": "élément touché : deux lampes citent la même commande, chacune avec son entité",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "light.a", "etat": {"allume": true}, "basculer": "basculer"}, {"composant": "interrupteur", "id": "b", "libelle": "B", "entite": "switch.b", "etat": {"allume": true}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "light.a", "etat": {"allume": true}, "basculer": "basculer"}, {"composant": "interrupteur", "id": "b", "libelle": "B", "entite": "switch.b", "etat": {"allume": true}, "basculer": "basculer"}]}},
+
+    {"nom": "élément touché : sans entité, l'élément reste sans geste, avec sa phrase",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "refus": {"code": "commande_riche_sans_entite", "detail": "basculer"}}]}},
+
+    {"nom": "élément touché : une entité d'une famille non déclarée, l'élément reste sans geste",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "lock.entree", "etat": {"allume": true}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "lock.entree", "etat": {"allume": true}, "refus": {"code": "commande_riche_hors_domaines", "detail": "basculer"}}]}},
+
+    {"nom": "élément touché : une entité au domaine en majuscules écarte l'élément entier",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "LIGHT.a", "etat": {"allume": true}, "basculer": "basculer"}, {"composant": "interrupteur", "id": "b", "libelle": "B", "entite": "light.b", "etat": {"allume": true}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "b", "libelle": "B", "entite": "light.b", "etat": {"allume": true}, "basculer": "basculer"}]}},
+
+    {"nom": "élément touché : deux éléments de même identifiant, le premier et SON entité gardent la place",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "light.un", "etat": {"allume": true}, "basculer": "basculer"}, {"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "light.deux", "etat": {"allume": true}, "basculer": "basculer"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "entite": "light.un", "etat": {"allume": true}, "basculer": "basculer"}]}},
+
+    {"nom": "élément touché : un seul des deux gestes hors de sa famille retire les deux",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "variateur", "id": "a", "libelle": "A", "entite": "switch.a", "etat": {"allume": true, "niveau": 5}, "basculer": "basculer", "regler": "regler"}],
+     "attendu": {"ok": [{"composant": "variateur", "id": "a", "libelle": "A", "entite": "switch.a", "variantes": [], "etat": {"allume": true, "niveau": 5}, "refus": {"code": "commande_riche_hors_domaines", "detail": "regler"}}]}},
+
+    {"nom": "élément touché : une commande ordinaire n'exige pas d'entité",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "basculer": "calme"}],
+     "attendu": {"ok": [{"composant": "interrupteur", "id": "a", "libelle": "A", "etat": {"allume": true}, "basculer": "calme"}]}},
+
+    {"nom": "élément touché : une ambiance est un accessoire à un bouton",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "scene.film", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "activer"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "scene.film", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "activer", "libelle": "Activer", "confirmer": false}]}]}},
+
+    {"nom": "élément touché : une serrure garde sa confirmation",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "lock.entree", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "ouvrir", "confirmer": true}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "lock.entree", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "ouvrir", "libelle": "Ouvrir", "confirmer": true}]}]}},
+
+    {"nom": "élément touché : un bouton d'accessoire hors de sa famille",
+     "commandes": [{"id": "basculer", "libelle": "Basculer", "domaines": ["light", "switch"]}, {"id": "regler", "libelle": "Luminosité", "domaines": ["light"], "parametre": {"type": "entier", "min": 0, "max": 100, "pas": 1}}, {"id": "activer", "libelle": "Activer", "domaines": ["scene"]}, {"id": "calme", "libelle": "Calme"}, {"id": "ouvrir", "libelle": "Ouvrir", "domaines": ["lock"]}],
+     "riches": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "light.a", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [{"type": "action", "commande": "ouvrir"}]}],
+     "attendu": {"ok": [{"composant": "accessoire", "id": "a", "libelle": "A", "entite": "light.a", "icone": "generique", "etat": {"texte": "x", "teinte": "inactif"}, "controles": [], "refus": {"code": "commande_riche_hors_domaines", "detail": "ouvrir"}}]}}
   ]
 }

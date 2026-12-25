@@ -74,6 +74,15 @@ public enum RangeeRaccourcisPlan {
             self.largeurUtile = largeurUtile
         }
 
+        /// Ce que le salut et la date prennent dans les 744 pt mesurés ci-dessus : le reste est aux pastilles. Les pastilles passées
+        /// sous le salut (canevas en hauteur) récupèrent cette place, moins un bouton de marge pour la pastille la plus large d'une
+        /// unité (« déconnecté » : la rangée débordait de 20 pt).
+        static let largeurDuSalut: CGFloat = 452
+        /// La place du salut seul, mesurée le 24/12 dans le pire état : les pastilles laissent 223 pt, un salut de quatorze lettres en demande 244.
+        static let largeurDuNom: CGFloat = 220
+        /// Sur un canevas plus large que la référence, la rangée peut porter plus de boutons, jusqu'à celui-ci.
+        static let emplacementsMaximum = 10
+
         static let dashboard = PageEntete(nom: "Dashboard", emplacements: 3)
 
         /// Tous les en-têtes : le Dashboard, puis ceux des pages des unités dans l'ordre du carrousel.
@@ -82,10 +91,11 @@ public enum RangeeRaccourcisPlan {
 
         /// Le produit sans module conserve ses trois places. La capsule de flux réserve un pas de bouton.
         @MainActor func emplacements(capsuleDeFlux: Bool) -> Int {
-            guard self == .dashboard else { return emplacements }
+            guard nom == Self.dashboard.nom else { return emplacements }
             let libre = largeurDisponible(capsuleDeFlux: capsuleDeFlux)
             // Le dernier bouton garde l'accès à la carte même si l'accueil doit se resserrer.
-            return (1...emplacements).last { RangeeRaccourcisPlan.largeur(boutons: $0) <= libre } ?? 1
+            let plafond = largeurUtile > Self.dashboard.largeurUtile ? Self.emplacementsMaximum : emplacements
+            return (1...plafond).last { RangeeRaccourcisPlan.largeur(boutons: $0) <= libre } ?? 1
         }
 
         @MainActor func largeurDisponible(capsuleDeFlux: Bool) -> CGFloat {
@@ -102,7 +112,11 @@ public enum RangeeRaccourcisPlan {
     /// L'engrenage des Réglages (14/12 : « On ne voit toujours pas de logo, paramètres ») prend UNE place de la
     /// rangée, et seulement s'il en reste au moins `emplacementsMin` après lui : au Dashboard (3 places), pas sur la page Serveur ni
     /// aux Agents (2), ni au Dashboard quand la capsule d'un flux douteux lui en prend une. L'engrenage ne masque jamais le bouton du gestionnaire de secrets.
-    static func reglagesTient(emplacements: Int) -> Bool { emplacements - 1 >= emplacementsMin }
+    /// Moins de raccourcis que ce minimum : rien à protéger. Sur un mur neuf (aucun raccourci), l'engrenage restait caché dès que la
+    /// capsule prenait sa place, au moment où la personne cherche justement les Réglages (24/12).
+    static func reglagesTient(emplacements: Int, raccourcis: Int = .max) -> Bool {
+        emplacements - 1 >= min(raccourcis, emplacementsMin)
+    }
 
     /// Les emplacements du Dashboard : la référence des Réglages (leur aperçu montre l'en-tête du mur).
     static var emplacements: Int { PageEntete.dashboard.emplacements }

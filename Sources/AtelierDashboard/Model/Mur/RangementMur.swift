@@ -149,6 +149,12 @@ enum RangementMur {
                     presence: ref.estPlugin || defauts.attendent.contains(ref) ? .jamais : defauts.presence(ref), verrou: defauts.verrou.contains(ref))
     }
 
+    /// Une carte que la personne vient d'ajouter : à la FIN de la liste, donc jamais à la place d'une autre (la composition montre les
+    /// premières d'abord), dans toutes ses formes. `toujours` et non `siADire` : elle reste là où on la lui a montrée.
+    static func avec(_ ref: WidgetRef, formes: [Forme], presence: PresenceCarte, dans cartes: [CarteRangee]) -> [CarteRangee] {
+        cartes.filter { $0.ref != ref } + [CarteRangee(ref: ref, formes: CompositionMur.trier(formes), presence: presence)]
+    }
+
     /// Rend un rangement valide : chaque carte une fois ; les formes d'une carte servie sont celles qu'elle déclare (dans l'ordre
     /// d'essai), toutes si aucune ne reste ; une carte servie absente du rangement est ajoutée à la FIN (`carteNeuve`, par clé).
     /// Une carte non servie (plugin absent, unité retirée) est GARDÉE telle quelle : elle retrouve sa place à son retour.

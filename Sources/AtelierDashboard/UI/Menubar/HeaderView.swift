@@ -50,7 +50,7 @@ struct HeaderView: View {
                     lastUpdateTs == nil ? L("En attente du back…") : L("Aucun service chargé"))
         }
         if criticalDownCount > 0 {
-            return ("xmark.octagon.fill", .red, "\(criticalDownCount) critique en panne")
+            return ("xmark.octagon.fill", .red, L("\(criticalDownCount) critique en panne"))
         }
         if downCount > 0 {
             return ("exclamationmark.triangle.fill", .orange, L("\(downCount) en alerte"))

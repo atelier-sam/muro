@@ -329,6 +329,10 @@ struct PlanPlugins: Equatable, Sendable {
         case .desactive:
             sous = L("Désactivé")
             gestes = [.activer, .oublier]
+        case .retire:
+            sous = L("Retiré de la bibliothèque"); probleme = true; groupeId = .aRegler
+            avis = Avis(titre: L("Arrêté par la bibliothèque"),
+                        phrase: plan.changements.joined(separator: " ") + " " + L("Il ne tourne plus. Rien n'est supprimé : ses réglages l'attendent."))
         }
         // Un exemplaire écrit par une version plus récente (`PlanVersions`) est un problème de plus : la phrase est dans la fiche.
         if attention, plan.etat == .approuve {
@@ -339,7 +343,7 @@ struct PlanPlugins: Equatable, Sendable {
 
         var duo: [FicheVersion.Ligne] = []
         switch premiere.approbation {
-        case .approuve, .desactive, .suspendu:
+        case .approuve, .desactive, .suspendu, .retire:
             if let notee = premiere.versionApprouvee { duo.append(.init(libelle: L("Approuvée"), valeur: TextePlugin.assainir(notee, max: 64))) }
         case .nonApprouve, .refuse: break
         }
@@ -358,8 +362,10 @@ struct PlanPlugins: Equatable, Sendable {
         // puces ambre les diraient une troisième fois (capture du 23/11 : « Version plus ancienne que… » en boîte, en puce, en texte).
         let phrases = plan.etat == .suspendu ? [] :
             (version?.phrases ?? []).filter { p in avis.map { !$0.phrase.contains(p) && !p.contains($0.phrase) } ?? true }
+        // C'est ici que la personne donne son accord : elle doit savoir à qui.
+        let origine = premiere.provenance.parQui
         let fiche = Fiche(
-            id: id, nom: nom, genre: .dossier(pluginId: premiere.pluginId), origine: L("Plugin installé dans ton dossier des plugins"),
+            id: id, nom: nom, genre: .dossier(pluginId: premiere.pluginId), origine: origine,
             version: v, legende: L("installée"), avis: avis, duo: duo, phrases: phrases, reglages: reglages, gestes: gestes,
             caseDescente: plan.phraseCaseDescente, details: (version?.lignes ?? []) + (version?.details ?? []))
         return (ligne, fiche, groupeId)

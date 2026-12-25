@@ -245,6 +245,7 @@ fn validate_dit_les_commandes_et_refuse_celle_que_le_manifeste_ne_declare_pas() 
         out.contains("Commande    basculer (« Basculer ») : POST http://nas.local:8123/api/services/light/toggle, avec un corps JSON"),
         "{out}"
     );
+    assert!(out.contains(r#"corps : {"entity_id":"light.salon"}"#), "{out}");
     assert!(out.contains("en-tête Authorization : Bearer {secret.jeton}"), "{out}");
 
     let actions = r#"[{"type":"commande","id":"basculer","label":"Tout couper"},{"type":"commande","id":"eteindre"}]"#;
@@ -262,11 +263,17 @@ fn validate_refuse_une_reponse_mal_formee_avec_le_code_du_contrat() {
     let _s = serie();
     let tmp = Jetable::nouveau();
     let m = tmp.fichier("plugin.json", &manifeste_exec("stat", r#"["small"]"#, ""));
-    // Pas de date : la fraîcheur serait invérifiable, la réponse est refusée.
+    let fichier = tmp.fichier(
+        "fichier.json",
+        r#"{"id":"f","nom":"F","version":"1.0.0","composant":"stat","transport":{"type":"file","chemin":"/tmp/f.json"}}"#,
+    );
+    // Pas de date dans un fichier : la fraîcheur serait invérifiable, la réponse est refusée. D'un programme, elle vaut
+    // « maintenant ».
     let r = tmp.fichier("r.json", r#"{"schema":1,"status":"ok","donnees":{"valeur":"1"}}"#);
-    let (code, _, err) = lancer(&["validate", texte(&m), "--reponse", texte(&r)]);
+    let (code, _, err) = lancer(&["validate", texte(&fichier), "--reponse", texte(&r)]);
     assert_eq!(code, 1);
     assert!(err.contains("Réponse refusée") && err.contains("[epoch_manquant]"), "{err}");
+    assert_eq!(lancer(&["validate", texte(&m), "--reponse", texte(&r)]).0, 0);
     // Un `importance` d'avant D7 n'est pas refusé : le champ est inconnu, donc ignoré.
     let ancien = tmp.fichier(
         "ancien.json",
@@ -276,4 +283,36 @@ fn validate_refuse_une_reponse_mal_formee_avec_le_code_du_contrat() {
         ),
     );
     assert_eq!(lancer(&["validate", texte(&m), "--reponse", texte(&ancien)]).0, 0);
+}
+
+/// Un jeton que la personne colle sans savoir où le trouver : `validate` conseille une aide, et accepte quand même le plugin.
+#[test]
+fn validate_conseille_une_aide_a_un_jeton_qui_n_en_a_pas_sans_le_refuser() {
+    let _s = serie();
+    let tmp = Jetable::nouveau();
+    let ecrire = |nom: &str, plus: &str| {
+        let d = tmp.sous(nom);
+        std::fs::create_dir_all(&d).unwrap();
+        let m = format!(
+            r#"{{"schema":2,"id":"{nom}","nom":"Essai","version":"1.0.0","composant":"stat","formes":["small"],
+            "transport":{{"type":"http","url":"https://api.exemple.fr/v1"}},
+            "secrets":[{{"nom":"cle","libelle":"Clé","hotes":["api.exemple.fr"]{plus}}}]}}"#
+        );
+        std::fs::write(d.join("plugin.json"), m).unwrap();
+        d
+    };
+    let sans = ecrire("sans", "");
+    let (code, out, err) = lancer(&["validate", texte(&sans)]);
+    assert_eq!(code, 0, "un conseil n'est pas un refus : {err}");
+    assert!(out.contains("Manifeste valide.") && out.contains("Conseil : le jeton « cle » n'a pas d'`aide`."), "{out}");
+    let (code, out, _) = commun::lancer_en("en", &["validate", texte(&sans)]);
+    assert!(code == 0 && out.contains("Tip: the token \"cle\" has no `help`."), "{out}");
+
+    let avec = ecrire("avec", r#","aide":"Dans ton profil, « Sécurité ».""#);
+    let (code, out, err) = lancer(&["validate", texte(&avec)]);
+    assert!(code == 0 && !out.contains("Conseil") && !out.contains("aide"), "{out}{err}");
+
+    let oauth = r#","oauth2":{"autorisation":"https://exemple.fr/a","jeton":"https://exemple.fr/t","client_id":"abc"}"#;
+    let (code, out, err) = lancer(&["validate", texte(&ecrire("connexion", oauth))]);
+    assert!(code == 0 && !out.contains("Conseil"), "une connexion ne se cherche pas : {out}{err}");
 }

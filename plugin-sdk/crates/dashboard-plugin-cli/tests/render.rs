@@ -9,7 +9,7 @@ use std::path::Path;
 
 use commun::{Jetable, lancer, maintenant, manifeste_exec, reponse_stat, serie, texte};
 use dashboard_plugin::Forme;
-use dashboard_plugin_cli::render::{self, DemandeRendu, HOTE_PAR_DEFAUT, PROTOCOLE, Theme, VARIABLE_HOTE};
+use dashboard_plugin_cli::render::{self, DemandeRendu, PROTOCOLE, Theme, VARIABLE_HOTE};
 
 /// Un plugin de fichier : sa réponse est celle qu'on lui donne, rien n'est lancé.
 fn plugin_stat(tmp: &Jetable) -> std::path::PathBuf {
@@ -163,11 +163,19 @@ fn render_lance_le_plugin_quand_aucune_reponse_n_est_donnee() {
 
 #[test]
 fn l_hote_se_choisit_par_l_option_puis_la_variable_puis_l_app_installee() {
-    let option = Path::new("/a/b");
-    assert_eq!(render::choisir_hote(Some(option), Some(OsString::from("/c"))), Path::new("/a/b"));
-    assert_eq!(render::choisir_hote(None, Some(OsString::from("/c"))), Path::new("/c"));
-    assert_eq!(render::choisir_hote(None, Some(OsString::new())), Path::new(HOTE_PAR_DEFAUT), "vide = absente");
-    assert_eq!(render::choisir_hote(None, None), Path::new(HOTE_PAR_DEFAUT));
+    let tmp = Jetable::nouveau();
+    let (muro, prive) = (tmp.chemin.join("Muro"), tmp.fichier("Prive", ""));
+    let installes = [muro.clone(), prive.clone()];
+    let choisir = |o: Option<&str>, v: Option<&str>| render::choisir_hote(o.map(Path::new), v.map(OsString::from), &installes);
+    assert_eq!(choisir(Some("/a/b"), Some("/c")), Path::new("/a/b"));
+    assert_eq!(choisir(None, Some("/c")), Path::new("/c"));
+    assert_eq!(choisir(None, Some("")), prive, "vide = absente ; Muro absent = l'app suivante");
+    std::fs::write(&muro, "").unwrap();
+    assert_eq!(choisir(None, None), muro, "Muro d'abord");
+    std::fs::remove_file(&muro).unwrap();
+    std::fs::remove_file(&prive).unwrap();
+    assert_eq!(choisir(None, None), muro, "aucune app : c'est Muro que le refus nomme");
+    assert!(render::HOTES_INSTALLES[0].starts_with("/Applications/Muro.app/"));
 }
 
 #[test]

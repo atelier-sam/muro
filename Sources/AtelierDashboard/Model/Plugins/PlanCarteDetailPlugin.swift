@@ -31,23 +31,32 @@ enum PlanCarteDetailPlugin {
     static let hauteurChiffres: CGFloat = 46
     static let hauteurPhrasePied: CGFloat = 22
     static let hauteurEcartees: CGFloat = 22
-    static let ecartColonnes: CGFloat = 16
-    static let margeColonneV: CGFloat = 14
-    static let margeColonneH: CGFloat = 16
+    static let ecartColonnes: CGFloat = 12
+    static let margeColonneV: CGFloat = 12
+    static let margeColonneH: CGFloat = 12
     static let hauteurTitreColonne: CGFloat = 28
-    static let ecartPieces: CGFloat = 10
+    static let ecartPieces: CGFloat = 8
     static let hauteurTitrePiece: CGFloat = 20
-    static let hauteurPlace: CGFloat = 56
-    static let ecartPlaces: CGFloat = 8
+    /// Un titre et sa durée, serrés : une cible touchable, et une rangée de plus par colonne (24/12 : « voir toutes les vraies
+    /// places qu'il y a, quitte à rogner un petit peu »).
+    static let hauteurPlace: CGFloat = 46
+    static let ecartPlaces: CGFloat = 6
     /// Les places d'une rangée se partagent la largeur de leur colonne (« hub… », « Dashboar… » dans 104 pt fixes alors que
     /// la colonne avait la place) ; ce plafond évite des tuiles géantes dans une colonne à deux places.
-    static let largeurPlaceMax: CGFloat = 180
-    /// En dessous, la rangée passe sur deux lignes (une place trop étroite ne dit plus qui la tient).
+    static let largeurPlaceMax: CGFloat = 220
+    /// Le dernier recours : plus étroite, une place ne dit plus qui la tient.
     static let largeurPlaceMin: CGFloat = 66
+    /// Des rangées de places, au plus.
+    static let rangeesMax = 4
+    /// Ce qu'une ligne de liste garde au moins pour son nom avant que ses étiquettes perdent leur mot.
+    static let largeurNomLisible: CGFloat = 92
+    /// La largeur visée d'une place (« Ai cluster » y tient) : les places passent sur assez de rangées pour l'avoir. Même ainsi trop
+    /// étroites, les places libres se regroupent (`repliee`).
+    static let largeurPlaceLisible: CGFloat = 88
     /// Une place courte est plus étroite : environ deux tiers d'une place lourde, quand la colonne a la place.
     static let facteurCourte: CGFloat = 2.0 / 3.0
     /// Le retrait intérieur d'une place, de chaque côté.
-    static let margePlaceH: CGFloat = 9
+    static let margePlaceH: CGFloat = 8
     /// Le titre d'une place courte TIENT jusqu'à douze caractères (17/12 : « Bureau nord » finissait en « Bureau »
     /// dans une case aux deux tiers, l'éclair devant le titre). L'éclair est parti au pied de la case ; la case courte prend
     /// au moins de quoi écrire douze caractères, et jamais plus qu'une place lourde.
@@ -89,6 +98,8 @@ enum PlanCarteDetailPlugin {
         var colonnes: [PlanColonne]
         var hauteurFrise: CGFloat
         var hauteurPied: CGFloat
+        /// Le pied réduit, à droite de la phrase (nil : le pied garde sa rangée, ou il n'y en a pas).
+        var piedReduit: PiedReduit?
         /// La ligne qui dit les pièces écartées (nil = aucune).
         var ecartees: String?
     }
@@ -105,7 +116,7 @@ enum PlanCarteDetailPlugin {
     }
 
     enum PlanPiece: Equatable {
-        /// `rangees` : 1 ou 2 ; `largeur` d'une place normale (une courte en fait `facteurCourte`).
+        /// `rangees` : 1 à `rangeesMax` ; `largeur` d'une place normale (une courte en fait `facteurCourte`).
         case places(index: Int, largeur: CGFloat, rangees: Int, hauteur: CGFloat)
         /// `visibles` lignes dessinées ; `plus` = « + N autres » (N = lignes cachées + `autres` du plugin), nil = rien à dire.
         case liste(index: Int, visibles: Int, plus: Int?, hauteur: CGFloat)
@@ -135,9 +146,89 @@ enum PlanCarteDetailPlugin {
     /// L'écart entre deux rangées de places posées côte à côte (plus large que celui de deux places : deux groupes).
     static let ecartGroupePlaces: CGFloat = 18
 
+    /// La carte telle qu'elle se dessine : quand les places restent trop serrées sur toutes leurs rangées, les places libres deviennent UNE
+    /// case (« 4 places », libre), les fermées une autre. Les places prises gardent chacune la leur : ce sont elles qu'on lit.
+    /// La case regroupée garde la clé et le détail de la première, que le panneau sait retrouver dans la carte d'origine.
+    static func repliee(_ carte: CartePlugin, largeur: CGFloat) -> CartePlugin {
+        let largeurs = largeursColonnes(carte.colonnes, largeur: largeur)
+        let colonnes = zip(carte.colonnes, largeurs).map { colonne, l in
+            ColonneCarte(titre: colonne.titre, sousTitre: colonne.sousTitre, icone: colonne.icone, pieces: colonne.pieces.map { piece in
+                guard case .places(let titre, let places) = piece,
+                      largeurPlace(places, largeur: l - 2 * margeColonneH, visee: largeurPlaceLisible).0 < largeurPlaceLisible else { return piece }
+                return .places(titre: titre, places: replier(places))
+            })
+        }
+        return CartePlugin(phrase: carte.phrase, frise: carte.frise, colonnes: colonnes, pied: carte.pied, ecartees: carte.ecartees)
+    }
+
+    static func replier(_ places: [PlaceCarte]) -> [PlaceCarte] {
+        var sortie: [PlaceCarte] = []
+        for etat in [EtatPlaceCarte.libre, .suspendue] where places.filter({ $0.etat == etat && !$0.courte }).count > 1 {
+            let groupe = places.filter { $0.etat == etat && !$0.courte }
+            guard let premiere = groupe.first else { continue }
+            sortie.append(PlaceCarte(cle: premiere.cle, etat: etat, titre: L("\(groupe.count) places"),
+                                     precision: etat == .libre ? L("libres") : L("fermées"), icone: premiere.icone,
+                                     details: premiere.details))
+        }
+        let regroupes = Set(sortie.map(\.etat))
+        // Chaque groupe à la place de son premier membre : l'ordre du plugin ne change pas.
+        var poses = Set<EtatPlaceCarte>()
+        return places.compactMap { p in
+            guard regroupes.contains(p.etat), !p.courte else { return p }
+            return poses.insert(p.etat).inserted ? sortie.first { $0.etat == p.etat } : nil
+        }
+    }
+
+    /// Le pied en tout petit, sur la ligne de la phrase, sous « Retour » : une rangée de barres et un chiffre. Le reste se lit au toucher.
+    struct PiedReduit: Equatable {
+        /// Le rang, dans le pied, des barres montrées (les plus fines) ; celui de la pièce dont on montre le premier chiffre.
+        var barres: Int?
+        var chiffres: Int?
+    }
+
+    static func piedReduit(_ carte: CartePlugin) -> PiedReduit? {
+        guard carte.phrase != nil, !carte.colonnes.isEmpty else { return nil }
+        var r = PiedReduit()
+        var finesse = 0
+        for (i, piece) in carte.pied.enumerated() {
+            switch piece {
+            case .barres(let v, _, _, _, _): if v.count > finesse { (r.barres, finesse) = (i, v.count) }
+            case .chiffres(let c): if r.chiffres == nil, !c.isEmpty { r.chiffres = i }
+            // Une phrase du pied (« Statistiques : je ne sais pas ») a besoin de sa ligne.
+            case .phrase: return nil
+            case .places, .liste: continue
+            }
+        }
+        return r == PiedReduit() ? nil : r
+    }
+
+    /// Le pied tient déjà en une rangée de barres et un chiffre : il n'a pas besoin d'une ligne à lui.
+    static func piedMinimal(_ pied: [PieceCarte]) -> Bool {
+        let barres = pied.filter { if case .barres = $0 { true } else { false } }.count
+        let chiffres = pied.reduce(0) { n, p in if case .chiffres(let c) = p { n + c.count } else { n } }
+        return barres <= 1 && chiffres <= 1
+    }
+
+    /// Une colonne cache-t-elle une pièce, ou des lignes de sa file ?
+    static func cache(_ plan: Plan) -> Bool {
+        plan.colonnes.contains { c in
+            !c.cachees.isEmpty || c.pieces.contains { if case .liste(_, _, let plus, _) = $0 { plus != nil } else { false } }
+        }
+    }
+
+    /// Le pied cède sa rangée dès qu'une colonne cache quelque chose : ce qui se passe maintenant compte plus que les statistiques.
     static func calculer(_ carte: CartePlugin, zone: CGSize) -> Plan {
+        guard let reduit = piedReduit(carte) else { return calculer(carte, zone: zone, reduit: nil) }
+        if !piedMinimal(carte.pied) {
+            let entier = calculer(carte, zone: zone, reduit: nil)
+            if !cache(entier) { return entier }
+        }
+        return calculer(carte, zone: zone, reduit: reduit)
+    }
+
+    private static func calculer(_ carte: CartePlugin, zone: CGSize, reduit: PiedReduit?) -> Plan {
         let hauteurFrise = carte.frise.map { hauteurFriseUnRail + CGFloat(max(0, $0.rails.count - 1)) * hauteurRailEnPlus } ?? 0
-        let hauteurPied = planPied(carte.pied, largeur: zone.width).hauteur
+        let hauteurPied = reduit == nil ? planPied(carte.pied, largeur: zone.width).hauteur : 0
         let ecartees = phraseEcartees(carte.ecartees)
         let fixes: [CGFloat] = [carte.phrase == nil ? 0 : hauteurPhrase, hauteurFrise, hauteurPied, ecartees == nil ? 0 : hauteurEcartees]
         let presentes = fixes.filter { $0 > 0 }.count + (carte.colonnes.isEmpty ? 0 : 1)
@@ -149,7 +240,7 @@ enum PlanCarteDetailPlugin {
                         hauteur: hauteurColonnes - 2 * margeColonneV - hauteurTitreColonne)
         }
         return Plan(hauteurColonnes: hauteurColonnes, largeursColonnes: largeurs, colonnes: colonnes,
-                    hauteurFrise: hauteurFrise, hauteurPied: hauteurPied, ecartees: ecartees)
+                    hauteurFrise: hauteurFrise, hauteurPied: hauteurPied, piedReduit: reduit, ecartees: ecartees)
     }
 
     /// Le pied mis en RANGÉES (17/12) : les pièces dans l'ordre, sur une rangée tant qu'elles y tiennent, puis sur la
@@ -253,15 +344,44 @@ enum PlanCarteDetailPlugin {
     /// est plus large que celle du Mac (trois), comme sur la maquette. Toutes les rangées comptent (17/12) : celles de la
     /// voie longue peuvent passer côte à côte avec les places (`groupePlaces`), et six places dans la largeur de quatre
     /// coupaient chaque titre (« Whis… », « fer… »).
+    ///
+    /// Deux bornes (23/12 : à trois colonnes, les neuf places de la troisième ne laissaient que 150 pt au Mac, dont le contenu passait
+    /// sous la colonne voisine) : au-delà de `placesQuiElargissent`, les places n'élargissent plus ; et aucune colonne ne descend sous
+    /// `largeurColonneMin` (deux places lisibles côte à côte), les autres se partagent le reste.
+    ///
+    /// Le plancher d'une colonne est aussi son EN-TÊTE : « MacBook Air » coupait « 3 en attente » en « 3… » (24/12).
+    static let placesQuiElargissent = 10
+    static let largeurColonneMin: CGFloat = 212
     static func largeursColonnes(_ colonnes: [ColonneCarte], largeur: CGFloat) -> [CGFloat] {
         guard colonnes.count > 1 else { return colonnes.map { _ in largeur } }
         let poids = colonnes.map { c -> CGFloat in
             let places = c.pieces.reduce(0) { n, p in if case .places(_, let pl) = p { n + pl.count } else { n } }
-            return CGFloat(max(3, places))
+            return CGFloat(min(placesQuiElargissent, max(3, places)))
         }
-        let total = poids.reduce(0, +)
         let utile = largeur - ecartColonnes * CGFloat(colonnes.count - 1)
-        return poids.map { (utile * $0 / total).rounded(.down) }
+        // Trop étroit pour que toutes aient le minimum : parts égales, jamais un débordement.
+        var planchers = colonnes.map { max(largeurColonneMin, largeurEntete($0)) }
+        if planchers.reduce(0, +) > utile {
+            planchers = colonnes.map { _ in min(largeurColonneMin, utile / CGFloat(colonnes.count)) }
+        }
+        var auPlancher = Set<Int>()
+        // Chaque tour met au moins une colonne au plancher : jamais plus de tours que de colonnes.
+        for _ in colonnes {
+            let reste = utile - auPlancher.reduce(0) { $0 + planchers[$1] }
+            let total = poids.indices.filter { !auPlancher.contains($0) }.map { poids[$0] }.reduce(0, +)
+            let largeurs = poids.indices.map { auPlancher.contains($0) ? planchers[$0] : reste * poids[$0] / max(1, total) }
+            let nouvelles = largeurs.indices.filter { !auPlancher.contains($0) && largeurs[$0] < planchers[$0] - 0.01 }
+            if nouvelles.isEmpty { return largeurs.map { $0.rounded(.down) } }
+            auPlancher.formUnion(nouvelles)
+        }
+        return planchers.map { $0.rounded(.down) }
+    }
+
+    /// La largeur qu'il faut à l'en-tête d'une colonne : pictogramme, titre (20 pt), sous-titre (15 pt) et les deux marges.
+    static func largeurEntete(_ c: ColonneCarte) -> CGFloat {
+        let titre = CGFloat(c.titre.unicodeScalars.count) * 11.5
+        let sous = c.sousTitre.map { 10 + CGFloat($0.unicodeScalars.count) * 7.8 } ?? 0
+        return (c.icone == nil ? 0 : 27) + titre + sous + 2 * margeColonneH
     }
 
     /// Les lignes qu'une liste qui en a montre TOUJOURS, quand sa colonne a la place de ses places : `min(n, 3)`.
@@ -278,14 +398,24 @@ enum PlanCarteDetailPlugin {
     /// longueur des phrases (seulement de leur NOMBRE). Ce qui ne tient pas est nommé par une ligne touchable qui le montre
     /// (« + 2 : file de la voie longue, mémoire ») ; sa hauteur est réservée d'avance (deux passes au plus).
     static func planColonne(_ colonne: ColonneCarte, largeur: CGFloat, hauteur: CGFloat) -> PlanColonne {
-        // Les rangées de places côte à côte seulement quand elles rendent des lignes à la file : sinon chaque rangée garde
-        // toute la largeur (des cases plus larges disent mieux qui les tient).
+        // Du plus lisible au plus serré : des places larges, avec une file de trois lignes, puis deux, puis une ; seulement ensuite
+        // des places étroites. Le nom de qui tient une place passe avant une ligne de file (« + N autres » la rend au toucher).
+        // Le premier essai qui ne cache aucune pièce et tient sa file l'emporte ; sinon celui qui cache le moins de pièces, puis celui
+        // à qui il manque le moins de lignes.
         func plan(_ h: CGFloat) -> PlanColonne {
-            let seules = allouer(colonne, largeur: largeur, hauteur: h, grouper: false)
-            guard lignesManquantes(seules, colonne) > 0 else { return seules }
-            let groupees = allouer(colonne, largeur: largeur, hauteur: h, grouper: true)
-            return lignesVisibles(groupees) > lignesVisibles(seules) || groupees.cachees.count < seules.cachees.count
-                ? groupees : seules
+            var meilleur: (plan: PlanColonne, cachees: Int, manquantes: Int)?
+            for visee in [largeurPlaceLisible, largeurPlaceMin] {
+                for garanties in stride(from: lignesGaranties, through: 1, by: -1) {
+                    for grouper in [false, true] {
+                        let p = allouer(colonne, largeur: largeur, hauteur: h, grouper: grouper, visee: visee, garanties: garanties)
+                        let (c, m) = (p.cachees.count, lignesManquantes(p, colonne))
+                        if c == 0, lignesManquantes(p, colonne, garanties: garanties) == 0 { return p }
+                        if let deja = meilleur, (deja.cachees, deja.manquantes) <= (c, m) { continue }
+                        meilleur = (p, c, m)
+                    }
+                }
+            }
+            return meilleur?.plan ?? PlanColonne(pieces: [])
         }
         let premier = plan(hauteur)
         guard !premier.cachees.isEmpty else { return premier }
@@ -295,23 +425,19 @@ enum PlanCarteDetailPlugin {
         return second
     }
 
-    /// Les lignes de liste dessinées par un plan.
-    static func lignesVisibles(_ plan: PlanColonne) -> Int {
-        plan.pieces.reduce(0) { n, p in if case .liste(_, let v, _, _) = p { n + v } else { n } }
-    }
-
     /// Ce qui manque aux listes pour leur minimum garanti (une liste cachée manque de tout son minimum).
-    private static func lignesManquantes(_ plan: PlanColonne, _ colonne: ColonneCarte) -> Int {
+    private static func lignesManquantes(_ plan: PlanColonne, _ colonne: ColonneCarte, garanties: Int = lignesGaranties) -> Int {
         colonne.pieces.enumerated().reduce(0) { n, e in
             guard case .liste(_, let lignes, _, _) = e.element else { return n }
             let montrees = plan.pieces.lazy.compactMap { p -> Int? in
                 if case .liste(e.offset, let v, _, _) = p { v } else { nil }
             }.first ?? 0
-            return n + max(0, min(lignes.count, lignesGaranties) - montrees)
+            return n + max(0, min(lignes.count, garanties) - montrees)
         }
     }
 
-    private static func allouer(_ colonne: ColonneCarte, largeur: CGFloat, hauteur: CGFloat, grouper: Bool) -> PlanColonne {
+    private static func allouer(_ colonne: ColonneCarte, largeur: CGFloat, hauteur: CGFloat, grouper: Bool,
+                                visee: CGFloat, garanties: Int) -> PlanColonne {
         var gardees: [Int: PlanPiece] = [:]
         func total(_ g: [Int: PlanPiece]) -> CGFloat {
             g.values.map(\.hauteur).reduce(0, +) + CGFloat(max(0, g.count - 1)) * ecartPieces
@@ -336,7 +462,7 @@ enum PlanCarteDetailPlugin {
             if fin > i, let g = planGroupe(colonne, Array(i...fin), largeur: largeur) {
                 p = g
             } else {
-                let (l, rangees) = largeurPlace(places, largeur: largeur)
+                let (l, rangees) = largeurPlace(places, largeur: largeur, visee: visee)
                 let h = (titre == nil ? 0 : hauteurTitrePiece) + CGFloat(rangees) * hauteurPlace + CGFloat(rangees - 1) * ecartPlaces
                 p = .places(index: i, largeur: l, rangees: rangees, hauteur: h)
                 fin = i
@@ -347,7 +473,7 @@ enum PlanCarteDetailPlugin {
         // 2. Chaque liste à son minimum garanti ; si même lui ne tient pas, moins de lignes (jusqu'à « + N autres » seul).
         for (i, piece) in colonne.pieces.enumerated() {
             guard case .liste(let titre, let lignes, let autres, let pied) = piece else { continue }
-            for v in stride(from: min(lignes.count, lignesGaranties), through: 0, by: -1) {
+            for v in stride(from: min(lignes.count, garanties), through: 0, by: -1) {
                 let p = planListe(i, titre: titre, toutes: lignes.count, autres: autres, pied: pied, visibles: v)
                 if tient(i, p) { gardees[i] = p; break }
             }
@@ -435,8 +561,9 @@ enum PlanCarteDetailPlugin {
         return masquees(pieces.count)
     }
 
-    /// La largeur d'une place normale et le nombre de rangées (une ou deux). Une place courte en fait `largeurCourte(normale:)`.
-    static func largeurPlace(_ places: [PlaceCarte], largeur: CGFloat) -> (CGFloat, Int) {
+    /// La largeur d'une place normale et le nombre de rangées : le plus petit nombre qui donne à chacune la largeur `visee`, sinon
+    /// celui qui les fait les plus larges. Une place courte en fait `largeurCourte(normale:)`.
+    static func largeurPlace(_ places: [PlaceCarte], largeur: CGFloat, visee: CGFloat = largeurPlaceMin) -> (CGFloat, Int) {
         func pour(_ dansLaRangee: [PlaceCarte]) -> CGFloat {
             guard !dansLaRangee.isEmpty else { return largeurPlaceMax }
             let courtes = CGFloat(dansLaRangee.filter(\.courte).count)
@@ -454,11 +581,20 @@ enum PlanCarteDetailPlugin {
             }
             return min(largeurPlaceMax, normale.rounded(.down))
         }
-        let une = pour(places)
-        if une >= largeurPlaceMin || places.count < 2 { return (max(une, 0), 1) }
-        let moitie = Int((Double(places.count) / 2).rounded(.up))
-        return (min(pour(Array(places.prefix(moitie))), pour(Array(places.dropFirst(moitie)))), 2)
+        var meilleure = (largeur: max(pour(places), 0), rangees: 1)
+        for rangees in 1...rangeesMax where rangees <= max(1, places.count) {
+            let parRangee = Self.parRangee(places.count, rangees: rangees)
+            // Cinq places en quatre rangées n'en font que trois : ce nombre-là a déjà été essayé.
+            guard rangees == 1 || Self.parRangee(places.count, rangees: rangees - 1) != parRangee else { continue }
+            let l = stride(from: 0, to: places.count, by: parRangee).map { pour(Array(places.dropFirst($0).prefix(parRangee))) }.min() ?? 0
+            if l > meilleure.largeur { meilleure = (l, rangees) }
+            if l >= visee { return (l, rangees) }
+        }
+        return meilleure
     }
+
+    /// Les places d'une rangée, quand `n` places en font `rangees`.
+    static func parRangee(_ n: Int, rangees: Int) -> Int { max(1, Int((Double(n) / Double(max(1, rangees))).rounded(.up))) }
 
     /// Le nombre de lignes qu'une phrase de `caracteres` scalaires occupe dans `largeur` (estimation sur une largeur
     /// moyenne de caractère, toujours pessimiste ; au-delà d'une ligne, 10 % de perte à chaque retour à la ligne).
@@ -592,11 +728,11 @@ enum PlanCarteDetailPlugin {
     /// Le mot d'une place sans titre, selon son état : « libre » et « je ne sais pas » ne se confondent jamais.
     static func motPlace(_ e: EtatPlaceCarte) -> String {
         switch e {
-        case .libre: "libre"
-        case .prise: "prise"
+        case .libre: L("libre")
+        case .prise: L("prise")
         case .surveiller: L("à surveiller")
-        case .panne: "en panne"
-        case .suspendue: "suspendue"
+        case .panne: L("en panne")
+        case .suspendue: L("suspendue")
         case .inconnue: L("je ne sais pas")
         }
     }

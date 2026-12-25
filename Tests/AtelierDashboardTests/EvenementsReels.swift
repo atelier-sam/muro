@@ -20,10 +20,18 @@ enum EvenementsReels {
 
     private static func livrer(_ e: NSEvent) {
         NSApp.postEvent(e, atStart: false)
-        while let suivant = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default,
+        // Le premier évènement d'un processus d'essai sort de la file avec du retard (24/12 : la molette « ne marchait pas » dès
+        // qu'un essai était joué seul). On attend donc CELUI-LÀ, puis on vide la file.
+        let limite = Date().addingTimeInterval(3)
+        var livre = false
+        while let suivant = NSApp.nextEvent(matching: .any, until: livre ? Date().addingTimeInterval(0.02) : limite, inMode: .default,
                                             dequeue: true) {
             NSApp.sendEvent(suivant)
+            livre = livre || (suivant.type == e.type && suivant.windowNumber == e.windowNumber
+                && abs(suivant.locationInWindow.x - e.locationInWindow.x) < 1.5
+                && abs(suivant.locationInWindow.y - e.locationInWindow.y) < 1.5)
         }
+        XCTAssertTrue(livre, "l'évènement n'est jamais sorti de la file")
     }
 
     private typealias PosePoint = @convention(c) (CGEvent, CGPoint) -> Void

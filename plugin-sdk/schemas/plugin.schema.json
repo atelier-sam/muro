@@ -1,8 +1,60 @@
 {
   "$defs": {
     "Abonnement": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "hote"
+              ]
+            },
+            {
+              "required": [
+                "host"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "securise"
+              ]
+            },
+            {
+              "required": [
+                "secure"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "attributs"
+              ]
+            },
+            {
+              "required": [
+                "attributes"
+              ]
+            }
+          ]
+        }
+      ],
       "description": "Le temps réel d'un plugin : un serveur que l'hôte écoute, avec un jeton cité par son nom.",
       "properties": {
+        "attributes": {
+          "description": "The English name of `attributs`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
         "attributs": {
           "description": "Les attributs d'entité que le plugin lit (douze au plus) : l'hôte ne garde que l'état et ceux-là.",
           "items": {
@@ -10,6 +62,10 @@
           },
           "maxItems": 12,
           "type": "array"
+        },
+        "host": {
+          "description": "The English name of `hote`.",
+          "type": "string"
         },
         "hote": {
           "description": "Le site : un site exact (`nas.local:8123`) ou `adresse:<cle>` (le réglage de type adresse de l'exemplaire).",
@@ -22,6 +78,10 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
+        "secure": {
+          "description": "The English name of `securise`.",
+          "type": "boolean"
+        },
         "securise": {
           "description": "`wss` plutôt que `ws` (le serveur est en HTTPS).",
           "type": "boolean"
@@ -33,10 +93,7 @@
       },
       "required": [
         "type",
-        "hote",
-        "secret",
-        "securise",
-        "attributs"
+        "secret"
       ],
       "type": "object"
     },
@@ -44,8 +101,45 @@
       "description": "Une action déclarée dans `actions_autorisees`. Le manifeste fixe les schémas, les sites et les applications ;\nla réponse ne fait que choisir parmi eux.",
       "oneOf": [
         {
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "schemas"
+                  ]
+                },
+                {
+                  "required": [
+                    "schemes"
+                  ]
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "hotes"
+                  ]
+                },
+                {
+                  "required": [
+                    "hosts"
+                  ]
+                }
+              ]
+            }
+          ],
           "description": "Une adresse : son schéma est dans `schemas`, son site dans `hotes` (`*.exemple.fr` couvre les\nsous-domaines, jamais le domaine lui-même).",
           "properties": {
+            "hosts": {
+              "description": "The English name of `hotes`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "hotes": {
               "description": "Les sites permis.",
               "items": {
@@ -60,15 +154,20 @@
               },
               "type": "array"
             },
+            "schemes": {
+              "description": "The English name of `schemas`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "type": {
               "const": "url",
               "type": "string"
             }
           },
           "required": [
-            "type",
-            "schemas",
-            "hotes"
+            "type"
           ],
           "type": "object"
         },
@@ -96,16 +195,106 @@
       ]
     },
     "Commande": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "libelle"
+              ]
+            },
+            {
+              "required": [
+                "label"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "methode"
+              ]
+            },
+            {
+              "required": [
+                "method"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "corps",
+              "body"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "parametres",
+              "parameters"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "domaines",
+              "domains"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "entetes",
+              "headers"
+            ]
+          }
+        }
+      ],
       "description": "Une commande déclarée : ce que le bouton fera, écrit d'avance dans le manifeste.",
       "properties": {
+        "body": {
+          "description": "The English name of `corps`."
+        },
         "corps": {
-          "description": "Le corps JSON (objet ou liste) : ses chaînes peuvent citer `{reglage.cle}` et `{valeur.nom}`. Absent = pas de corps."
+          "description": "Le corps JSON (objet ou liste) : ses chaînes peuvent citer `{reglage.cle}`, `{valeur.nom}` et, avec `domaines`,\n`{element.entite}`. Absent = pas de corps."
+        },
+        "domaines": {
+          "description": "Les familles d'appareils que la commande pilote (1 à 8) : le corps cite alors `{element.entite}`, l'entité de\nl'élément que la personne touche. Absent = une commande dont tout est écrit d'avance.",
+          "items": {
+            "$ref": "#/$defs/Domaine"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "domains": {
+          "description": "The English name of `domaines`.",
+          "items": {
+            "$ref": "#/$defs/Domaine"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
         },
         "entetes": {
           "additionalProperties": {
             "type": "string"
           },
           "description": "Les en-têtes de la requête (huit au plus) : nom → modèle de valeur, comme ceux d'un transport `http`.",
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The English name of `entetes`.",
           "type": "object"
         },
         "id": {
@@ -115,13 +304,28 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
+        "label": {
+          "description": "The English name of `libelle`.",
+          "type": "string"
+        },
         "libelle": {
           "description": "Le texte du bouton (24 caractères au plus) : celui du manifeste, jamais un texte de la réponse.",
           "type": "string"
         },
+        "method": {
+          "$ref": "#/$defs/Methode",
+          "description": "The English name of `methode`."
+        },
         "methode": {
           "$ref": "#/$defs/Methode",
           "description": "`POST` ou `PUT`."
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SchemaParametre"
+          },
+          "description": "The English name of `parametres`.",
+          "type": "object"
         },
         "parametres": {
           "additionalProperties": {
@@ -137,8 +341,6 @@
       },
       "required": [
         "id",
-        "libelle",
-        "methode",
         "url"
       ],
       "type": "object"
@@ -169,6 +371,76 @@
         {
           "const": "text",
           "description": "Un texte.",
+          "type": "string"
+        }
+      ]
+    },
+    "Domaine": {
+      "description": "Une famille d'appareils qu'une commande peut piloter. Liste FERMÉE : ce sont les domaines de Home Assistant dont\nun geste a un sens sur un mur. Ni `automation`, ni `shell_command`, ni `homeassistant`, ni `alarm_control_panel`.",
+      "oneOf": [
+        {
+          "const": "light",
+          "description": "Les lampes.",
+          "type": "string"
+        },
+        {
+          "const": "switch",
+          "description": "Les prises et interrupteurs.",
+          "type": "string"
+        },
+        {
+          "const": "input_boolean",
+          "description": "Les interrupteurs virtuels.",
+          "type": "string"
+        },
+        {
+          "const": "cover",
+          "description": "Les volets, stores et portails.",
+          "type": "string"
+        },
+        {
+          "const": "climate",
+          "description": "Les thermostats et climatisations.",
+          "type": "string"
+        },
+        {
+          "const": "fan",
+          "description": "Les ventilateurs.",
+          "type": "string"
+        },
+        {
+          "const": "lock",
+          "description": "Les serrures.",
+          "type": "string"
+        },
+        {
+          "const": "media_player",
+          "description": "Les lecteurs multimédias.",
+          "type": "string"
+        },
+        {
+          "const": "scene",
+          "description": "Les ambiances.",
+          "type": "string"
+        },
+        {
+          "const": "script",
+          "description": "Les scripts.",
+          "type": "string"
+        },
+        {
+          "const": "vacuum",
+          "description": "Les aspirateurs.",
+          "type": "string"
+        },
+        {
+          "const": "input_select",
+          "description": "Les listes de choix virtuelles.",
+          "type": "string"
+        },
+        {
+          "const": "select",
+          "description": "Les listes de choix.",
           "type": "string"
         }
       ]
@@ -208,6 +480,87 @@
         }
       ]
     },
+    "LectureDeclaree": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "methode"
+              ]
+            },
+            {
+              "required": [
+                "method"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "corps",
+              "body"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "entetes",
+              "headers"
+            ]
+          }
+        }
+      ],
+      "description": "Une lecture déclarée : la requête entière, écrite d'avance.",
+      "properties": {
+        "body": {
+          "description": "The English name of `corps`."
+        },
+        "corps": {
+          "description": "Le corps JSON (objet ou liste) d'un `POST` : FIXE, aucun gabarit, 8 Ko au plus."
+        },
+        "entetes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Les en-têtes de la requête (huit au plus), comme ceux d'un transport `http`.",
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The English name of `entetes`.",
+          "type": "object"
+        },
+        "id": {
+          "description": "Minuscules, chiffres et tiret bas, une lettre en tête, 32 au plus : c'est ce que le module demande.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/MethodeLecture",
+          "description": "The English name of `methode`."
+        },
+        "methode": {
+          "$ref": "#/$defs/MethodeLecture",
+          "description": "`GET` ou `POST`."
+        },
+        "url": {
+          "description": "L'adresse, avec ses gabarits `{reglage.cle}` éventuels. Son site est l'un des `hotes` du transport, ou un réglage\nde type adresse.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "url"
+      ],
+      "type": "object"
+    },
     "Methode": {
       "description": "La méthode d'une commande : une écriture, jamais une lecture (`GET`) ni une suppression.",
       "oneOf": [
@@ -223,9 +576,74 @@
         }
       ]
     },
+    "MethodeLecture": {
+      "description": "La méthode d'une lecture déclarée.",
+      "oneOf": [
+        {
+          "const": "GET",
+          "description": "`GET`",
+          "type": "string"
+        },
+        {
+          "const": "POST",
+          "description": "`POST`, avec un corps fixe.",
+          "type": "string"
+        }
+      ]
+    },
     "OAuth2": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "autorisation"
+              ]
+            },
+            {
+              "required": [
+                "authorization"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "jeton"
+              ]
+            },
+            {
+              "required": [
+                "token"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "portees"
+              ]
+            },
+            {
+              "required": [
+                "scopes"
+              ]
+            }
+          ]
+        }
+      ],
       "description": "Une autorisation OAuth 2 déclarée (V2 §2.4). PKCE est obligatoire et il n'y a pas de secret client : l'identifiant\nd'application est public, comme celui de toute application installée (RFC 8252).\n\nRègles, les mêmes côté hôte (`SecretPlugin.swift`, vecteurs `manifestes-v2.json`) :\n- les deux adresses en `https`, lues par l'analyseur strict, sans fragment, dans l'alphabet de RFC 3986 (un « % » suivi\n  de deux chiffres hexadécimaux) : une adresse que le système lirait autrement que l'analyseur est refusée ;\n- l'adresse d'autorisation ne pose aucun des paramètres que l'application écrit elle-même (`redirect_uri`, `scope`,\n  `state`, `code_challenge`…), ni un nom de paramètre encodé (« %73cope ») ;\n- seize portées au plus (RFC 6749 §3.3), doublons retirés, ordre d'écriture gardé ;\n- un identifiant d'application de 1 à 200 caractères visibles, sans espace ;\n- les sites du jeton sont une LISTE écrite dans le manifeste, jamais `adresse:` : le jeton d'un fournisseur ne part\n  pas vers un serveur choisi après l'approbation.",
       "properties": {
+        "authorization": {
+          "description": "The English name of `autorisation`.",
+          "maxLength": 2048,
+          "minLength": 9,
+          "type": "string"
+        },
         "autorisation": {
           "description": "La page d'autorisation du fournisseur, que le navigateur ouvre (https).",
           "maxLength": 2048,
@@ -251,17 +669,54 @@
           },
           "maxItems": 16,
           "type": "array"
+        },
+        "scopes": {
+          "description": "The English name of `portees`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "token": {
+          "description": "The English name of `jeton`.",
+          "maxLength": 2048,
+          "minLength": 9,
+          "type": "string"
         }
       },
       "required": [
-        "autorisation",
-        "jeton",
-        "portees",
         "client_id"
       ],
       "type": "object"
     },
     "Points": {
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "remplit",
+              "provides"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "lit",
+              "reads"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "commande",
+              "controls"
+            ]
+          }
+        }
+      ],
       "description": "Les points qu'un plugin remplit, lit et commande. Vide : le plugin n'en touche aucun.",
       "properties": {
         "commande": {
@@ -272,8 +727,32 @@
           "maxItems": 4,
           "type": "array"
         },
+        "controls": {
+          "description": "The English name of `commande`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
         "lit": {
           "description": "Les points dont le plugin reçoit l'état sur son entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "provides": {
+          "description": "The English name of `remplit`.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "reads": {
+          "description": "The English name of `lit`.",
           "items": {
             "type": "string"
           },
@@ -292,8 +771,96 @@
       "type": "object"
     },
     "Reglage": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "cle"
+              ]
+            },
+            {
+              "required": [
+                "key"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "libelle"
+              ]
+            },
+            {
+              "required": [
+                "label"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "requis"
+              ]
+            },
+            {
+              "required": [
+                "required"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "choix"
+              ]
+            },
+            {
+              "required": [
+                "choices"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "defaut",
+              "default"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "aide",
+              "help"
+            ]
+          }
+        }
+      ],
       "description": "Un réglage déclaré : la forme d'un champ du formulaire « Ajouter un exemplaire ».",
       "properties": {
+        "aide": {
+          "description": "Une phrase montrée sous le champ : où trouver ce qu'il faut écrire. Texte nu, une ligne, 200 caractères au plus.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "choices": {
+          "description": "The English name of `choix`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "choix": {
           "description": "Les valeurs permises (réglage « choix » seulement ; 1 à 16, 40 caractères au plus chacune).",
           "items": {
@@ -308,12 +875,37 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
+        "default": {
+          "description": "The English name of `defaut`."
+        },
         "defaut": {
           "description": "La valeur proposée. Jamais pour une adresse : c'est la personne qui choisit le serveur."
+        },
+        "help": {
+          "description": "The English name of `aide`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "The English name of `cle`.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "label": {
+          "description": "The English name of `libelle`.",
+          "type": "string"
         },
         "libelle": {
           "description": "Le libellé du champ (32 caractères au plus).",
           "type": "string"
+        },
+        "required": {
+          "description": "The English name of `requis`.",
+          "type": "boolean"
         },
         "requis": {
           "description": "Un exemplaire ne se lance pas tant qu'un réglage requis n'a ni valeur ni défaut.",
@@ -325,11 +917,7 @@
         }
       },
       "required": [
-        "cle",
-        "type",
-        "libelle",
-        "choix",
-        "requis"
+        "type"
       ],
       "type": "object"
     },
@@ -344,13 +932,29 @@
         },
         {
           "description": "Le site choisi par la personne : `adresse:` suivi de la clé d'un réglage de type adresse.",
-          "pattern": "^adresse:[a-z][a-z0-9_]*$",
+          "pattern": "^(adresse:|setting:)[a-z][a-z0-9_]*$",
           "type": "string"
         }
       ],
       "description": "La forme publiée des sites d'un jeton : une liste de sites, ou `adresse:<cle>`."
     },
     "SchemaParametre": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "pas"
+              ]
+            },
+            {
+              "required": [
+                "step"
+              ]
+            }
+          ]
+        }
+      ],
       "description": "La forme publiée d'un paramètre (les nombres sont des nombres JSON ordinaires, au millième pour un `decimal`).",
       "properties": {
         "max": {
@@ -368,6 +972,11 @@
           "format": "double",
           "type": "number"
         },
+        "step": {
+          "description": "The English name of `pas`.",
+          "format": "double",
+          "type": "number"
+        },
         "type": {
           "$ref": "#/$defs/TypeParametre",
           "description": "`entier` ou `decimal`."
@@ -376,20 +985,100 @@
       "required": [
         "type",
         "min",
-        "max",
-        "pas"
+        "max"
       ],
       "type": "object"
     },
     "Secret": {
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "nom"
+              ]
+            },
+            {
+              "required": [
+                "name"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "libelle"
+              ]
+            },
+            {
+              "required": [
+                "label"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "hotes"
+              ]
+            },
+            {
+              "required": [
+                "hosts"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "aide",
+              "help"
+            ]
+          }
+        }
+      ],
       "description": "Un jeton déclaré : un nom, un libellé pour le formulaire, et les sites où il peut partir.",
       "properties": {
+        "aide": {
+          "description": "Une phrase montrée sous le champ : où trouver ce jeton. Texte nu, une ligne, 200 caractères au plus.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "help": {
+          "description": "The English name of `aide`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hosts": {
+          "$ref": "#/$defs/SchemaHotesSecret",
+          "description": "The English name of `hotes`."
+        },
         "hotes": {
           "$ref": "#/$defs/SchemaHotesSecret",
           "description": "Où le jeton peut partir."
         },
+        "label": {
+          "description": "The English name of `libelle`.",
+          "type": "string"
+        },
         "libelle": {
           "description": "Le libellé du champ du formulaire (32 caractères au plus).",
+          "type": "string"
+        },
+        "name": {
+          "description": "The English name of `nom`.",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "nom": {
@@ -411,11 +1100,7 @@
           "description": "Le jeton s'obtient par une autorisation OAuth 2 que l'APPLICATION mène (PKCE, V2 §2.4) au lieu d'être collé dans\nun champ. Le plugin ne voit ni le jeton ni son rafraîchissement : il le cite comme les autres (`{secret.nom}`)."
         }
       },
-      "required": [
-        "nom",
-        "libelle",
-        "hotes"
-      ],
+      "required": [],
       "type": "object"
     },
     "Transport": {
@@ -443,6 +1128,22 @@
           "type": "object"
         },
         {
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "entetes"
+                  ]
+                },
+                {
+                  "required": [
+                    "headers"
+                  ]
+                }
+              ]
+            }
+          ],
           "description": "GET sur une adresse http ou https (lue par le Dashboard seulement ; le SDK ne fait aucun accès réseau).",
           "properties": {
             "entetes": {
@@ -450,6 +1151,13 @@
                 "type": "string"
               },
               "description": "Les en-têtes de la requête (contrat v2, huit au plus) : nom → modèle de valeur. Le modèle peut citer un\njeton (`Bearer {secret.jeton}`), que l'hôte remplit au moment de la requête, jamais ici.",
+              "type": "object"
+            },
+            "headers": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The English name of `entetes`.",
               "type": "object"
             },
             "type": {
@@ -463,16 +1171,35 @@
           },
           "required": [
             "type",
-            "url",
-            "entetes"
+            "url"
           ],
           "type": "object"
         },
         {
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "chemin"
+                  ]
+                },
+                {
+                  "required": [
+                    "path"
+                  ]
+                }
+              ]
+            }
+          ],
           "description": "Lit un fichier qu'un autre programme écrit.",
           "properties": {
             "chemin": {
               "description": "Le chemin absolu (ou `{dossier}/…`).",
+              "type": "string"
+            },
+            "path": {
+              "description": "The English name of `chemin`.",
               "type": "string"
             },
             "type": {
@@ -481,12 +1208,41 @@
             }
           },
           "required": [
-            "type",
-            "chemin"
+            "type"
           ],
           "type": "object"
         },
         {
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "hotes"
+                  ]
+                },
+                {
+                  "required": [
+                    "hosts"
+                  ]
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "entetes"
+                  ]
+                },
+                {
+                  "required": [
+                    "headers"
+                  ]
+                }
+              ]
+            }
+          ],
           "description": "Un module WebAssembly du dossier du plugin, exécuté dans la boîte du Dashboard (contrat v2, PLAN V2 § 2.1). Il\nne lit aucun fichier et ne lance aucun programme ; ses lectures passent par le Dashboard, qui ne joint que\n`hotes` et les sites que la personne a choisis (réglages de type adresse).",
           "properties": {
             "entetes": {
@@ -495,6 +1251,20 @@
               },
               "description": "Les en-têtes que le module peut demander par leur NOM, comme ceux du transport http.",
               "type": "object"
+            },
+            "headers": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The English name of `entetes`.",
+              "type": "object"
+            },
+            "hosts": {
+              "description": "The English name of `hotes`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "hotes": {
               "description": "Les sites que le module peut lire (`site` ou `site:port`, huit au plus), normalisés.",
@@ -514,9 +1284,7 @@
           },
           "required": [
             "type",
-            "module",
-            "hotes",
-            "entetes"
+            "module"
           ],
           "type": "object"
         }
@@ -526,8 +1294,11 @@
       "description": "Le type d'un paramètre.",
       "oneOf": [
         {
-          "const": "entier",
           "description": "Un entier (luminosité en %, ouverture d'un volet).",
+          "enum": [
+            "entier",
+            "integer"
+          ],
           "type": "string"
         },
         {
@@ -541,34 +1312,159 @@
       "description": "Ce que la personne saisit pour un réglage.",
       "oneOf": [
         {
-          "const": "texte",
           "description": "Une ligne de texte.",
+          "enum": [
+            "texte",
+            "text"
+          ],
           "type": "string"
         },
         {
-          "const": "nombre",
           "description": "Un nombre.",
+          "enum": [
+            "nombre",
+            "number"
+          ],
           "type": "string"
         },
         {
-          "const": "booleen",
           "description": "Oui ou non.",
+          "enum": [
+            "booleen",
+            "boolean"
+          ],
           "type": "string"
         },
         {
-          "const": "choix",
           "description": "Une valeur parmi celles du manifeste.",
+          "enum": [
+            "choix",
+            "choice"
+          ],
           "type": "string"
         },
         {
-          "const": "adresse",
-          "description": "Un site et un port éventuel (`nas.local:8123`), choisis par la personne pour CET exemplaire.",
+          "description": "Un site et un port éventuel (`nas.local:8123`), précédés ou non de leur protocole (`https://ha.exemple.fr`), choisis\npar la personne pour CET exemplaire.",
+          "enum": [
+            "adresse",
+            "address"
+          ],
           "type": "string"
         }
       ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "required": [
+            "nom"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    {
+      "not": {
+        "required": [
+          "nom_traduit",
+          "translated_name"
+        ]
+      }
+    },
+    {
+      "oneOf": [
+        {
+          "required": [
+            "composant"
+          ]
+        },
+        {
+          "required": [
+            "component"
+          ]
+        }
+      ]
+    },
+    {
+      "not": {
+        "required": [
+          "formes",
+          "sizes"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "relecture_s",
+          "refresh_s"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "actions_autorisees",
+          "allowed_actions"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "reglages",
+          "settings"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "commandes",
+          "commands"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "lectures",
+          "reads"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "abonnement",
+          "subscription"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "connecteurs",
+          "connectors"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "choregraphie",
+          "choreography"
+        ]
+      }
+    }
+  ],
   "description": "Le manifeste lu : tous les défauts posés. Sérialisé, il donne l'arbre « normalisé » que comparent les\nvecteurs d'or, et c'est aussi la forme du schéma JSON publié (`schema`).",
   "properties": {
     "abonnement": {
@@ -591,11 +1487,27 @@
       "maxItems": 8,
       "type": "array"
     },
+    "allowed_actions": {
+      "default": [],
+      "description": "The English name of `actions_autorisees`.",
+      "items": {
+        "$ref": "#/$defs/ActionAutorisee"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
     "choregraphie": {
       "additionalProperties": {
         "type": "string"
       },
       "description": "La chorégraphie de la musique pour le widget du plugin (tâche #73) : `{ moment: effet }`, seulement `lecture`\n(`eveil`, `releve`, `aucun`) et `pause` (`assoupissement`, `figer`, `effacer`), retenue quand le plugin est la\nSOURCE de la musique. Un plugin ne dessine rien : il choisit un effet que le Dashboard sait jouer. Lecture\ntolérante : une entrée fausse est ignorée (sa raison est dans `choregraphie::lire`), jamais un refus du manifeste.\nFacultatif ; ignoré en schéma 1. Ici, les effets RETENUS.",
+      "type": "object"
+    },
+    "choreography": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The English name of `choregraphie`.",
       "type": "object"
     },
     "commandes": {
@@ -605,6 +1517,18 @@
       },
       "maxItems": 8,
       "type": "array"
+    },
+    "commands": {
+      "description": "The English name of `commandes`.",
+      "items": {
+        "$ref": "#/$defs/Commande"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "component": {
+      "$ref": "#/$defs/Composant",
+      "description": "The English name of `composant`."
     },
     "composant": {
       "$ref": "#/$defs/Composant",
@@ -618,8 +1542,17 @@
       "maxItems": 8,
       "type": "array"
     },
+    "connectors": {
+      "description": "The English name of `connecteurs`.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
     "formes": {
-      "description": "Les formes qu'il sait remplir, la préférée d'abord. Sa place est celle que la personne lui donne.",
+      "default": null,
+      "description": "Les formes qu'il sait remplir, la préférée d'abord (absentes : toutes celles du composant, la plus petite d'abord).\nSa place est celle que la personne lui donne.",
       "items": {
         "$ref": "#/$defs/Forme"
       },
@@ -633,13 +1566,48 @@
       "pattern": "^[a-z0-9][a-z0-9-]*$",
       "type": "string"
     },
+    "lectures": {
+      "description": "Les lectures qu'un module `wasm` demande par leur identifiant (quatre au plus) : une requête `GET`, ou `POST` au\ncorps FIXE, écrite d'avance. Contrat v2 : un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré.",
+      "items": {
+        "$ref": "#/$defs/LectureDeclaree"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "name": {
+      "description": "The English name of `nom`.",
+      "type": "string"
+    },
     "nom": {
       "description": "Le nom montré à la personne (40 caractères au plus).",
       "type": "string"
     },
+    "nom_traduit": {
+      "description": "Le même nom dans l'autre langue de la bibliothèque (français ou anglais), s'il s'y dit autrement. La bibliothèque ne\nmontre que des noms écrits ici : ils sont couverts par l'empreinte du module. Contrat v2 : ignoré en schéma 1.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "points": {
       "$ref": "#/$defs/Points",
       "description": "Les points d'extension que le plugin remplit, lit ou commande (contrat v2, V2 §2.4 : `musique.source@1`).\nCouverts par l'approbation. Un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré."
+    },
+    "reads": {
+      "description": "The English name of `lectures`.",
+      "items": {
+        "$ref": "#/$defs/LectureDeclaree"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "refresh_s": {
+      "default": 300,
+      "description": "The English name of `relecture_s`.",
+      "format": "int64",
+      "maximum": 86400,
+      "minimum": 10,
+      "type": "integer"
     },
     "reglages": {
       "description": "Ce que la personne peut régler pour chaque exemplaire du plugin (douze au plus). Contrat v2 : un manifeste\nde schéma 1 qui écrirait ce champ le verrait ignoré.",
@@ -650,15 +1618,16 @@
       "type": "array"
     },
     "relecture_s": {
-      "default": 60,
-      "description": "Secondes entre deux lectures (10 à 86 400, 60 par défaut).",
+      "default": 300,
+      "description": "Secondes entre deux lectures (10 à 86 400, 300 par défaut).",
       "format": "int64",
       "maximum": 86400,
       "minimum": 10,
       "type": "integer"
     },
     "schema": {
-      "description": "Version du contrat DÉCLARÉE par le plugin (1 ou 2) : la 2 ouvre les champs de la version 2.",
+      "default": 1,
+      "description": "Version du contrat DÉCLARÉE par le plugin (1 ou 2, 1 par défaut) : la 2 ouvre les champs de la version 2.",
       "format": "int64",
       "maximum": 2,
       "minimum": 1,
@@ -671,6 +1640,41 @@
       },
       "maxItems": 4,
       "type": "array"
+    },
+    "settings": {
+      "description": "The English name of `reglages`.",
+      "items": {
+        "$ref": "#/$defs/Reglage"
+      },
+      "maxItems": 12,
+      "type": "array"
+    },
+    "sizes": {
+      "default": null,
+      "description": "The English name of `formes`.",
+      "items": {
+        "$ref": "#/$defs/Forme"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "subscription": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Abonnement"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The English name of `abonnement`."
+    },
+    "translated_name": {
+      "description": "The English name of `nom_traduit`.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "transport": {
       "$ref": "#/$defs/Transport",
@@ -685,12 +1689,8 @@
     }
   },
   "required": [
-    "schema",
     "id",
-    "nom",
     "version",
-    "composant",
-    "formes",
     "transport"
   ],
   "title": "Manifeste",

@@ -34,12 +34,11 @@ final class DemoEtVidesPublicsTests: XCTestCase {
     }
 
     func testSansAgendaLaTuileCompteSesDeuxLignes() {
-        let normale = RdvTuilePlan.liste(total: 0, disponible: 200)
-        let sans = RdvTuilePlan.liste(total: 0, disponible: 200, sansAgenda: true)
-        XCTAssertEqual(sans.hauteur - normale.hauteur, InvitationPlan.hauteurTuile - RdvTuilePlan.hauteurVide,
+        let normale = RdvTuilePlan.hauteurEtatVide(sansAgenda: false)
+        let sans = RdvTuilePlan.hauteurEtatVide(sansAgenda: true)
+        XCTAssertEqual(sans - normale, InvitationPlan.hauteurTuile - RdvTuilePlan.hauteurVide,
                        "l'invitation (titre, promesse, bouton) à la place de la phrase d'une ligne")
-        XCTAssertEqual(RdvTuilePlan.hauteurNaturelleTuile(total: 0, marge: 18), normale.hauteur + 36,
-                       "un agenda branché garde la hauteur d'avant (le mur de l'atelier ne bouge pas)")
+        XCTAssertEqual(RdvTuilePlan.hauteurNaturelleTuile(total: 0, marge: 18), normale + 36)
     }
 
     func testUnConnecteurRetireGardeSaPhrase() {

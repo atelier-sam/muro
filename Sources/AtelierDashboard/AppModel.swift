@@ -42,6 +42,9 @@ struct ServiceItem: Sendable, Equatable, Identifiable {
     var critical: Bool = true   // défaut prudent : un service inconnu est traité comme critique
     var container: String? = nil  // nom du conteneur sur le serveur (logs/restart)
     var webURL: String? = nil     // URL à ouvrir
+    var depuis: Date? = nil       // début de l'état en cours (panne, lenteur), quand le moteur le dit
+    var vu: Date? = nil           // dernière mesure d'un service qui n'est plus vérifié
+    var nonVerifie: Bool = false  // mesure trop vieille ou sonde non lancée : jamais un vert
 }
 
 /// `package` depuis P2c : une unité d'un module séparé (les rendez-vous de l'atelier) apporte les siens à l'agenda du mur
@@ -71,8 +74,9 @@ public struct Appointment: Sendable, Equatable, Identifiable {
     /// Le même rendez-vous, rangé dans `c` (la fusion le fait pour chaque source).
     func range(dans c: CategorieRdv) -> Appointment { var a = self; a.categorie = c; return a }
 
-    /// En cours à l'instant `now` (a commencé, pas encore terminé).
-    func inProgress(_ now: Date) -> Bool { start <= now && now < end }
+    /// En cours à l'instant `now` (a commencé, pas encore terminé). Un rendez-vous sans heure de début connue (les valeurs
+    /// par défaut : un passé et un avenir infinis) n'est JAMAIS « en cours » : sinon chaque rendez-vous sans date le serait.
+    func inProgress(_ now: Date) -> Bool { start > .distantPast && start <= now && now < end }
     func ended(_ now: Date) -> Bool { now >= end }
 }
 
@@ -89,18 +93,26 @@ public struct CategorieRdv: Hashable, Sendable {
     public init(id: String, mot: String, accent: Bool) { self.id = id; self.mot = mot; self.accent = accent }
 
     /// L'agenda perso que le cœur lit lui-même (flux iCal).
-    public static let perso = CategorieRdv(id: "perso", mot: "perso", accent: false)
+    public static var perso: CategorieRdv { CategorieRdv(id: "perso", mot: L("perso"), accent: false) }
     /// Le travail : les rendez-vous qu'une unité de l'atelier apporte (les réservations de la boutique).
-    public static let atelier = CategorieRdv(id: "atelier", mot: "atelier", accent: true)
+    public static var atelier: CategorieRdv { CategorieRdv(id: "atelier", mot: L("atelier"), accent: true) }
 }
 
-struct WeatherInfo: Sendable, Equatable {
+public struct WeatherInfo: Sendable, Equatable {
     var icon: String; var temp: String; var place: String
-    var feels: String = ""              // ressenti ("apparent_temperature")
-    var hourly: [HourPoint] = []        // ~24 h à venir
-    var daily: [DayPoint] = []          // 7 jours
+    var feels: String                   // ressenti ("apparent_temperature")
+    var hourly: [HourPoint]             // ~24 h à venir
+    var daily: [DayPoint]               // 7 jours
     /// Aucun lieu n'est choisi (P3) : la pastille, la tuile et la carte le DISENT, jamais une météo inventée.
-    var lieuManquant = false
+    var lieuManquant: Bool
+    /// Ce relevé date (« Météo de ce matin, 07:12 ») ou manque (« Pas de réponse ») : dit à la place de la phrase du jour.
+    var avis: String
+
+    public init(icon: String, temp: String, place: String, feels: String = "", hourly: [HourPoint] = [], daily: [DayPoint] = [],
+                lieuManquant: Bool = false, avis: String = "") {
+        self.icon = icon; self.temp = temp; self.place = place; self.feels = feels; self.hourly = hourly; self.daily = daily
+        self.lieuManquant = lieuManquant; self.avis = avis
+    }
 
     /// La météo d'une installation sans lieu (une build publique au premier lancement).
     static let sansLieu = WeatherInfo(icon: "mappin.slash", temp: "—", place: "", lieuManquant: true)
@@ -108,20 +120,38 @@ struct WeatherInfo: Sendable, Equatable {
     static let phraseSansLieu = L("Choisis un lieu dans les Réglages.")
 }
 
-struct HourPoint: Sendable, Equatable, Identifiable {
-    var id: String { hour }
+public struct HourPoint: Sendable, Equatable, Identifiable {
+    /// L'instant quand il est connu : au changement d'heure, deux colonnes de la même journée s'appellent « 2h ».
+    public var id: String { instant.map { String($0.timeIntervalSince1970) } ?? hour }
     var hour: String        // "14h"
     var temp: Int
     var icon: String
-    var precip: Int         // probabilité de précip. (%)
+    var pluie: Pluie
+    var instant: Date?
+
+    public init(hour: String, temp: Int, icon: String, pluie: Pluie, instant: Date? = nil) {
+        self.hour = hour; self.temp = temp; self.icon = icon; self.pluie = pluie; self.instant = instant
+    }
+    /// `precip` : une probabilité, en %.
+    public init(hour: String, temp: Int, icon: String, precip: Int) {
+        self.init(hour: hour, temp: temp, icon: icon, pluie: .probabilite(precip))
+    }
 }
 
-struct DayPoint: Sendable, Equatable, Identifiable {
-    var id: String { day }
+public struct DayPoint: Sendable, Equatable, Identifiable {
+    public var id: String { day }
     var day: String         // "lun."
     var hi: Int; var lo: Int
     var icon: String
-    var precip: Int
+    var pluie: Pluie
+
+    public init(day: String, hi: Int, lo: Int, icon: String, pluie: Pluie) {
+        self.day = day; self.hi = hi; self.lo = lo; self.icon = icon; self.pluie = pluie
+    }
+    /// `precip` : une probabilité, en %.
+    public init(day: String, hi: Int, lo: Int, icon: String, precip: Int) {
+        self.init(day: day, hi: hi, lo: lo, icon: icon, pluie: .probabilite(precip))
+    }
 }
 
 public struct DisplayState: Sendable, Equatable {
@@ -373,6 +403,15 @@ final class AppModel {
         if copie != display { display = copie }
     }
 
+    /// Note ce qui ne marche pas, pour le rapport de Réglages › Aide.
+    func noterPannes() {
+        let pannes = ReleveDesPannes.relever(
+            musique: etatMusique.sante(de: sourceMusique),
+            meteoRatee: lieuMeteo != nil && relectureMeteo.derniereTentative != nil && !relectureMeteo.derniereReussie,
+            calendrier: etatCalendrier, agenda: agenda)
+        if pannesDuMur.liste != pannes { pannesDuMur.liste = pannes }
+    }
+
     /// Republie les services réconciliés avec ce que le flux et le cache du serveur disent maintenant.
     private func publierServices() {
         let reconcilies = reconciled(rawServices)
@@ -394,7 +433,7 @@ final class AppModel {
     }
 
     /// Libellé d'un service dont le verdict « en panne » ne peut pas être cru.
-    static let libelleNonVerifiable = ServiceItem.libelleNonVerifiable
+    static var libelleNonVerifiable: String { ServiceItem.libelleNonVerifiable }
 
     /// Quand les sondes sont SUSPECTES (presque tout échoue alors que le serveur tourne : gel corrélé, panne
     /// massive étouffée), un service « en panne » n'est PAS en panne démontrée. Il passe en ambre « non
@@ -434,7 +473,9 @@ final class AppModel {
     @ObservationIgnored private var ecouteCalendrier: (any FournisseurCalendrier)?
     /// L'interrupteur « Calendrier du Mac » est suivi (H2) : décoché, ses rendez-vous partent sans attendre le relevé.
     @ObservationIgnored private var choixCalendrierSuivi: ChoixCalendrierMac?
-    @ObservationIgnored private var relectureMeteo = Relecture.meteo
+    @ObservationIgnored private var relectureMeteo = Relecture.meteo(periode: ProduitDashboard.meteo.periode)
+    /// Où le relevé des pannes est posé ; une épreuve y met le sien.
+    @ObservationIgnored var pannesDuMur: PannesDuMur = .partage
     /// Sources lentes dont une lecture est en vol (jamais deux lectures d'une même source).
     @ObservationIgnored private var sourcesEnCours: Set<SourceLente> = []
     private enum SourceLente: Hashable { case meteo, agenda, calendrier }
@@ -463,7 +504,7 @@ final class AppModel {
             var x = s
             if let state = lastContainers[s.name] {
                 if state == "RUNNING" { x.status = .ok; x.meta = "OK"; x.log = nil }
-                else { x.meta = "conteneur \(state.lowercased())" }   // EXITED… → reste down, dit l'état
+                else { x.meta = L("conteneur \(state.lowercased())") }   // EXITED… → reste down, dit l'état
             } else {
                 // Clé ABSENTE du cache du serveur : on ne BLANCHIT JAMAIS (ça masquerait un
                 // vrai down dont le conteneur a disparu). On garde le down brut + on dit
@@ -488,6 +529,18 @@ final class AppModel {
                                                          _ album: String, _ duree: Double) async -> Lyrics? = {
         await AppModel.clientParoles.fetch(trackID: $0, artist: $1, title: $2, album: $3, duration: $4)
     }
+    /// La personne vient de dire oui aux paroles : on les cherche sans attendre le prochain relevé, et leur place reste ouverte le
+    /// temps de la recherche, sinon la page passerait au lecteur puis reviendrait.
+    func chercherLesParolesMaintenant() {
+        parolesToutJusteVoulues = true
+        parolesEnAttente = true
+        Task {
+            await refreshNowPlaying()
+            try? await Task.sleep(for: Self.attenteParolesMax)
+            if lyrics == nil { parolesEnAttente = false }
+        }
+    }
+    @ObservationIgnored private var parolesToutJusteVoulues = false
     private static let clientParoles = LyricsClient()
     /// Le réglage « Chercher les paroles », relu à chaque lecture ; le couper efface aussitôt celles du morceau en cours.
     @ObservationIgnored var parolesPermises: () -> Bool = { SettingsStore.parolesPermises() }
@@ -499,9 +552,9 @@ final class AppModel {
     @ObservationIgnored private var aVenirLu: PlanAVenir.Affiche?
     /// La clé du morceau dont la relecture est en vol : une seconde demande pour le même morceau ne la double pas.
     @ObservationIgnored private var relectureAVenirPour: String?
-    /// La relecture de la playlist, de la file et de l'appareil (API Web de Spotify). Une porte pour les tests : ils ne
-    /// joignent ni le réseau ni le gestionnaire de secrets, et rendent ce qu'ils posent.
-    @ObservationIgnored var lireAVenir: @Sendable () async -> PlanAVenir.Lecture? = { await SpotifyWeb.shared.enrich() }
+    /// La relecture de la playlist, de la file et de l'appareil, dans un produit qui parle à la plateforme de Spotify. Une porte
+    /// pour les tests : ils ne joignent ni le réseau ni le gestionnaire de secrets, et rendent ce qu'ils posent.
+    @ObservationIgnored var lireAVenir: @Sendable () async -> PlanAVenir.Lecture? = { await ProduitDashboard.spotify?.lireAVenir() }
     /// Le nom du plugin en service, lu de son manifeste à chaque relevé : le repli du libellé quand il n'a pas d'appareil.
     @ObservationIgnored private var nomPluginConnu: String?
     @ObservationIgnored private var anchorPos = 0.0
@@ -515,8 +568,8 @@ final class AppModel {
     /// Le lieu de la météo (Réglages › Plugins › Météo › Lieu), posé par la boucle du mur depuis les réglages
     /// (`choisirLieuMeteo`). nil = aucun lieu : rien n'est lu.
     @ObservationIgnored private(set) var lieuMeteo: LieuMeteo?
-    /// La lecture des prévisions d'un lieu : une porte pour les épreuves, qui ne joignent jamais Open-Meteo.
-    @ObservationIgnored var lireMeteo: @Sendable (LieuMeteo) async -> WeatherInfo? = { await WeatherClient(lieu: $0).fetch() }
+    /// La lecture des prévisions d'un lieu : une porte pour les épreuves, qui ne joignent jamais le service du produit.
+    @ObservationIgnored var lireMeteo: @Sendable (LieuMeteo) async -> WeatherInfo? = ProduitDashboard.meteo.lire
 
     /// Pose le lieu des réglages (relu à chaque tour de la boucle du mur). Un AUTRE lieu que celui affiché : la météo
     /// affichée n'est plus la sienne, elle passe en attente (son nom, pas de chiffre) jusqu'à la lecture, qui part aussitôt
@@ -580,14 +633,8 @@ final class AppModel {
         }
     }
 
-    /// Un compte Spotify est-il branché ? La connexion de l'application (`SpotifyApp.connexion`) ou un jeton de
-    /// rafraîchissement (le flux par Echo de l'atelier), sauf connecteur retiré. Le même critère que `SpotifyWeb.accessToken`,
-    /// sans appel réseau : un jeton périmé reste « branché » (sa panne se dit ailleurs, `sourceEnPanne`).
-    static func compteSpotifyBranche() async -> Bool {
-        guard !ConnecteursRetires.partage.estRetire(.spotify) else { return false }
-        if await SpotifyApp.connexion.estConnectee { return true }
-        return await SecretStore.valeur(.spotifyRefresh) != nil
-    }
+    /// Un compte Spotify est-il branché ? Jamais dans un produit qui n'en propose pas.
+    static func compteSpotifyBranche() async -> Bool { await ProduitDashboard.spotify?.compteBranche() ?? false }
 
     /// Force une source (le réglage « Spotify seulement », « Le Mac seulement », un plugin).
     func choisirSource(_ id: IdentifiantSource) { choisirReglage(.forcee(id)) }
@@ -788,7 +835,8 @@ final class AppModel {
                 // vidéo YouTube cherchée par « artiste et titre » ramènerait des paroles d'un autre morceau (décision M3,
                 // levée le 02/12 pour les seuls lecteurs, cf `LectureEnCours.parolesCherchables`). Sinon il n'attend rien.
                 let avecParoles = permises && (choisie != .macSysteme || l.parolesCherchables)
-                parolesEnAttente = avecParoles && lyrics != nil
+                parolesEnAttente = avecParoles && (lyrics != nil || parolesToutJusteVoulues)
+                parolesToutJusteVoulues = false
                 lyricsTrackID = l.cle; lyrics = nil
                 // « À suivre » : la file de l'ancien morceau est retirée AU CHANGEMENT, sans attendre la relecture périodique
                 // (10 s) ; la relecture du nouveau morceau part aussitôt (`PlanAVenir`).
@@ -819,7 +867,7 @@ final class AppModel {
                                                        nom: nom) {
                 publier {
                     $0.now.sourceEnPanne = true
-                    $0.now.title = "Source indisponible"; $0.now.artist = phrase; $0.now.album = ""
+                    $0.now.title = L("Source indisponible"); $0.now.artist = phrase; $0.now.album = ""
                 }
             } else {
                 publier {
@@ -853,6 +901,8 @@ final class AppModel {
     private static let formatJour: DateFormatter = {
         let f = DateFormatter(); f.timeZone = .autoupdatingCurrent; Traduction.regler(f, motif: "EEEE d MMMM"); return f
     }()
+
+    static func heureEtJour(_ date: Date) -> (String, String) { (formatHeure.string(from: date), formatJour.string(from: date)) }
 
     /// Lit une source lente. Au PREMIER tick (`!loaded`) on attend sa lecture, pour que le premier
     /// affichage soit complet ; ensuite elle tourne à côté et le tick (horloge, services, serveur) ne
@@ -1028,7 +1078,7 @@ final class AppModel {
     /// de ~2 s par tick, la boucle ne dormait jamais).
     func refresh() async {
         let now = Date()
-        let heure = Self.formatHeure.string(from: now), jour = Self.formatJour.string(from: now)
+        let (heure, jour) = Self.heureEtJour(now)
         publier { $0.clock = heure; $0.dayLabel = jour }
         let theme = Theme.current(hour: Calendar.current.component(.hour, from: now))
         if theme != self.theme { self.theme = theme }
@@ -1133,6 +1183,7 @@ final class AppModel {
         if !servicesConfirmes { servicesConfirmes = true }
         // Ce que le résumé du réveil n'attend pas (la caisse de l'atelier, chez son unité).
         await relever(.fin)
+        noterPannes()
 
         loaded = true   // 1er chargement réel terminé → fin des placeholders
     }

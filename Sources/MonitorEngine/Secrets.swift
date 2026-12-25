@@ -63,9 +63,10 @@ public struct SecretKey: Hashable, Sendable, CustomStringConvertible {
     public static let homeAssistantURL = SecretKey("homeassistant.url", env: "ATELIER_HOMEASSISTANT_URL",
                                                    label: "Home Assistant — adresse")
 
-    /// Les clés du cœur, dans l'ordre de l'ancienne énumération (préchauffage).
+    /// Les clés du cœur, dans l'ordre de l'ancienne énumération (préchauffage). Celles de Spotify sont inscrites par le produit
+    /// qui parle à sa plateforme : ailleurs, le trousseau n'est jamais interrogé pour elles.
     public static let duCoeur: [SecretKey] = [
-        .spotifyRefresh, .spotifyClientId, .spotifyClientSecret, .icalURL, .telegramToken, .telegramChatId,
+        .icalURL, .telegramToken, .telegramChatId,
         .squareToken, .squareLocation, .homeAssistantToken, .homeAssistantURL,
     ]
 }

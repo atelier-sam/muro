@@ -5,13 +5,15 @@
 
 <a href="https://muro.atelier-sam.fr"><img src="docs/images/muro-en.webp" width="100%" alt="Muro on a small desktop screen: music with lyrics, then the day's weather and events, the home at night, and a service that stops answering."></a>
 
-Muro is built with SwiftUI and laid out for a 5-inch, 1280 × 720 display viewed up close. It runs entirely on your Mac: no account, no server, no analytics.
+Muro is built with SwiftUI and laid out for a 5-inch, 1280 × 720 display viewed up close. It runs on your Mac: no account, no ads, no analytics.
+
+This version downloads and works without paying. If it's useful to you, you can buy me a coffee from the website.
 
 ## What it shows
 
-- **Music**: whatever is playing on this Mac, with artwork, controls, and synced lyrics when they exist. It goes full screen when nothing else needs you. Connect Spotify to add volume, playlist and queue.
+- **Music**: whatever is playing on this Mac, with artwork, controls, and synced lyrics when they exist. It goes full screen when nothing else needs you. With the Spotify app on your Mac, you also get the volume, with no account to connect.
 - **Events**: from the Calendar app, or from a private iCal address. Read only.
-- **Weather**: from [Open-Meteo](https://open-meteo.com), no account needed.
+- **Weather**: from [MET Norway](https://www.met.no/en), no account needed.
 - **Services**: HTTP and TCP checks from your Mac, with notifications on the Mac or through Telegram.
 - **Home**: devices exposed by a plugin, such as Home Assistant.
 - **Your own plugins**: a script, a file, a web address, or a sandboxed WebAssembly module.
@@ -30,7 +32,7 @@ You need a Mac with Apple silicon and macOS 14 or later.
 
 1. Download `Muro-x.y.z.zip` from the [latest release](../../releases/latest) and unzip it.
 2. Drag Muro to Applications and open it.
-3. Move its window to your small screen and make it full screen.
+3. Move its window to your small screen and make it full screen. Muro goes back there by itself next time; you can pick another screen in **Settings › General**.
 
 The app is signed and notarized by Apple. It offers to check for updates once a day; you can change this in **Settings › Advanced**.
 
@@ -76,26 +78,34 @@ A plugin is a folder with a `plugin.json` file. It provides data; Muro draws it.
 `exec` plugins run with your own permissions, without a sandbox. `wasm` plugins run in one, and can only read the sites they declare. Prefer `wasm` when you share a plugin.
 
 ```sh
-cd plugin-sdk
-cargo build --release -p dashboard-plugin-cli
-target/release/dashboard-plugin init ~/my-plugins/clock --composant stat --formes small,medium
-target/release/dashboard-plugin validate ~/my-plugins/clock
+alias muro-plugin="/Applications/Muro.app/Contents/Helpers/muro-plugin"
+muro-plugin init ~/my-plugins/clock --template python
+muro-plugin run ~/my-plugins/clock
+muro-plugin install ~/my-plugins/clock
 ```
+
+The tool comes with Muro. An AI agent can use it too: `claude mcp add muro -- /Applications/Muro.app/Contents/Helpers/muro-plugin mcp`.
 
 Start with [Write a plugin](docs/plugins.en.md). The full contract is in [docs/plugins.md](docs/plugins.md), in French for now. Examples are in [plugin-sdk/exemples](plugin-sdk/exemples).
 
 ## Privacy
 
-Tokens are stored in the macOS keychain. There is no tracking and no Muro server. Here is what the app contacts:
+Tokens are stored in the macOS keychain. There is no tracking. Here is everything the app contacts:
 
-- **Lyrics, for each new track:** the title and artist go to [LRCLIB](https://lrclib.net). For a Spotify track, its ID is also used to look for lyrics in the [AMLL database](https://github.com/amll-dev/amll-ttml-db) on GitHub. You can turn this off in Settings › Plugins › Music.
+- **Lyrics, only if you say yes:** for each new track, the title and artist go to [LRCLIB](https://lrclib.net), with the album and duration when a first search finds nothing suitable. For a Spotify track, its ID is also used to look for lyrics in the [AMLL database](https://github.com/amll-dev/amll-ttml-db) on GitHub. You can change your mind in Settings › Plugins › Music.
+- **Artwork:** with the Spotify app, the cover of the current track is downloaded from Spotify's servers.
+- **Weather:** [MET Norway](https://www.met.no/en) gets your town's position, to within a kilometer. Town names are looked up on your Mac, in a list from [GeoNames](https://www.geonames.org/).
+- **Plugins:** once a day, the list of plugins from `muro.atelier-sam.fr`. That list also stops a plugin that turned out to be dangerous. Nothing about you is sent.
+- **Updates:** GitHub, once a day, if you agree to it.
 - **Services:** the ones you list. To tell a service outage from a network outage, the app also checks that `1.1.1.1` can be reached; you can change this address in `services.yaml`.
-- **What you set up:** Open-Meteo for weather, Spotify, your iCal address, Telegram, and the sites your plugins declare.
+- **What you set up:** your iCal address, Telegram, and the sites your plugins declare.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [how we talk to each other](CODE_OF_CONDUCT.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE), and [NOTICE](NOTICE) for the fonts and components by other authors.
+The app is under the [Elastic License 2.0](LICENSE): you can read, change, build and share the code, but you can't remove or bypass the license key, or offer Muro as a hosted service. The plugin tools (`plugin-sdk/`, `docs/`) are under the [Apache License 2.0](plugin-sdk/LICENSE): your plugins are yours.
+
+See [NOTICE](NOTICE) for the fonts and components by other authors.

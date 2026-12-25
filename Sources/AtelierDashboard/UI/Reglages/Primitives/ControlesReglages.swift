@@ -273,16 +273,19 @@ public struct ChampSecretReglage: View {
     let indication: String
     @Binding var texte: String
     var largeur: CGFloat? = nil
+    /// Le champ prend le focus chaque fois que ce compte monte.
+    var rappels = 0
     var validation: () -> Void = {}
 
-    public init(indication: String, texte: Binding<String>, largeur: CGFloat? = nil, validation: @escaping () -> Void = {}) {
-        self.indication = indication; _texte = texte; self.largeur = largeur; self.validation = validation
+    public init(indication: String, texte: Binding<String>, largeur: CGFloat? = nil, rappels: Int = 0, validation: @escaping () -> Void = {}) {
+        self.indication = indication; _texte = texte; self.largeur = largeur; self.rappels = rappels; self.validation = validation
     }
 
     public var body: some View {
         SecureField("", text: $texte, prompt: Text(verbatim: indication).foregroundStyle(j.discret))
             .textFieldStyle(.plain).font(TypoReglages.corps).foregroundStyle(j.texte)
             .focused($enFocus).onSubmit(validation)
+            .onChange(of: rappels) { avant, apres in if apres > avant { enFocus = true } }
             .modifier(HabillageChamp(enFocus: enFocus, largeur: largeur))
     }
 }

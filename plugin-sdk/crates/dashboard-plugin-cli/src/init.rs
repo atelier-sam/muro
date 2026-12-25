@@ -11,7 +11,13 @@ use dashboard_plugin::manifeste::{Manifeste, id_valide};
 use dashboard_plugin::{Composant, Forme};
 use serde_json::json;
 
+use rustix::fs::OFlags;
+
+use crate::catalogue;
+use crate::dit;
 use crate::erreur::{ErreurCli, Resultat};
+use crate::langue;
+use crate::robot::DEPOT_DU_KIT;
 
 /// D'où le plugin tire sa réponse, pour le modèle créé. (`http` demande un serveur : le SDK n'en crée pas.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +26,10 @@ pub enum Modele {
     Exec,
     /// Un fichier (`reponse.json`) qu'un autre programme (`ecrire.sh`) tient à jour.
     Fichier,
+    /// Un script Python (`plugin.py`) lancé à chaque relecture : ni Rust, ni shell. Manifeste court, clés anglaises.
+    Python,
+    /// Un fichier (`response.json`) qu'un script Python (`update.py`) tient à jour. Manifeste court, clés anglaises.
+    FichierCourt,
     /// Un module WebAssembly écrit en Rust (`src/lib.rs`), que la boîte du Dashboard rend (`dashboard-plugin build`).
     Wasm,
 }
@@ -39,7 +49,8 @@ pub struct DemandeInit {
     pub formes: Vec<Forme>,
     /// Le transport.
     pub modele: Modele,
-    /// Le crate `dashboard-plugin-pdk` qu'un plugin `wasm` utilise ; absent, celui du SDK qui contient ce programme.
+    /// Le crate `dashboard-plugin-pdk` qu'un plugin `wasm` utilise ; absent, celui du SDK qui contient ce programme, sinon celui
+    /// du dépôt public à l'étiquette de cette version.
     pub pdk: Option<PathBuf>,
     /// Écraser les fichiers qui existent.
     pub forcer: bool,
@@ -70,7 +81,11 @@ fn donnees_fictives(c: Composant) -> &'static str {
         Composant::List => {
             r#"{ "titre": "Une liste", "lignes": [
       { "texte": "Première ligne", "valeur": "3", "statut": "ok" },
-      { "texte": "Deuxième ligne", "valeur": "1", "statut": "warn" }
+      { "texte": "Deuxième ligne", "valeur": "1", "statut": "warn" },
+      { "texte": "Troisième ligne", "valeur": "8" },
+      { "texte": "Quatrième ligne", "valeur": "5" },
+      { "texte": "Cinquième ligne", "valeur": "2" },
+      { "texte": "Sixième ligne", "valeur": "4" }
     ] }"#
         }
     }
@@ -82,6 +97,106 @@ pub fn corps_de_reponse(c: Composant, epoch: &str) -> String {
     format!(
         "{{\n  \"schema\": 1,\n  \"generated_at_epoch\": {epoch},\n  \"status\": \"ok\",\n  \"donnees\": {}\n}}",
         donnees_fictives(c)
+    )
+}
+
+/// Les données fictives des modèles courts, en clés anglaises. Du JSON sans booléen ni `null` : aussi un littéral Python.
+fn donnees_courtes(c: Composant) -> String {
+    match c {
+        Composant::Stat => dit!(
+            r#"{{"value": "42", "unit": "min", "label": "Exemple fictif", "detail": "Remplace ces données", "trend": "flat"}}"#,
+            r#"{{"value": "42", "unit": "min", "label": "Sample data", "detail": "Replace this", "trend": "flat"}}"#
+        ),
+        Composant::Gauge => dit!(
+            r#"{{"value": 62, "min": 0, "max": 100, "label": "Exemple fictif", "unit": "%", "text": "62 %"}}"#,
+            r#"{{"value": 62, "min": 0, "max": 100, "label": "Sample data", "unit": "%", "text": "62%"}}"#
+        ),
+        Composant::Status => dit!(
+            r#"{{"title": "Tout va bien", "message": "Exemple fictif : remplace ce texte."}}"#,
+            r#"{{"title": "All good", "message": "Sample data: replace this text."}}"#
+        ),
+        Composant::Text => dit!(
+            r#"{{"title": "Une note", "text": "Exemple fictif.\nRemplace ce texte par le tien."}}"#,
+            r#"{{"title": "A note", "text": "Sample data.\nReplace this text with yours."}}"#
+        ),
+        Composant::List => dit!(
+            r#"{{"title": "Une liste", "lines": [
+        {{"text": "Première ligne", "value": "3", "status": "ok"}},
+        {{"text": "Deuxième ligne", "value": "1", "status": "warn"}},
+    ]}}"#,
+            r#"{{"title": "A list", "lines": [
+        {{"text": "First line", "value": "3", "status": "ok"}},
+        {{"text": "Second line", "value": "1", "status": "warn"}},
+    ]}}"#
+        ),
+    }
+}
+
+fn plugin_python(c: Composant) -> String {
+    let (doc, remplace) = if langue::anglais() {
+        ("Muro runs this file at each refresh and reads the JSON it prints. It has 10 seconds.", "Replace this sample with your own value.")
+    } else {
+        ("Muro lance ce fichier à chaque relecture et lit le JSON qu'il écrit. Il a 10 secondes.", "Remplace cet exemple par ta valeur.")
+    };
+    format!(
+        "#!/usr/bin/python3\n\"\"\"{doc}\"\"\"\nimport json\n\n\ndef measure():\n    # {remplace}\n    return {}\n\n\n\
+         print(json.dumps({{\"schema\": 1, \"status\": \"ok\", \"data\": measure()}}))\n",
+        donnees_courtes(c)
+    )
+}
+
+fn ecriture_python(c: Composant) -> String {
+    let (doc, remplace) = if langue::anglais() {
+        (
+            "Writes response.json, which Muro reads. Run this file on a schedule (cron, a LaunchAgent): after three\n\
+             refreshes without a new answer (15 minutes by default), Muro greys the card out.",
+            "Replace this sample with your own value.",
+        )
+    } else {
+        (
+            "Écrit response.json, que Muro lit. Lance ce fichier régulièrement (cron, un LaunchAgent) : après trois\n\
+             relectures sans nouvelle réponse (15 minutes par défaut), Muro grise la carte.",
+            "Remplace cet exemple par ta valeur.",
+        )
+    };
+    let ecriture = if langue::anglais() {
+        "Written next to the file, then moved: Muro never reads half an answer."
+    } else {
+        "Écrit à côté puis déplacé : Muro ne lit jamais une moitié de réponse."
+    };
+    format!(
+        "#!/usr/bin/python3\n\"\"\"{doc}\"\"\"\nimport json\nimport os\nimport time\n\n\ndef measure():\n    # {remplace}\n    \
+         return {}\n\n\npath = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"response.json\")\n\
+         answer = {{\"schema\": 1, \"generated_at_epoch\": int(time.time()), \"status\": \"ok\", \"data\": measure()}}\n\
+         # {ecriture}\nwith open(path + \".tmp\", \"w\") as f:\n    json.dump(answer, f)\nos.replace(path + \".tmp\", path)\n",
+        donnees_courtes(c)
+    )
+}
+
+/// La première réponse du modèle court à fichier : ce que `update.py` écrirait maintenant.
+fn reponse_courte(c: Composant, epoch: u64) -> String {
+    // La virgule finale d'une liste est du Python, pas du JSON.
+    let donnees = donnees_courtes(c).replace("},\n    ]", "}\n    ]");
+    format!("{{\n  \"schema\": 1,\n  \"generated_at_epoch\": {epoch},\n  \"status\": \"ok\",\n  \"data\": {donnees}\n}}\n")
+}
+
+/// Le manifeste court : cinq champs, en clés anglaises, dans l'ordre où on les lit. Les formes seulement si on les choisit.
+fn manifeste_court(d: &DemandeInit, id: &str, nom: &str) -> String {
+    let transport = if d.modele == Modele::Python {
+        r#"{ "type": "exec", "argv": ["/usr/bin/python3", "{folder}/plugin.py"] }"#
+    } else {
+        r#"{ "type": "file", "path": "{folder}/response.json" }"#
+    };
+    let formes = if d.formes.is_empty() {
+        String::new()
+    } else {
+        format!("  \"sizes\": {},\n", json!(d.formes.iter().map(|f| f.as_str()).collect::<Vec<_>>()))
+    };
+    format!(
+        "{{\n  \"id\": {},\n  \"name\": {},\n  \"version\": \"0.1.0\",\n  \"component\": \"{}\",\n{formes}  \"transport\": {transport}\n}}\n",
+        json!(id),
+        json!(nom),
+        d.composant.as_str()
     )
 }
 
@@ -190,12 +305,74 @@ fn chaine_toml(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn cargo_wasm(id: &str, pdk: &Path) -> String {
+/// L'étiquette publique de la version dont ce programme fait partie (`v1.2.0`), posée par le script qui construit l'app
+/// distribuée ; absente d'un programme compilé à la main.
+const ETIQUETTE: Option<&str> = option_env!("MURO_ETIQUETTE");
+
+/// D'où un plugin neuf tire `dashboard-plugin-pdk`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kit {
+    /// Un dossier de cette machine : pour travailler sur le kit. Un plugin publié n'y a pas droit.
+    Dossier(PathBuf),
+    /// Le dépôt public de Muro, à cette étiquette : ce que toute machine retrouve.
+    Etiquette(String),
+}
+
+impl Kit {
+    /// `--pdk`, sinon le SDK qui contient ce programme, sinon le dépôt public à l'étiquette de cette version.
+    fn choisir(donne: Option<PathBuf>, voisin: Option<PathBuf>, etiquette: Option<&str>) -> Option<Self> {
+        donne.or(voisin).map(Self::Dossier).or_else(|| {
+            etiquette.filter(|e| !e.is_empty()).map(|e| Self::Etiquette(e.to_owned()))
+        })
+    }
+
+    /// La ligne de `[dependencies]`.
+    fn dependance(&self) -> String {
+        match self {
+            Self::Dossier(d) => format!("{{ path = {} }}", chaine_toml(&d.display().to_string())),
+            Self::Etiquette(e) => format!("{{ git = {}, tag = {} }}", chaine_toml(DEPOT_DU_KIT), chaine_toml(e)),
+        }
+    }
+}
+
+/// Le nom du fichier de licence d'un plugin neuf.
+const LICENCE: &str = "LICENSE";
+
+/// La licence d'un plugin neuf : MIT, que l'auteur peut changer. La bibliothèque en demande une.
+fn licence(nom: &str) -> String {
+    format!(
+        "MIT License
+
+Copyright (c) the authors of {nom}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the \"Software\"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"
+    )
+}
+
+fn cargo_wasm(id: &str, kit: &Kit) -> String {
     format!(
         "[package]
 name = {nom}
 version = \"0.1.0\"
 edition = \"2024\"
+license = \"MIT\"
 publish = false
 
 # Un plugin wasm est une bibliothèque : `cdylib` pour le module, `rlib` pour ses tests natifs.
@@ -203,7 +380,7 @@ publish = false
 crate-type = [\"cdylib\", \"rlib\"]
 
 [dependencies]
-dashboard-plugin-pdk = {{ path = {pdk} }}
+dashboard-plugin-pdk = {pdk}
 
 # Seul : ce dossier n'appartient à aucun autre espace de travail.
 [workspace]
@@ -217,7 +394,7 @@ strip = true
 panic = \"abort\"
 ",
         nom = chaine_toml(id),
-        pdk = chaine_toml(&pdk.display().to_string())
+        pdk = kit.dependance()
     )
 }
 
@@ -229,12 +406,16 @@ fn pdk_du_sdk() -> Option<PathBuf> {
     exe.ancestors().map(|a| a.join("crates/dashboard-plugin-pdk")).find(|p| p.join("Cargo.toml").is_file())
 }
 
-fn chemin_du_pdk(d: &DemandeInit) -> Resultat<PathBuf> {
-    let Some(pdk) = d.pdk.clone().or_else(pdk_du_sdk) else {
+fn kit_du_plugin(d: &DemandeInit) -> Resultat<Kit> {
+    let Some(kit) = Kit::choisir(d.pdk.clone(), pdk_du_sdk(), ETIQUETTE) else {
         return Err(ErreurCli::appel(
-            "Le crate dashboard-plugin-pdk est introuvable à côté de ce programme : donne son dossier avec --pdk.",
+            dit!(
+                "Le crate dashboard-plugin-pdk est introuvable à côté de ce programme : donne son dossier avec --pdk.",
+                "The dashboard-plugin-pdk crate isn't next to this program: give its folder with --pdk."
+            ),
         ));
     };
+    let Kit::Dossier(pdk) = kit else { return Ok(kit) };
     let pdk = std::path::absolute(&pdk).map_err(|e| ErreurCli::lecture(&pdk, &e))?;
     if !pdk.join("Cargo.toml").is_file() {
         return Err(ErreurCli::appel(format!(
@@ -242,7 +423,7 @@ fn chemin_du_pdk(d: &DemandeInit) -> Resultat<PathBuf> {
             pdk.display()
         )));
     }
-    Ok(pdk)
+    Ok(Kit::Dossier(pdk))
 }
 
 /// Le nom montré, tiré de l'identifiant : `mon-capteur` devient `Mon capteur`.
@@ -261,9 +442,11 @@ fn identifiant(d: &DemandeInit) -> Resultat<String> {
     if id_valide(&id) {
         Ok(id)
     } else {
-        Err(ErreurCli::appel(format!(
+        Err(ErreurCli::appel(dit!(
             "« {id} » n'est pas un identifiant valable : minuscules, chiffres et tirets, 40 au plus, qui commence par une \
-             lettre ou un chiffre. Donne le tien avec --id."
+             lettre ou un chiffre. Donne le tien avec --id.",
+            "\"{id}\" isn't a valid id: lowercase letters, digits and hyphens, 40 at most, starting with a letter or a \
+             digit. Give yours with --id."
         )))
     }
 }
@@ -271,8 +454,8 @@ fn identifiant(d: &DemandeInit) -> Resultat<String> {
 /// Le manifeste écrit, en JSON lisible.
 fn manifeste_json(d: &DemandeInit, id: &str, nom: &str, formes: &[Forme]) -> String {
     let transport = match d.modele {
-        Modele::Exec => json!({ "type": "exec", "argv": ["{dossier}/lire.sh"] }),
-        Modele::Fichier => json!({ "type": "file", "chemin": "{dossier}/reponse.json" }),
+        Modele::Exec | Modele::Python => json!({ "type": "exec", "argv": ["{dossier}/lire.sh"] }),
+        Modele::Fichier | Modele::FichierCourt => json!({ "type": "file", "chemin": "{dossier}/reponse.json" }),
         // Aucun site : le module calcule sans lire. L'auteur ajoute `hotes` (ou un réglage de type adresse) quand il lit.
         Modele::Wasm => json!({ "type": "wasm", "module": MODULE_WASM }),
     };
@@ -296,9 +479,37 @@ fn manifeste_json(d: &DemandeInit, id: &str, nom: &str, formes: &[Forme]) -> Str
     texte
 }
 
+/// Le modèle de `publication.toml` : ce que la bibliothèque montre d'un plugin. Ses descriptions disent « À remplir » dans
+/// les deux langues, et `catalogue verifier` les refuse tant qu'elles le disent.
+fn publication(nom: &str) -> String {
+    // Une chaîne JSON est aussi une chaîne TOML : un nom avec un guillemet ne casse pas le fichier.
+    let nom = serde_json::Value::from(nom);
+    let tete = dit!(
+        "# Ce que la bibliothèque montre de ton plugin, si tu le proposes. Vérifie avec `{} catalogue verifier .`\n\
+         # Sa carte y est dessinée avec la réponse de {} : garde des données d'exemple, jamais les tiennes.\n\
+         # type : carte, ou source_musique pour un plugin qui remplit musique.source@1.\n\
+         # categorie : maison, musique, infos, mac, travail ou autre.\n",
+        "# What the library shows of your plugin, if you submit it. Check it with `{} catalogue verifier .`\n\
+         # Its card is drawn there with the answer in {}: keep sample data in it, never your own.\n\
+         # type: carte (a card), or source_musique for a plugin that provides music.source@1.\n\
+         # categorie: maison (home), musique (music), infos (news), mac, travail (work) or autre (other).\n",
+        langue::programme(),
+        catalogue::EXEMPLE
+    );
+    let [fr, en] = catalogue::A_REMPLIR;
+    format!(
+        "{tete}type = \"carte\"\ncategorie = \"autre\"\n\n[nom] # 30\nfr = {nom}\nen = {nom}\n\n\
+         [description] # 80\nfr = \"{fr} : ce que la carte montre, en une phrase.\"\n\
+         en = \"{en}: what the card shows, in one sentence.\"\n\n\
+         [mots_cles] # 3-6\nfr = [\"exemple\", \"modèle\", \"essai\"]\nen = [\"sample\", \"template\", \"test\"]\n\n\
+         [nouveautes] # 120\nfr = \"Première version.\"\nen = \"First version.\"\n"
+    )
+}
+
 fn ecrire_neuf(chemin: &Path, contenu: &str, mode: u32, forcer: bool) -> Resultat<()> {
     let mut options = OpenOptions::new();
-    options.write(true).mode(mode);
+    // Un lien symbolique à la place du fichier ferait écrire ailleurs que dans le dossier demandé.
+    options.write(true).mode(mode).custom_flags(i32::try_from(OFlags::NOFOLLOW.bits()).unwrap_or(0));
     if forcer {
         options.create(true).truncate(true);
     } else {
@@ -317,34 +528,56 @@ pub fn initialiser(d: &DemandeInit) -> Resultat<Vec<PathBuf>> {
     let id = identifiant(d)?;
     let nom = d.nom.clone().unwrap_or_else(|| nom_depuis_id(&id));
     let formes = if d.formes.is_empty() { formes_par_defaut(d.composant) } else { d.formes.clone() };
-    let manifeste = manifeste_json(d, &id, &nom, &formes);
+    let manifeste = match d.modele {
+        Modele::Python | Modele::FichierCourt => manifeste_court(d, &id, &nom),
+        _ => manifeste_json(d, &id, &nom, &formes),
+    };
     // Ce qu'on écrit doit être ce que le Dashboard accepte : on le relit avec le contrat avant de toucher au disque.
     Manifeste::depuis_json(manifeste.as_bytes()).map_err(|e| {
-        ErreurCli::appel(format!("Ce plugin ne serait pas valable : {}", crate::lecture::phrase_refus(&e)))
+        ErreurCli::appel(dit!("Ce plugin ne serait pas valable : {}", "This plugin wouldn't be valid: {}", crate::lecture::phrase_refus(&e)))
     })?;
 
     let dossier = std::path::absolute(&d.dossier).map_err(|e| ErreurCli::lecture(&d.dossier, &e))?;
+    if std::fs::symlink_metadata(&dossier).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(ErreurCli::appel(dit!(
+            "« {} » est un lien symbolique : rien n'est écrit à travers lui.",
+            "\"{}\" is a symbolic link: nothing is written through it.",
+            dossier.display()
+        )));
+    }
+    let epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs());
     let mut fichiers: Vec<(PathBuf, String, u32)> = vec![(dossier.join("plugin.json"), manifeste, 0o644)];
     match d.modele {
         Modele::Exec => fichiers.push((dossier.join("lire.sh"), script_exec(d.composant), 0o755)),
         Modele::Fichier => fichiers.push((dossier.join("ecrire.sh"), script_fichier(d.composant), 0o755)),
+        Modele::Python => fichiers.push((dossier.join("plugin.py"), plugin_python(d.composant), 0o755)),
+        Modele::FichierCourt => {
+            fichiers.push((dossier.join("update.py"), ecriture_python(d.composant), 0o755));
+            fichiers.push((dossier.join("response.json"), reponse_courte(d.composant, epoch), 0o644));
+        }
         Modele::Wasm => {
-            let pdk = chemin_du_pdk(d)?;
-            fichiers.push((dossier.join("Cargo.toml"), cargo_wasm(&id, &pdk), 0o644));
+            let kit = kit_du_plugin(d)?;
+            fichiers.push((dossier.join("Cargo.toml"), cargo_wasm(&id, &kit), 0o644));
+            // Une licence déjà là (un dépôt créé sur GitHub en a souvent une) est un choix de l'auteur : jamais remplacée.
+            if !dossier.join(LICENCE).exists() {
+                fichiers.push((dossier.join(LICENCE), licence(&nom), 0o644));
+            }
             fichiers.push((dossier.join("src/lib.rs"), source_wasm(d.composant, &nom), 0o644));
             fichiers.push((dossier.join(".gitignore"), format!("/target\n/{MODULE_WASM}\n"), 0o644));
+            // Seul un plugin wasm se publie : les autres modèles n'ont pas de présentation à préparer.
+            fichiers.push((dossier.join(catalogue::PUBLICATION), publication(&nom), 0o644));
+            fichiers.push((dossier.join(catalogue::EXEMPLE), corps_de_reponse(d.composant, &epoch.to_string()) + "\n", 0o644));
         }
     }
     if d.modele == Modele::Fichier {
-        let maintenant =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs()).to_string();
-        fichiers.push((dossier.join("reponse.json"), corps_de_reponse(d.composant, &maintenant) + "\n", 0o644));
+        fichiers.push((dossier.join("reponse.json"), corps_de_reponse(d.composant, &epoch.to_string()) + "\n", 0o644));
     }
     if !d.forcer
         && let Some((existant, _, _)) = fichiers.iter().find(|(c, _, _)| c.exists())
     {
-        return Err(ErreurCli::appel(format!(
+        return Err(ErreurCli::appel(dit!(
             "« {} » existe déjà : rien n'a été écrit. --forcer l'écrase.",
+            "\"{}\" already exists: nothing was written. --force (or `overwrite`) overwrites it.",
             existant.display()
         )));
     }
@@ -359,4 +592,25 @@ pub fn initialiser(d: &DemandeInit) -> Resultat<Vec<PathBuf>> {
         ecrits.push(chemin);
     }
     Ok(ecrits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn le_kit_vient_du_dossier_donne_puis_du_voisin_puis_du_depot_public() {
+        let (donne, voisin) = (Some(PathBuf::from("/donne")), Some(PathBuf::from("/voisin")));
+        let choisi = |d: &Option<PathBuf>, v: &Option<PathBuf>, e| Kit::choisir(d.clone(), v.clone(), e);
+        assert_eq!(choisi(&donne, &voisin, Some("v1.2.0")), Some(Kit::Dossier("/donne".into())));
+        assert_eq!(choisi(&None, &voisin, Some("v1.2.0")), Some(Kit::Dossier("/voisin".into())));
+        let public = choisi(&None, &None, Some("v1.2.0"));
+        assert_eq!(public, Some(Kit::Etiquette("v1.2.0".to_owned())));
+        assert_eq!(choisi(&None, &None, None), None, "ni voisin ni étiquette : l'erreur d'avant");
+        assert_eq!(choisi(&None, &None, Some("")), None);
+        assert_eq!(
+            public.map(|k| k.dependance()).unwrap_or_default(),
+            r#"{ git = "https://github.com/atelier-sam/muro", tag = "v1.2.0" }"#
+        );
+    }
 }

@@ -236,7 +236,7 @@ public extension ModeleDUnite {
     func demarrer() {}
     func arreter() {}
     var conteneursConnus: [String: String]? { nil }
-    var phraseConteneurIntrouvable: String { "conteneur introuvable" }
+    var phraseConteneurIntrouvable: String { L("conteneur introuvable") }
     func echapSansCarte() {}
     var phase: PhaseDuReleve { .services }
     func sourceRendezVous(maintenant: Date) -> SourceRendezVous? { nil }
@@ -551,6 +551,6 @@ enum RegistreUnites {
     @MainActor static var phraseConteneurIntrouvable: String { phraseIntrouvable(parmi: modeles) }
 
     @MainActor static func phraseIntrouvable(parmi modeles: [any ModeleDUnite]) -> String {
-        modeles.first { $0.conteneursConnus != nil }?.phraseConteneurIntrouvable ?? "conteneur introuvable"
+        modeles.first { $0.conteneursConnus != nil }?.phraseConteneurIntrouvable ?? L("conteneur introuvable")
     }
 }

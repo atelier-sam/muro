@@ -132,12 +132,16 @@ enum PlanMaison {
         let phrase: String?
         /// La pièce se lit sous le nom de la tuile (aucun titre de pièce au-dessus).
         let pieceSousLeNom: Bool
+        /// Debout, la tuile a son cadre propre (les pièces s'empilent) ; `nil` : la case de la grille.
+        var cadre: CGRect? = nil
     }
 
     struct TitrePiece: Equatable, Sendable {
         let titre: String
         let colonne: Int
         let colonnes: Int
+        /// Debout : le cadre du titre ; `nil` : au-dessus de ses colonnes.
+        var cadre: CGRect? = nil
     }
 
     struct Plan: Equatable, Sendable {
@@ -150,7 +154,9 @@ enum PlanMaison {
         let reste: Int
         var avecTitres: Bool { !titres.isEmpty }
         /// La forme porte l'en-tête de page (« Maison » et son résumé).
-        var avecEntete: Bool { PlanMaison.entetePossible(forme) }
+        var avecEntete: Bool { debout || PlanMaison.entetePossible(forme) }
+        /// La page empilée d'un écran en hauteur.
+        var debout = false
         /// Les mesures des cases de ce plan : en-tête et titres déduits de la hauteur.
         func mesures(grille mur: GeometrieGrille = .mur) -> Mesures {
             PlanMaison.mesures(forme: forme, avecTitres: avecTitres, avecEntete: avecEntete, grille: mur)
@@ -183,11 +189,80 @@ enum PlanMaison {
         return entites
     }
 
+    // MARK: La page empilée (écran en hauteur)
+
+    static let hauteurTuileDebout: CGFloat = 96
+    static let bandeTitreDebout: CGFloat = 36
+
+    /// Sur un écran en hauteur, une carte qui prend au moins deux lignes et l'essentiel de la largeur empile ses pièces : des
+    /// tuiles à hauteur fixe, sur deux colonnes, au lieu d'une grille étirée.
+    static func empileDebout(forme: Forme, grille mur: GeometrieGrille) -> Bool {
+        mur.debout && grille(forme).lignes == 2 && grille(forme).colonnes >= 2
+            && forme.taille(grille: mur).width >= mur.zone.width * 0.9
+    }
+
+    /// Les pièces l'une sous l'autre, chacune sur deux colonnes. Une tuile ne grandit jamais : la place en plus montre une
+    /// pièce de plus, et ce qui ne tient pas se compte dans « N autres ».
+    static func planDebout(elements: [ElementRiche], forme: Forme, preferee: VarianteRiche?, taille: CGSize) -> Plan {
+        let largeur = (taille.width - gouttiere) / 2
+        var pieces: [(titre: String?, elements: [ElementRiche])] = []
+        for e in elements {
+            if let i = pieces.firstIndex(where: { $0.titre == e.piece }) { pieces[i].elements.append(e) }
+            else { pieces.append((e.piece, [e])) }
+        }
+        let g = Grille(colonnes: 2, lignes: 1)
+        var places: [Emplacement] = []
+        var titres: [TitrePiece] = []
+        var y = bandeEnTete
+        var colonne = 0
+        var perdus = 0
+        for piece in pieces {
+            if colonne > 0 { y += hauteurTuileDebout + gouttiere; colonne = 0 }
+            let bande = piece.titre == nil ? 0 : bandeTitreDebout
+            // Un titre ne reste jamais seul : il lui faut la place d'une rangée dessous.
+            guard perdus == 0, y + bande + hauteurTuileDebout <= taille.height else { perdus += piece.elements.count; continue }
+            if let titre = piece.titre {
+                titres.append(TitrePiece(titre: titre, colonne: 0, colonnes: 2,
+                                         cadre: CGRect(x: 0, y: y, width: taille.width, height: bande - 6)))
+                y += bande
+            }
+            for e in piece.elements {
+                var (dessin, gabarit) = choisir(e, preferee: preferee, premierDeLaPiece: false, grille: g,
+                                                detailleePossible: true, largeurUnite: largeur)
+                // La hauteur est fixe : le volet, haut ailleurs, prend une tuile comme les autres.
+                gabarit.1 = 1
+                if colonne + gabarit.0 > 2 { y += hauteurTuileDebout + gouttiere; colonne = 0 }
+                guard perdus == 0, y + hauteurTuileDebout <= taille.height else { perdus += 1; continue }
+                var place = emplacement(e, dessin: dessin, colonne, 0, gabarit, pieceSousLeNom: false)
+                place.cadre = CGRect(x: CGFloat(colonne) * (largeur + gouttiere), y: y,
+                                     width: gabarit.0 == 2 ? taille.width : largeur, height: hauteurTuileDebout)
+                places.append(place)
+                colonne += gabarit.0
+                if colonne >= 2 { y += hauteurTuileDebout + gouttiere; colonne = 0 }
+            }
+        }
+        // « N autres » remplace la dernière tuile posée et la compte.
+        var reste = perdus
+        if perdus > 0, let derniere = places.last {
+            reste = perdus + 1
+            places[places.count - 1] = Emplacement(id: "autres", colonne: derniere.colonne, ligne: 0, colonnes: derniere.colonnes,
+                                                   lignes: 1, dessin: .autres(reste), geste: false, phrase: nil,
+                                                   pieceSousLeNom: false, cadre: derniere.cadre)
+        }
+        var plan = Plan(forme: forme, grille: g, emplacements: places, titres: titres, reste: reste)
+        plan.debout = true
+        return plan
+    }
+
     // MARK: Le plan
 
     /// - `preferee` : la variante de lampe que la personne a choisie pour CET exemplaire (nil : celle du plugin).
+    /// `taille` : la case réellement reçue, lue par la page empilée seule (sa case peut être plus haute que la forme).
     static func plan(elements: [ElementRiche], forme: Forme, preferee: VarianteRiche? = nil,
-                     grille mur: GeometrieGrille = .mur) -> Plan {
+                     grille mur: GeometrieGrille = .mur, taille: CGSize? = nil) -> Plan {
+        if empileDebout(forme: forme, grille: mur) {
+            return planDebout(elements: elements, forme: forme, preferee: preferee, taille: taille ?? forme.taille(grille: mur))
+        }
         let g = grille(forme)
         let largeurUnite = mesures(forme: forme, avecTitres: titresPossibles(forme), grille: mur).largeurCase
         let detailleePossible = largeurUnite >= largeurDetaillee || g.colonnes >= 2
@@ -355,7 +430,7 @@ enum PlanMaison {
             guard case .thermostat(let consigne, let mesure, _) = e.genre else { continue }
             let valeur = mesure ?? consigne
             guard valeur.isFinite else { continue }
-            let texte = (mesure == nil ? "consigne " : "") + texteTemperature(valeur)
+            let texte = mesure == nil ? L("consigne \(texteTemperature(valeur))") : texteTemperature(valeur)
             parties.append(temperature(texte, piece: e.piece))
             break
         }

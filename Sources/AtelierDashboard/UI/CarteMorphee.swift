@@ -40,14 +40,19 @@ extension View {
 
     /// Mesure le cadre du canevas dans la fenêtre (à poser sur la vue de LA taille de l'écran, après `scaleEffect` et
     /// son `frame`) : le morph pose sa couche en repère de fenêtre, il ne déduit rien de la taille de la fenêtre.
-    func mesureCanevas(pour morph: MorphInstantane) -> some View {
+    /// `registre` : une source hors du canevas ne compte pas, il doit donc connaître sa taille.
+    func mesureCanevas(pour morph: MorphInstantane, canevas: CGSize = RepereCanevas.mur, registre: RegistreSources? = nil) -> some View {
         onGeometryChange(for: CGRect.self, of: { g in
             let f = g.frame(in: .global)
-            let mur = RepereCanevas.mur
+            let mur = canevas
             let s = min(f.width / mur.width, f.height / mur.height)
             return CGRect(x: f.midX - mur.width * s / 2, y: f.midY - mur.height * s / 2,
                           width: mur.width * s, height: mur.height * s)
         }) { morph.cadreCanevas = $0 }
+        .onChange(of: canevas, initial: true) { _, taille in
+            morph.tailleCanevas = taille
+            registre?.canevas = CGRect(origin: .zero, size: taille)
+        }
     }
 
     /// La fenêtre dont le contenu est photographié par le morph, et le registre des sources que ses vues remplissent.

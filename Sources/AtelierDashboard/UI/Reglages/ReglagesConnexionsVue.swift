@@ -59,8 +59,8 @@ struct ReglagesConnexionsVue: View {
             .reglage("connexions.ajouter")
         } contenu: {
             HStack(alignment: .top, spacing: 18) {
-                DefilementReglages(ancre: choisi.map { Self.idFiche($0) }) { liste }
-                ScrollView(.vertical) { fiche }.frame(width: 330)
+                DefilementReglages(ancre: choisi.map { Self.idFiche($0) }, colonne: true) { liste }
+                DefilementReglages(colonne: true) { fiche }.frame(width: 330)
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -190,7 +190,7 @@ struct ReglagesConnexionsVue: View {
         } else if let c = bibliotheque.confirmation, c.id == f.id {
             switch c {
             case .connecte:
-                ConfirmationReglage(titre: L("Connecté"), phrase: noms.isEmpty ? L("Le compte est prêt.") : "\(noms) repartent.") { EmptyView() }
+                ConfirmationReglage(titre: L("Connecté"), phrase: noms.isEmpty ? L("Le compte est prêt.") : L("\(noms) repartent.")) { EmptyView() }
                     .apparition(.remontee())
             case .retire:
                 AvisReglage(titre: L("Retiré"), phrase: noms.isEmpty ? L("Le secret est effacé.")

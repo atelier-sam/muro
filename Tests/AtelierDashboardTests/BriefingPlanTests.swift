@@ -91,17 +91,18 @@ final class BriefingPlanTests: XCTestCase {
     func testBeaucoupDeRdvDuJourTiennentDansLeBudgetEtLeResteEstCompte() {
         let jour = (0..<12).map { rdv(jour: 0, heure: 8 + $0 % 12, "RDV \($0)") }
         let demain = (0..<3).map { rdv(jour: 1, heure: 9 + $0, "D \($0)") }
-        for budget: CGFloat in [460, 380, 320] {
+        for budget: CGFloat in [460, BriefingPlan.budgetParDefaut, 220] {
             let l = plan(etat([panne("a"), panne("b"), panne("c")], rdv: jour + demain), budget: budget)
             XCTAssertLessThanOrEqual(BriefingPlan.hauteurTotale(l), budget, "budget \(budget)")
             let listes = l.filter { $0.id.hasPrefix("rdv-iCal") }.count
-            if budget >= 380 { XCTAssertGreaterThan(listes, 0, "budget \(budget)") }   // 320 : la tête seule
+            if budget >= BriefingPlan.budgetParDefaut { XCTAssertGreaterThan(listes, 0, "budget \(budget)") }   // 220 : la tête seule
             let reste = l.first { $0.id == "rdv-reste" }
             XCTAssertEqual(reste?.texte, "…et \(12 - listes) autres aujourd'hui.")
             XCTAssertEqual(l.last?.id, "rdv-suite")
             XCTAssertEqual(Set(l.map(\.id)).count, l.count, "identités uniques")
         }
-        XCTAssertEqual(plan(etat([ok("a")], rdv: jour)).filter { $0.id.hasPrefix("rdv-iCal") }.count, 4)
+        XCTAssertEqual(plan(etat([ok("a")], rdv: jour)).filter { $0.id.hasPrefix("rdv-iCal") }.count, 3,
+                       "l'heure en grand prend de la place : trois rendez-vous, le reste compté")
     }
 
     // L'étiquette « Auj./Demain » vieillit à minuit : le jour réel de début fait foi.
@@ -123,9 +124,9 @@ final class BriefingPlanTests: XCTestCase {
     func testLigneDuJourSansMeteoInventee() {
         var d = etat([])
         d.weather = .init(icon: "ellipsis", temp: "—", place: "")
-        XCTAssertEqual(BriefingPlan.ligneDuJour(d), "Dimanche 8 novembre, 07:42.")
+        XCTAssertEqual(BriefingPlan.ligneDuJour(d), "Dimanche 8 novembre.")
         d.weather = .init(icon: "sun.max.fill", temp: "6°", place: "Annecy")
-        XCTAssertEqual(BriefingPlan.ligneDuJour(d), "Dimanche 8 novembre, 07:42 · 6° à Annecy.")
+        XCTAssertEqual(BriefingPlan.ligneDuJour(d), "Dimanche 8 novembre · 6° à Annecy.")
         XCTAssertNil(BriefingPlan.ligneDuJour(.empty))
     }
 
@@ -165,6 +166,20 @@ final class BriefingPlanTests: XCTestCase {
                        BriefingPlan.graceCoche, accuracy: 1e-9)
     }
 
+    // Rien n'est arrivé à temps : on passe au mur. Dès qu'une chose est sue, elle se dit.
+    func testSansRienASavoirLeResumeNeParlePas() {
+        func rien(_ a: EtatAgenda, services: Bool = false, aveugle: Bool = false, perime: Bool = false) -> Bool {
+            BriefingPlan.rienADire(agenda: a, servicesConfirmes: services, aveugle: aveugle, perime: perime)
+        }
+        XCTAssertTrue(rien(.attente))
+        XCTAssertTrue(rien(.absent))
+        XCTAssertFalse(rien(.lu))
+        XCTAssertFalse(rien(.indisponible), "un agenda illisible se dit")
+        XCTAssertFalse(rien(.attente, services: true))
+        XCTAssertFalse(rien(.attente, aveugle: true))
+        XCTAssertFalse(rien(.attente, perime: true))
+    }
+
     // MARK: Revue 2d6829a
 
     // MED 2 : un agenda illisible n'est jamais « aucun rendez-vous ».
@@ -197,6 +212,7 @@ final class BriefingPlanTests: XCTestCase {
         hier.end = maintenant.addingTimeInterval(3600)                       // encore en cours
         let fini = rdv(jour: -1, heure: 9, "Fini hier")                       // terminé : écarté
         var journee = rdv(jour: 0, heure: 0, "Inventaire"); journee.time = ""
+        journee.end = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: maintenant))!  // comme l'iCal et Calendrier : minuit suivant
         let sansDate = Appointment(day: "Auj.", time: "16:00", title: "Fixture", place: "", source: "iCal")
         let r = RangementRdv([hier, fini, journee, sansDate], maintenant: maintenant, calendrier: cal)
         XCTAssertEqual(r.aujourdhui.map(\.title), ["Garde", "Inventaire", "Fixture"])
@@ -206,6 +222,21 @@ final class BriefingPlanTests: XCTestCase {
         XCTAssertTrue(l.contains { $0.texte == "Journée  Inventaire" })
         let demainSansDate = Appointment(day: "Demain", time: "", title: "X", place: "", source: "iCal")
         XCTAssertEqual(RangementRdv([demainSansDate], maintenant: maintenant, calendrier: cal).demain.count, 1)
+    }
+
+    /// 24/12, 18 h 38 : le réveil annonçait un rendez-vous de 10 h, que la tuile du mur ne montrait plus.
+    func testUnRendezVousFiniNeSAnnoncePlus() {
+        var fini = rdv(jour: 0, heure: 6, "Livraison")
+        fini.end = maintenant.addingTimeInterval(-600)
+        var enCours = rdv(jour: 0, heure: 7, "Visite")
+        enCours.end = maintenant.addingTimeInterval(1800)
+        let seul = plan(etat([ok("a")], rdv: [fini]))
+        XCTAssertEqual(texte(seul, "rdv-resume"), "Plus de rendez-vous aujourd'hui.")
+        XCTAssertFalse(seul.contains { $0.texte.contains("Livraison") })
+        let deux = plan(etat([ok("a")], rdv: [fini, enCours]))
+        XCTAssertEqual(texte(deux, "rdv-resume"), "Tu as un rendez-vous aujourd'hui.")
+        XCTAssertTrue(deux.contains { $0.texte == "En cours  Visite" }, "\(deux.map(\.texte))")
+        XCTAssertEqual(texte(plan(etat([ok("a")], rdv: [])), "rdv-resume"), "Aucun rendez-vous aujourd'hui.")
     }
 
     func testDemainDesLePremierRdvQuiAUneHeure() {

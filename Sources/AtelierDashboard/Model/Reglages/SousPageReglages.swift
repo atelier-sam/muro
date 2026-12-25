@@ -33,7 +33,7 @@ public struct SousPageReglages: Hashable, Sendable {
 
     /// V5 : la galerie du catalogue des plugins publiés, ouverte depuis l'en-tête de Réglages › Plugins. Elle n'appartient à
     /// aucune fiche : le retour ramène à la fiche qui était choisie.
-    static let catalogue = SousPageReglages(id: "catalogue", titre: L("Catalogue"),
+    static let catalogue = SousPageReglages(id: "catalogue", titre: L("Bibliothèque"),
                                             resume: L("Les plugins publiés et signés, à installer ou à mettre à jour"), icone: .plugins)
 
     /// L'identifiant de la fiche d'où la page s'ouvre (celui de `PlanPlugins`).

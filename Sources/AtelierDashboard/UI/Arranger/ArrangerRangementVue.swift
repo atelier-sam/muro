@@ -110,6 +110,10 @@ struct ArrangerRangementVue: View {
     /// La carte appuyée pour ouvrir le mode : sa ligne est cernée.
     var choisie: WidgetRef?
     var onTermine: () -> Void = {}
+    /// La place de l'arrangeur : tout le canevas sur le mur, la référence dans les Réglages.
+    var taille: CGSize = RepereCanevas.mur
+    /// L'écran que l'aperçu montre : celui du mur, à sa forme.
+    var ecran: PlanCanevas = .reference
 
     @State private var onglet: OngletRangement = .mur
     @State private var situation = "maintenant"
@@ -122,10 +126,18 @@ struct ArrangerRangementVue: View {
         static let barre: CGFloat = 52
         static let ecart: CGFloat = 12
         static let largeurListe: CGFloat = 500
-        static var hauteurCorps: CGFloat { 540 - 2 * marge - barre - ecart }
-        static var largeurApercu: CGFloat { 960 - 2 * marge - largeurListe - 16 }
         static let puce: CGFloat = 30
     }
+
+    private var hauteurCorps: CGFloat { taille.height - 2 * Mesures.marge - Mesures.barre - Mesures.ecart }
+    /// En hauteur, l'aperçu passe sous la liste, qui prend toute la largeur.
+    private var empile: Bool { taille.width < taille.height }
+    /// La liste passe d'abord (c'est elle qu'on touche), sans dépasser un peu plus de la moitié ; l'aperçu prend le reste.
+    private var hauteurListe: CGFloat { empile ? min(hauteurCorps * 0.52, 52 * CGFloat(mur.cartesServies.count)) : hauteurCorps }
+    private var largeurListe: CGFloat { empile ? taille.width - 2 * Mesures.marge : Mesures.largeurListe }
+    private var largeurApercu: CGFloat { empile ? largeurListe : taille.width - 2 * Mesures.marge - Mesures.largeurListe - 16 }
+    /// Sous l'aperçu : les situations (52), leur phrase (deux lignes) et les écarts.
+    private var hauteurApercu: CGFloat { (empile ? hauteurCorps - hauteurListe - 16 : hauteurCorps) - 134 }
 
     private var unites: [String] { RegistreUnites.pages.map(\.id.rawValue) }
 
@@ -138,10 +150,10 @@ struct ArrangerRangementVue: View {
                 case .page: corpsPages
                 }
             }
-            .frame(height: Mesures.hauteurCorps, alignment: .top)
+            .frame(height: hauteurCorps, alignment: .top)
         }
         .padding(Mesures.marge)
-        .frame(width: 960, height: 540, alignment: .topLeading)
+        .frame(width: taille.width, height: taille.height, alignment: .topLeading)
         .background(p.bg)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: L("Ranger le mur")))
@@ -164,6 +176,10 @@ struct ArrangerRangementVue: View {
             if surface.aUnBoutonTermine {
                 if !ModeBanc.actif {
                     BoutonReglages(p: p, diametre: 48) { ClicDock.ouvrirReglages?() }
+                    ToucheMur(libelle: L("Partager mon mur…"), forme: AnyShape(Circle()), action: { FenetrePartage.ouvrir() }) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(p.text).frame(width: 48, height: 48).background(Circle().fill(p.surfaceDeep))
+                    }
                 }
                 ToucheMur(libelle: L("Terminé"), forme: AnyShape(Capsule()), action: onTermine) {
                     Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
@@ -190,25 +206,27 @@ struct ArrangerRangementVue: View {
 
     private var situations: [SituationMur] { SituationsMur.toutes(maintenant: d) }
 
-    private func compositionVue(_ s: SituationMur) -> CompositionMur.Resultat {
+    private func affichageVu(_ s: SituationMur) -> AffichageMur {
         let now = Date()
-        return mur.composer(aDire: SituationsMur.aDire(s.etat, now: now, plugins: pluginsADire),
-                            urgentes: SituationsMur.urgentes(s.etat, now: now))
+        return mur.affichage(ecran, aDire: SituationsMur.aDire(s.etat, now: now, plugins: pluginsADire),
+                             urgentes: SituationsMur.urgentes(s.etat, now: now), vides: SituationsMur.vides(s.etat))
     }
 
     private var corpsMur: some View {
         let s = situations.first { $0.id == situation } ?? situations[0]
-        let r = compositionVue(s)
+        let vu = affichageVu(s)
+        let r = vu.composition ?? CompositionMur.Resultat(poses: [], attendent: [], urgentes: [], visibles: [])
         let cartes = mur.cartesServies
-        let h = PlanRangement.hauteurLigne(nombre: cartes.count, disponible: Mesures.hauteurCorps)
-        return HStack(alignment: .top, spacing: 16) {
+        let h = PlanRangement.hauteurLigne(nombre: cartes.count, disponible: hauteurListe)
+        let pile = empile ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return pile {
             VStack(spacing: 0) {
                 ForEach(Array(cartes.enumerated()), id: \.element.ref) { i, c in
                     ligneCarte(c, rang: i, sort: PlanRangement.sort(c.ref, dans: r), hauteur: h, nombre: cartes.count)
                 }
             }
-            .frame(width: Mesures.largeurListe, alignment: .top)
-            apercu(s, r)
+            .frame(width: largeurListe, height: empile ? hauteurListe : nil, alignment: .top)
+            apercu(s, r, vu)
         }
     }
 
@@ -289,17 +307,19 @@ struct ArrangerRangementVue: View {
 
     // MARK: L'aperçu : la page entière, et les situations
 
-    private func apercu(_ s: SituationMur, _ r: CompositionMur.Resultat) -> some View {
-        let l = Mesures.largeurApercu
-        let echelle = l / 960
-        let disposition = RangementMur.disposition(r, servies: mur.disposition.poses)
+    private func apercu(_ s: SituationMur, _ r: CompositionMur.Resultat, _ vu: AffichageMur) -> some View {
+        let l = largeurApercu
+        let toile = ecran.canevas
+        let echelle = ecran.echelle(dans: CGSize(width: l, height: hauteurApercu))
         return VStack(alignment: .leading, spacing: 10) {
-            PageMurApercu(p: p, d: s.etat, modules: modules, disposition: disposition)
-                .frame(width: 960, height: 540)
+            PageMurApercu(p: p, d: s.etat, modules: modules, affichage: vu)
+                .environment(\.planCanevas, ecran)
+                .frame(width: toile.width, height: toile.height)
                 .scaleEffect(echelle, anchor: .topLeading)
-                .frame(width: l, height: 540 * echelle, alignment: .topLeading)
+                .frame(width: toile.width * echelle, height: toile.height * echelle, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(p.textDim.opacity(0.3), lineWidth: 1))
+                .frame(width: l)
             HStack(spacing: 4) {
                 ForEach(situations) { x in
                     ToucheMur(libelle: x.nom, forme: AnyShape(Capsule()), action: { situation = x.id }) {
@@ -377,12 +397,12 @@ struct PageMurApercu: View {
     let p: Palette
     let d: DisplayState
     var modules: [any WidgetModule] = RegistreWidgets.natifs
-    let disposition: DispositionMur
+    let affichage: AffichageMur
     @Namespace private var ns
 
     var body: some View {
         PagedDashboard(p: p, d: d, ns: ns, pages: [.dashboard], initial: .dashboard, autoTarget: nil,
-                       modules: modules, disposition: disposition, injections: [])
+                       modules: modules, affichage: affichage, injections: [])
             .environment(\.pointeurGrille, nil)
             .environment(\.animationsVivantes, false)
             .allowsHitTesting(false)

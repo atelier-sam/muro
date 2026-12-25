@@ -42,7 +42,7 @@ struct SparklineView: View {
     var body: some View {
         Chart(points) { p in
             BarMark(
-                x: .value("Heure", p.id),
+                x: .value(L("Heure"), p.id),
                 y: .value("Pct", max(p.pct, 0.04))  // floor pour qu'on voie qq chose même à 0%
             )
             .foregroundStyle(color(for: p))

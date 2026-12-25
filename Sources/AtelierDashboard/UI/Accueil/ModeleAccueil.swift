@@ -6,7 +6,7 @@ import MonitorEngine
 //
 // - La position : le modèle de lieu de Réglages › Météo (`PositionLieuModele`, porte `FournisseurPosition`, CoreLocation dans
 //   `PositionCoreLocation` seulement). Un toucher = une demande unique, comme le bouton des Réglages ; refus ou échec ⇒ le champ
-//   ville SUR PLACE (`RechercheLieuModele`, géocodage d'Open-Meteo), jamais un renvoi vers les Réglages.
+//   ville SUR PLACE (`RechercheLieuModele`, la recherche du produit), jamais un renvoi vers les Réglages.
 // - Le calendrier : la porte d'A5 (`FournisseurCalendrier`, `SourceCalendrierMac.partage`), prise au toucher seulement ; le choix
 //   « Calendrier du Mac » (`ChoixCalendrierMac`) n'est posé qu'APRÈS l'accès accordé (M14) : un refus ne change aucun réglage.
 // - Le mur : une carte n'est posée qu'après un « oui » ABOUTI (`ModeleDispositionMur.poserParLAccueil`, même écriture que
@@ -40,6 +40,8 @@ final class ModeleAccueil {
     private(set) var etape: EtapeAccueil
     private(set) var meteo: Meteo = .choix
     private(set) var rendezVous: RendezVous = .choix
+    /// L'étape Musique en est à « Afficher les paroles ? ».
+    private(set) var demandeLesParoles = false
     private(set) var issues: [EtapeAccueil: IssueAccueil] = [:]
     /// Le nom du lieu choisi pendant l'accueil (pour le récapitulatif).
     private(set) var lieuChoisi: String?
@@ -58,6 +60,9 @@ final class ModeleAccueil {
     @ObservationIgnored private let calendrier: @MainActor () -> any FournisseurCalendrier
     @ObservationIgnored private let choixCalendrier: ChoixCalendrierMac
     @ObservationIgnored private let reglerLieu: @MainActor (LieuMeteo) -> Void
+    /// Ce produit demande avant de chercher des paroles, et la personne n'a pas encore répondu.
+    @ObservationIgnored private let parolesAChoisir: Bool
+    @ObservationIgnored private let repondreAuxParoles: @MainActor (Bool) -> Void
     @ObservationIgnored private let poseParDefaut: (WidgetKind) -> PoseParDefaut?
     @ObservationIgnored private let prixDe: (WidgetKind) -> String?
     /// Ferme la fenêtre (`FenetreAccueil`) ; ouvre le mode « arranger » du mur (`DemandeArrangement`).
@@ -68,6 +73,8 @@ final class ModeleAccueil {
     /// - `calendrier` : pris au toucher de « Montrer mes rendez-vous » seulement (jamais EventKit pour rien).
     init(mur: ModeleDispositionMur,
          reglerLieu: @escaping @MainActor (LieuMeteo) -> Void,
+         parolesAChoisir: Bool = false,
+         repondreAuxParoles: @escaping @MainActor (Bool) -> Void = { _ in },
          position: PositionLieuModele = PositionLieuModele(),
          recherche: RechercheLieuModele = RechercheLieuModele(),
          calendrier: @escaping @MainActor () -> any FournisseurCalendrier = { SourceCalendrierMac.partage },
@@ -77,6 +84,8 @@ final class ModeleAccueil {
          prixDe: @escaping (WidgetKind) -> String? = { RegistreModules.module($0)?.reglages.prix }) {
         self.mur = mur
         self.reglerLieu = reglerLieu
+        self.parolesAChoisir = parolesAChoisir
+        self.repondreAuxParoles = repondreAuxParoles
         self.position = position
         self.recherche = recherche
         self.calendrier = calendrier
@@ -101,7 +110,14 @@ final class ModeleAccueil {
     // MARK: 1. Musique
 
     func musique(_ oui: Bool) {
-        if oui { poser(.musique) } else { conclure(.musique, .repoussee) }
+        guard oui else { conclure(.musique, .repoussee); return }
+        if parolesAChoisir { changer { demandeLesParoles = true } } else { poser(.musique) }
+    }
+
+    /// La réponse aux paroles, puis la carte se pose : la musique, elle, est déjà acceptée.
+    func paroles(_ oui: Bool) {
+        repondreAuxParoles(oui)
+        poser(.musique)
     }
 
     // MARK: 2. Météo

@@ -51,7 +51,7 @@ public struct ConnexionRetireeVue: View {
 
 /// Ce que dit une tuile sans source (P4b) : ce qui manque, ce que la tuile montrera une fois branchée, et le bouton qui
 /// ouvre la page des Réglages où cela se fait. UNE déclaration par tuile, lue par la tuile ET par sa carte plein écran.
-struct InvitationTexte: Equatable, Sendable {
+public struct InvitationTexte: Equatable, Sendable {
     /// SF Symbol de l'emblème (jamais un logo de marque).
     let symbole: String
     /// Ce qui manque, en mots : la vérité de l'état (« Aucun agenda branché »), jamais une promesse à la place.
@@ -61,14 +61,20 @@ struct InvitationTexte: Equatable, Sendable {
     /// La même, sur UNE ligne, pour le gabarit tuile : une tuile de colonne n'a pas la hauteur de deux lignes et d'un
     /// bouton (essai du 01/12 : le bouton des rendez-vous sortait de la carte, la promesse finissait en « … »).
     let promesseCourte: String
-    /// Le geste, nommé par ce qu'il fait.
+    /// Le geste, nommé par ce qu'il fait ; vide = rien à faire dans les Réglages, donc pas de bouton.
     let bouton: String
 
-    static let musique = InvitationTexte(
-        symbole: "music.note", titre: L("Spotify n'est pas branché"),
-        promesse: L("Le morceau en cours, sa pochette et les commandes de lecture s'afficheront ici."),
-        promesseCourte: L("Le morceau en cours s'affichera ici."),
-        bouton: L("Brancher Spotify"))
+    public init(symbole: String, titre: String, promesse: String, promesseCourte: String, bouton: String) {
+        self.symbole = symbole; self.titre = titre; self.promesse = promesse; self.promesseCourte = promesseCourte
+        self.bouton = bouton
+    }
+
+    /// Un compte à brancher quand le produit en propose un ; sinon il suffit de lancer un morceau.
+    static let musique = ProduitDashboard.spotify?.invitation ?? rienNeJoue
+    static let rienNeJoue = InvitationTexte(
+        symbole: "music.note", titre: L("Rien ne joue"),
+        promesse: L("Lance un morceau dans Spotify, Musique ou ton navigateur : il s'affiche ici."),
+        promesseCourte: L("Lance un morceau, il s'affiche ici."), bouton: "")
     /// Les Réglages cochent les services d'un `services.yaml`, ils n'en créent pas : le bouton promet le chemin, pas un ajout.
     static let services = InvitationTexte(
         symbole: "waveform.path.ecg", titre: L("Aucun service surveillé"),
@@ -148,8 +154,10 @@ struct InvitationABrancher: View {
                 }
             }
             // Le bouton s'aligne sur le texte, pas sur l'emblème : une seule colonne de lecture.
-            bouton(police: InvitationPlan.policeBoutonTuile, hauteur: InvitationPlan.hauteurBoutonTuile)
-                .padding(.leading, InvitationPlan.emblemeTuile + ecart)
+            if !texte.bouton.isEmpty {
+                bouton(police: InvitationPlan.policeBoutonTuile, hauteur: InvitationPlan.hauteurBoutonTuile)
+                    .padding(.leading, InvitationPlan.emblemeTuile + ecart)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -164,8 +172,10 @@ struct InvitationABrancher: View {
                 Text(verbatim: texte.promesse).font(Typo.sans(InvitationPlan.policePromesseHeros)).foregroundStyle(p.textMuted)
                     .lineLimit(3).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
-                bouton(police: InvitationPlan.policeBoutonHeros, hauteur: InvitationPlan.hauteurBoutonHeros)
-                    .padding(.top, 22)
+                if !texte.bouton.isEmpty {
+                    bouton(police: InvitationPlan.policeBoutonHeros, hauteur: InvitationPlan.hauteurBoutonHeros)
+                        .padding(.top, 22)
+                }
             }
             .frame(maxWidth: 380, alignment: .leading)
         }

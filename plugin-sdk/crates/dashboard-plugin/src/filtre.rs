@@ -37,6 +37,8 @@ pub enum CodeRefus {
     AppHorsManifeste,
     /// Le manifeste ne déclare aucune commande de cet identifiant.
     CommandeHorsManifeste,
+    /// La commande pilote l'élément touché, et un simple bouton n'en montre aucun.
+    CommandeSurElement,
 }
 
 impl CodeRefus {
@@ -52,6 +54,7 @@ impl CodeRefus {
             CodeRefus::AppInvalide => "app_invalide",
             CodeRefus::AppHorsManifeste => "app_hors_manifeste",
             CodeRefus::CommandeHorsManifeste => "commande_hors_manifeste",
+            CodeRefus::CommandeSurElement => "commande_sur_element",
         }
     }
 }
@@ -83,6 +86,9 @@ impl Refus {
             CodeRefus::AppInvalide => format!("L'identifiant d'application demandé n'est pas valable{d}."),
             CodeRefus::AppHorsManifeste => format!("Le manifeste du plugin n'autorise pas cette application{d}."),
             CodeRefus::CommandeHorsManifeste => format!("Le manifeste du plugin ne déclare pas cette commande{d}."),
+            CodeRefus::CommandeSurElement => {
+                format!("Cette commande pilote l'appareil touché, et ce bouton n'en montre aucun{d}.")
+            }
         }
     }
 }
@@ -138,8 +144,13 @@ fn evaluer_commande(id: &str, commandes: &[Commande]) -> Result<String, Refus> {
     if commandes.is_empty() {
         return Err(Refus::nouveau(CodeRefus::ActionNonDeclaree, None));
     }
-    if !commandes.iter().any(|c| c.id == id) {
+    let Some(commande) = commandes.iter().find(|c| c.id == id) else {
         return Err(Refus::nouveau(CodeRefus::CommandeHorsManifeste, Some(extrait(id, 60))));
+    };
+    // Un bouton d'action n'est pas un élément affiché : il n'a pas d'entité à envoyer. Seuls les éléments riches
+    // pilotent (`riche::resoudre`).
+    if commande.sur_element() {
+        return Err(Refus::nouveau(CodeRefus::CommandeSurElement, Some(extrait(id, 60))));
     }
     Ok(id.to_owned())
 }

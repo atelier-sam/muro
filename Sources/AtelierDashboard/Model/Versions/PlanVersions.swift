@@ -52,9 +52,9 @@ struct LigneVersion: Identifiable, Equatable, Sendable {
     /// Ce que la ligne dit à voix haute.
     var phrase: String {
         let v = switch etat {
-        case .lue: "version \(version ?? "")"
-        case .nonVersionnee: "non versionné"
-        case .refusee: "refusé"
+        case .lue: L("version \(version ?? "")")
+        case .nonVersionnee: L("non versionné")
+        case .refusee: L("refusé")
         }
         return ["\(nom)", source.libelle, v, remarque].compactMap { $0 }.joined(separator: ", ")
     }
@@ -91,13 +91,13 @@ struct SectionVersions: Identifiable, Equatable, Sendable {
 
     /// « 13 widgets intégrés », « 1 plugin » : le pied de la liste.
     var resume: String {
-        let (un, plusieurs): (String, String) = switch source {
-        case .natif: ("widget intégré", "widgets intégrés")
-        case .plugin: ("plugin", "plugins")
-        case .gabarit: ("gabarit", "gabarits")
-        case .theme: ("thème", "thèmes")
+        let n = lignes.count
+        return switch source {
+        case .natif: n > 1 ? L("\(n) widgets intégrés") : L("\(n) widget intégré")
+        case .plugin: n > 1 ? L("\(n) plugins") : L("\(n) plugin")
+        case .gabarit: n > 1 ? L("\(n) gabarits") : L("\(n) gabarit")
+        case .theme: n > 1 ? L("\(n) thèmes") : L("\(n) thème")
         }
-        return "\(lignes.count) \(lignes.count > 1 ? plusieurs : un)"
     }
 }
 
@@ -136,10 +136,10 @@ struct PlanVersions: Equatable, Sendable {
         for e in themes.entrees { let (l, f) = theme(e); ajouter(l, f) }
 
         let titres: [(SourceUnite, String, String)] = [
-            (.natif, "Widgets intégrés", "Aucun widget intégré."),
-            (.plugin, "Plugins", "Aucun plugin dans ton dossier des plugins."),
-            (.gabarit, "Gabarits de musique", "Aucun gabarit dans ton dossier des gabarits de musique."),
-            (.theme, "Thèmes", "Aucun thème."),
+            (.natif, L("Widgets intégrés"), L("Aucun widget intégré.")),
+            (.plugin, L("Plugins"), L("Aucun plugin dans ton dossier des plugins.")),
+            (.gabarit, L("Gabarits de musique"), L("Aucun gabarit dans ton dossier des gabarits de musique.")),
+            (.theme, L("Thèmes"), L("Aucun thème.")),
         ]
         let sections = titres.map { source, titre, vide in
             SectionVersions(source: source, titre: titre, lignes: ordonner(parSource[source] ?? []), phraseVide: vide)
@@ -172,24 +172,26 @@ struct PlanVersions: Equatable, Sendable {
         let nom = TextePlugin.assainir(Traduction.mot(u.nom), max: 64)
         let ligne = LigneVersion(id: id, source: source, nom: nom, version: v, etat: .lue, remarque: nil)
         let dossiers = u.declare.filter { $0.hasSuffix("/") }.count
-        let fichiersDits = "\(u.fichiers.count) fichier\(u.fichiers.count > 1 ? "s" : "")"
-            + (dossiers > 0 ? ", dont \(dossiers) dossier\(dossiers > 1 ? "s" : "") déclaré\(dossiers > 1 ? "s" : "")" : "")
+        let nf = u.fichiers.count
+        let fichiers = nf > 1 ? L("\(nf) fichiers") : L("\(nf) fichier")
+        let dits = dossiers > 1 ? L("dont \(dossiers) dossiers déclarés") : L("dont \(dossiers) dossier déclaré")
+        let fichiersDits = dossiers > 0 ? "\(fichiers), \(dits)" : fichiers
         // Un widget intégré n'a PAS de contrat à lire : sa fiche n'en parle pas. Le thème Atelier a un FORMAT, comme tout thème.
         var lignesFiche: [FicheVersion.Ligne] = [
-            .init(libelle: "Source", valeur: estTheme
-                  ? "thème : celui de l'app, livré avec lui"
+            .init(libelle: L("Source"), valeur: estTheme
+                  ? L("thème : celui de l'app, livré avec lui")
                   : deLAtelier
-                  ? [u.origine.map { TextePlugin.assainir($0, max: 64) }, "installé par toi"].compactMap { $0 }.joined(separator: ", ")
-                  : "intégré : livré avec l'app, son code est celui de l'application"),
+                  ? [u.origine.map { TextePlugin.assainir($0, max: 64) }, L("installé par toi")].compactMap { $0 }.joined(separator: ", ")
+                  : L("intégré : livré avec l'app, son code est celui de l'application")),
         ]
         if estTheme {
-            lignesFiche.append(.init(libelle: "Format", valeur: "theme \(ThemeJetons.versionTheme) : ce que cette app lit d'un thème"))
+            lignesFiche.append(.init(libelle: L("Format"), valeur: L("theme \(ThemeJetons.versionTheme) : ce que cette app lit d'un thème")))
         }
         // Le jargon de la garde (V1.9 phase 2) : utile à qui développe, sous un dépliant fermé.
         let details: [FicheVersion.Ligne] = [
-            .init(libelle: "Sources gardées", valeur: fichiersDits),
-            .init(libelle: "Empreinte", valeur: String(u.empreinte.prefix(12))),
-            .init(libelle: "Garde", valeur: "un test échoue si ces fichiers changent sans que cette version monte"),
+            .init(libelle: L("Sources gardées"), valeur: fichiersDits),
+            .init(libelle: L("Empreinte"), valeur: String(u.empreinte.prefix(12))),
+            .init(libelle: L("Garde"), valeur: L("un test échoue si ces fichiers changent sans que cette version monte")),
         ]
         return (ligne, FicheVersion(id: id, nom: nom, source: source, version: v, etat: .lue, lignes: lignesFiche,
                                     details: details, phrases: []))
@@ -202,15 +204,15 @@ struct PlanVersions: Equatable, Sendable {
         let id = "plugin:\(premiere.pluginId)"
         let plan = PlanApprobationPlugin.calculer(premiere)
         let nom = TextePlugin.assainir(plan.nom, max: 64)
-        let origine = "plugin installé dans ton dossier des plugins"
+        let origine = L("plugin installé dans ton dossier des plugins")
         guard let m = premiere.manifeste else {
             // Un manifeste refusé : la phrase (celle du contrat, qui cite la version lue quand c'est elle la cause) est dite telle quelle.
-            let ligne = LigneVersion(id: id, source: .plugin, nom: nom, version: nil, etat: .refusee, remarque: "manifeste refusé",
+            let ligne = LigneVersion(id: id, source: .plugin, nom: nom, version: nil, etat: .refusee, remarque: L("manifeste refusé"),
                                      attention: true)
             let fiche = FicheVersion(
                 id: id, nom: nom, source: .plugin, version: nil, etat: .refusee,
-                lignes: [.init(libelle: "Source", valeur: origine),
-                         .init(libelle: "Dossier", valeur: TextePlugin.assainir(premiere.pluginId, max: 64))],
+                lignes: [.init(libelle: L("Source"), valeur: origine),
+                         .init(libelle: L("Dossier"), valeur: TextePlugin.assainir(premiere.pluginId, max: 64))],
                 details: [], phrases: plan.problemes)
             return (ligne, fiche)
         }
@@ -219,10 +221,12 @@ struct PlanVersions: Equatable, Sendable {
         var remarque: String? = plan.titreEtat
         var attention = false
         if let d = plan.descente {
-            remarque = "plus ancienne que ton accord (\(d.de))"
+            remarque = L("plus ancienne que ton accord (\(d.de))")
             attention = true
         } else if plan.etat == .suspendu {
-            remarque = "a changé depuis ton accord"
+            remarque = L("a changé depuis ton accord")
+            attention = true
+        } else if plan.etat == .retire {
             attention = true
         }
 
@@ -230,33 +234,33 @@ struct PlanVersions: Equatable, Sendable {
         // plugin à jour n'a rien à ajouter, un plugin jamais approuvé ou refusé n'a pas d'accord (l'état le dit déjà).
         let accord: String?
         switch premiere.approbation {
-        case .nonApprouve, .refuse:
+        case .nonApprouve, .refuse, .retire:
             accord = nil
         case .approuve, .desactive, .suspendu:
             if let notee = premiere.versionApprouvee.map({ TextePlugin.assainir($0, max: 64) }) {
                 accord = notee == version ? nil : notee
             } else {
-                accord = "non notée : un accord d'avant le suivi des versions"
+                accord = L("non notée : un accord d'avant le suivi des versions")
             }
         }
 
         var lignesFiche: [FicheVersion.Ligne] = [
-            .init(libelle: "Source", valeur: origine),
-            .init(libelle: "Contrat", valeur: "schema \(m.schema) : ce plugin parle le contrat \(m.schema) ; cette app lit jusqu'au schema \(versionContratPlugin)"),
+            .init(libelle: L("Source"), valeur: origine),
+            .init(libelle: L("Contrat"), valeur: L("schema \(m.schema) : ce plugin parle le contrat \(m.schema) ; cette app lit jusqu'au schema \(versionContratPlugin)")),
         ]
-        if let accord { lignesFiche.append(.init(libelle: "Version de ton accord", valeur: accord)) }
-        lignesFiche.append(.init(libelle: "État", valeur: plan.titreEtat))
-        lignesFiche.append(.init(libelle: "Dossier", valeur: TextePlugin.assainir(premiere.pluginId, max: 64)))
+        if let accord { lignesFiche.append(.init(libelle: L("Version de ton accord"), valeur: accord)) }
+        lignesFiche.append(.init(libelle: L("État"), valeur: plan.titreEtat))
+        lignesFiche.append(.init(libelle: L("Dossier"), valeur: TextePlugin.assainir(premiere.pluginId, max: 64)))
         // Les exemplaires : la version du plugin installée quand ils ont été réglés (`version_posee`), et ceux qu'une version plus
         // récente a écrits, fermés par le Dashboard.
         for e in groupe {
             let x = e.exemplaire
             if x.versionPosee == nil && x.id == ExemplairePlugin.principal && x.nom.isEmpty { continue }
-            let note = x.versionPosee.map { "réglé avec la version \(TextePlugin.assainir($0, max: 64))" } ?? "sans note de version"
-            lignesFiche.append(.init(libelle: "Exemplaire « \(TextePlugin.assainir(x.nomAffiche, max: 40)) »", valeur: note))
+            let note = x.versionPosee.map { L("réglé avec la version \(TextePlugin.assainir($0, max: 64))") } ?? L("sans note de version")
+            lignesFiche.append(.init(libelle: L("Exemplaire « \(TextePlugin.assainir(x.nomAffiche, max: 40)) »"), valeur: note))
             if let p = e.etatExemplaire.phraseDeVersion(nomExemplaire: TextePlugin.assainir(x.nomAffiche, max: 40)) {
                 phrases.append(p)
-                remarque = "un exemplaire est plus récent que le plugin"
+                remarque = L("un exemplaire est plus récent que le plugin")
                 attention = true
             }
         }
@@ -274,8 +278,8 @@ struct PlanVersions: Equatable, Sendable {
         case .gabarit(let g):
             let nom = TextePlugin.assainir(g.nom, max: 64)
             return fichierLu(id: id, source: .gabarit, nom: nom, fichier: fichier, version: g.version,
-                             origine: "gabarit : un fichier de ton dossier des gabarits de musique",
-                             format: "schema \(GabaritMusique.version) : ce que cette app lit d'un gabarit", cle: "à la racine du fichier")
+                             origine: L("gabarit : un fichier de ton dossier des gabarits de musique"),
+                             format: L("schema \(GabaritMusique.version) : ce que cette app lit d'un gabarit"), cle: L("à la racine du fichier"))
         case .refuse(let phrase):
             return fichierRefuse(id: id, source: .gabarit, nom: TextePlugin.assainir(e.id, max: 64), fichier: fichier, phrase: phrase)
         }
@@ -290,9 +294,9 @@ struct PlanVersions: Equatable, Sendable {
         case .theme(let t):
             let nom = TextePlugin.assainir(t.nom, max: 64)
             return fichierLu(id: id, source: .theme, nom: nom, fichier: fichier, version: t.version,
-                             origine: "thème : un fichier de ton dossier des thèmes",
-                             format: "theme \(ThemeJetons.versionTheme) : ce que cette app lit d'un thème",
-                             cle: "dans « $extensions » → « fr.atelier-sam.dashboard »")
+                             origine: L("thème : un fichier de ton dossier des thèmes"),
+                             format: L("theme \(ThemeJetons.versionTheme) : ce que cette app lit d'un thème"),
+                             cle: L("dans « $extensions » → « fr.atelier-sam.dashboard »"))
         case .refuse(let phrase):
             return fichierRefuse(id: id, source: .theme, nom: TextePlugin.assainir(e.id, max: 64), fichier: fichier, phrase: phrase)
         }
@@ -307,12 +311,12 @@ struct PlanVersions: Equatable, Sendable {
         let ligne = LigneVersion(id: id, source: source, nom: nom, version: v, etat: etat, remarque: fichier)
         var phrases: [String] = []
         if v == nil {
-            phrases.append("Ce fichier ne dit pas sa version : il est « non versionné ». Écris `\"version\": \"1.0.0\"` \(cle) pour la dire.")
+            phrases.append(L("Ce fichier ne dit pas sa version : il est « non versionné ». Écris `\"version\": \"1.0.0\"` \(cle) pour la dire."))
         }
         let lignes: [FicheVersion.Ligne] = [
-            .init(libelle: "Source", valeur: origine),
-            .init(libelle: "Format", valeur: format),
-            .init(libelle: "Fichier", valeur: fichier),
+            .init(libelle: L("Source"), valeur: origine),
+            .init(libelle: L("Format"), valeur: format),
+            .init(libelle: L("Fichier"), valeur: fichier),
         ]
         return (ligne, FicheVersion(id: id, nom: nom, source: source, version: v, etat: etat, lignes: lignes,
                                     details: [], phrases: phrases))
@@ -322,11 +326,11 @@ struct PlanVersions: Equatable, Sendable {
     /// la liste dit seulement « refusé ».
     private static func fichierRefuse(id: String, source: SourceUnite, nom: String, fichier: String,
                                       phrase: String) -> (LigneVersion, FicheVersion) {
-        let ligne = LigneVersion(id: id, source: source, nom: nom, version: nil, etat: .refusee, remarque: "refusé · \(fichier)",
+        let ligne = LigneVersion(id: id, source: source, nom: nom, version: nil, etat: .refusee, remarque: L("refusé · \(fichier)"),
                                  attention: true)
         let lignes: [FicheVersion.Ligne] = [
-            .init(libelle: "Source", valeur: "\(source.libelle) : un fichier de ton dossier"),
-            .init(libelle: "Fichier", valeur: fichier),
+            .init(libelle: L("Source"), valeur: L("\(source.libelle) : un fichier de ton dossier")),
+            .init(libelle: L("Fichier"), valeur: fichier),
         ]
         return (ligne, FicheVersion(id: id, nom: nom, source: source, version: nil, etat: .refusee, lignes: lignes,
                                     details: [], phrases: [TextePlugin.assainir(phrase, max: 400)]))

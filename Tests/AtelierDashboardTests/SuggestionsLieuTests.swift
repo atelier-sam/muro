@@ -17,11 +17,6 @@ private func lieuTrouve(_ nom: String, _ i: Int, precision: String = "Lozère, F
 
 private let troisLieux: [GeocodageMeteo.LieuTrouve] = (0..<3).map { lieuTrouve("Saint-Martin", $0) }
 
-/// Une réponse d'Open-Meteo pour le nom cherché, au format documenté.
-private func corps(_ nom: String) -> Data {
-    Data(#"{"results":[{"id":1,"name":"\#(nom)","latitude":45.75,"longitude":4.85,"timezone":"Europe/Paris","country":"France"}]}"#.utf8)
-}
-
 /// La porte de position, en double : elle rend ce qu'on lui dit, et peut rester suspendue (« en cours ») jusqu'à `relacher`.
 @MainActor
 final class PositionFictive: FournisseurPosition {
@@ -115,9 +110,6 @@ final class SuggestionsLieuTests: XCTestCase {
         let d = try XCTUnwrap(s.saisir("Saint"))
         s.recevoir(.lieux((0..<9).map { lieuTrouve("Saint", $0) }), pour: d)
         XCTAssertEqual(s.lieux.count, 6)
-        let url = try XCTUnwrap(GeocodageMeteo.requete("Saint")?.url)
-        let q = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(q.queryItems?.first { $0.name == "count" }?.value, "6", "le service n'en envoie pas plus")
     }
 
     func testLeClavierDesigneChoisitEtFerme() throws {
@@ -180,14 +172,12 @@ final class SuggestionsLieuTests: XCTestCase {
     /// double ignore l'annulation (comme une requête déjà partie) : seul le jeton la jette.
     @MainActor
     func testUneReponseEnRetardNeRemplaceJamaisLaRechercheCourante() async throws {
-        let lecteur: GeocodageMeteo.Lecteur = { req in
-            let nom = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "name" }?.value ?? ""
+        let geocodage = GeocodageMeteo(aide: "") { nom in
             // Le sommeil n'est pas interrompu par l'annulation (`try?`) : la réponse part quand même.
             try? await Task.sleep(for: .milliseconds(nom == "Lyo" ? 80 : 400))
-            return (corps(nom == "Lyo" ? "Lyonnais périmé" : "Lyon"),
-                    HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            return .lieux([lieuTrouve(nom == "Lyo" ? "Lyonnais périmé" : "Lyon", 0)])
         }
-        let r = RechercheLieuModele(geocodage: GeocodageMeteo(lire: lecteur), attente: .zero)
+        let r = RechercheLieuModele(geocodage: geocodage, attente: .zero)
         r.saisir("Lyo")
         try await Task.sleep(for: .milliseconds(20))   // « Lyo » est en vol
         r.saisir("Lyon")
@@ -199,9 +189,7 @@ final class SuggestionsLieuTests: XCTestCase {
 
     @MainActor
     func testLeClavierPasseParLePilote() async {
-        let r = RechercheLieuModele(geocodage: GeocodageMeteo(lire: { req in
-            (corps("Lyon"), HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-        }), attente: .zero)
+        let r = RechercheLieuModele(geocodage: GeocodageMeteo(aide: "") { _ in .lieux([lieuTrouve("Lyon", 0)]) }, attente: .zero)
         r.saisir("Lyon")
         await r.attendre()
         XCTAssertEqual(r.touche(.bas), .gere)

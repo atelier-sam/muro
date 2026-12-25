@@ -35,7 +35,7 @@ enum PlanAppuiLong {
         guard point.x.isFinite, point.y.isFinite else { return nil }
         return placements.first { pl in
             let mesure = cartes[pl.ref.cle].flatMap { $0.isNull || $0.isInfinite || $0.isEmpty ? nil : $0 }
-            return (mesure ?? geometrie.cadre(pl.forme, colonne: pl.colonne, ligne: pl.ligne)).contains(point)
+            return (mesure ?? geometrie.cadre(pl)).contains(point)
         }?.ref
     }
 
@@ -56,10 +56,17 @@ enum PlanAppuiLong {
         return CGPoint(x: (pointFenetre.x - canevas.minX) / echelle, y: (pointFenetre.y - canevas.minY) / echelle)
     }
 
+    /// Où l'éditeur des cases (à la forme de la référence) tombe dans la fenêtre : le plus grand possible, centré dans le canevas.
+    static func cadreEditeur(dans canevas: CGRect) -> CGRect {
+        let mur = RepereCanevas.mur
+        let e = min(canevas.width / mur.width, canevas.height / mur.height)
+        return CGRect(x: canevas.midX - mur.width * e / 2, y: canevas.midY - mur.height * e / 2, width: mur.width * e, height: mur.height * e)
+    }
+
     /// La carte sous l'appui : au point APPUYÉ quand la grille est mesurée, au dernier survol sinon (appoint).
-    static func carteDepuisLaFenetre(_ appui: AppuiSurLeMur, canevas: CGRect, placements: [Placement],
+    static func carteDepuisLaFenetre(_ appui: AppuiSurLeMur, canevas: CGRect, taille: CGSize = RepereCanevas.mur, placements: [Placement],
                                      geometrie: GeometrieGrille = .mur) -> WidgetRef? {
-        let point = appui.grille.flatMap { pointDansLaGrille(appui.pointFenetre, canevas: canevas, grille: $0) } ?? appui.survol
+        let point = appui.grille.flatMap { pointDansLaGrille(appui.pointFenetre, canevas: canevas, grille: $0, taille: taille) } ?? appui.survol
         return point.flatMap { carteSous($0, placements: placements, cartes: appui.cartes, geometrie: geometrie) }
     }
 

@@ -47,7 +47,7 @@ final class ModeleVisibiliteServices {
             let releve = try await depot.lire()
             lignes = Self.trier(releve.lignes)
             depuisLaCopieLocale = releve.depuisLaCopieLocale
-            phrase = releve.raison.map { "\($0) La liste vient de la copie locale : elle se lit, elle ne se modifie pas." }
+            phrase = releve.raison.map { L("\($0) La liste vient de la copie locale : elle se lit, elle ne se modifie pas.") }
         } catch {
             lignes = []
             depuisLaCopieLocale = false

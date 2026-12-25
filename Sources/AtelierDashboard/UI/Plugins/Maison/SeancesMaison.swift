@@ -10,9 +10,9 @@ import MonitorEngine
 // RÈGLE DE MOUVEMENT : chaque mutation passe par `Mouvement.changer(jeton)` (un geste animé) ou, pour le doigt qui tire un
 // remplissage, par `Mouvement.sec(raison:)` : le remplissage suit le doigt SANS retard, le ressort ne joue qu'au relâcher.
 
-/// Comment une tuile envoie une commande : son identifiant et la valeur brute du geste (`nil` pour un bouton). Rend le verdict
-/// du modèle (filtre refait au toucher, une requête, plugin relu).
-typealias EnvoiCommandeMaison = @MainActor (_ commande: String, _ geste: Double?) async -> ModelePlugins.VerdictCommande
+/// Comment une tuile envoie une commande : son identifiant, la valeur brute du geste (`nil` pour un bouton) et l'entité de
+/// l'élément touché (`nil` s'il n'en dit pas). Rend le verdict du modèle (filtre refait au toucher, une requête, plugin relu).
+typealias EnvoiCommandeMaison = @MainActor (_ commande: String, _ geste: Double?, _ entite: String?) async -> ModelePlugins.VerdictCommande
 
 // MARK: - L'envoi
 
@@ -23,6 +23,8 @@ final class EnvoyeurMaison {
     let etat: EtatMaison
     private let envoyer: EnvoiCommandeMaison
     private var enVol = Set<String>()
+    /// L'app demandera-t-elle elle-même confirmation pour cette commande sur cette entité (`ModelePlugins.demandera`) ?
+    var lHoteDemandera: @MainActor (_ commande: String, _ entite: String?) -> Bool = { _, _ in false }
 
     init(etat: EtatMaison, envoyer: @escaping EnvoiCommandeMaison) {
         self.etat = etat
@@ -36,11 +38,11 @@ final class EnvoyeurMaison {
     /// Envoie UNE fois ; `true` = le serveur a répondu 2xx.
     /// `surcharge` : la clé de la valeur demandée d'un contrôle d'accessoire (`ValeurDemandee.cle`) ; `nil` = celle de l'élément.
     @discardableResult
-    func lancer(id: String, commande: String, geste: Double?, surcharge: String? = nil) async -> Bool {
+    func lancer(id: String, entite: String?, commande: String, geste: Double?, surcharge: String? = nil) async -> Bool {
         let cle = "\(id)|\(commande)"
         enVol.insert(cle)
         defer { enVol.remove(cle) }
-        let verdict = await envoyer(commande, geste)
+        let verdict = await envoyer(commande, geste, entite)
         switch verdict {
         case .envoyee:
             etat.confirmer(id: id, cle: surcharge)
@@ -50,6 +52,10 @@ final class EnvoyeurMaison {
                 etat.purgerLesPerimees()
             }
             return true
+        case .annulee:
+            // La personne vient de dire non : la valeur d'avant revient au ressort, sans secousse ni phrase.
+            Mouvement.changer(.carte) { etat.annuler(id: surcharge ?? id) }
+            return false
         case .refusee, .echec:
             // Le retour de la valeur d'avant est un ressort (`carte`) ; la secousse a sa propre transaction (`SecousseModifier`).
             Mouvement.changer(.carte) { etat.echouer(id: id, cle: surcharge, phrase: verdict.phrase ?? L("La commande n'a pas abouti.")) }
@@ -137,6 +143,9 @@ final class RelaisMaison {
 final class SeanceNiveau {
     private(set) var geste: GesteVariateur
     let id: String
+    /// L'entité de l'élément DESSINÉ quand la séance est née : c'est elle qui part, quoi que dise une réponse arrivée depuis.
+    /// Une tuile dont l'entité change a une autre identité (`MaisonVue`), donc une autre séance.
+    let entite: String?
     let volet: Bool
 
     @ObservationIgnored private var envoi = EnvoiUnique<Int>()
@@ -149,8 +158,9 @@ final class SeanceNiveau {
     @ObservationIgnored private var niveau = 0
     @ObservationIgnored private var doigtPose = false
 
-    init(id: String, hauteur: Double, pas: Int, niveau: Int, volet: Bool, envoyeur: EnvoyeurMaison) {
+    init(id: String, entite: String?, hauteur: Double, pas: Int, niveau: Int, volet: Bool, envoyeur: EnvoyeurMaison) {
         self.id = id
+        self.entite = entite
         self.volet = volet
         self.envoyeur = envoyeur
         self.etat = envoyeur.etat
@@ -290,13 +300,13 @@ final class SeanceNiveau {
             Mouvement.changer(.carte) {
                 etat.demander(volet ? .niveau(cible ? 100 : 0) : .allume(cible), pour: id, epoque: epoque)
             }
-            Task { await envoyeur.lancer(id: id, commande: cmd, geste: nil) }
+            Task { await envoyeur.lancer(id: id, entite: entite, commande: cmd, geste: nil) }
         } else if let cmd = reglerCommande {
             // Pas de bouton de bascule : on règle au plein, ou à zéro.
             let n = cible ? (niveau > 0 ? niveau : 100) : 0
             guard envoyeur.estLibre(id, cmd) else { return }
             Mouvement.changer(.carte) { etat.demander(.niveau(n), pour: id, epoque: epoque) }
-            Task { await envoyeur.lancer(id: id, commande: cmd, geste: Double(n)) }
+            Task { await envoyeur.lancer(id: id, entite: entite, commande: cmd, geste: Double(n)) }
         }
     }
 
@@ -312,7 +322,7 @@ final class SeanceNiveau {
     private func boucle(commande: String, premier: Int) async {
         var suivant: Int? = premier
         while let n = suivant {
-            let ok = await envoyeur.lancer(id: id, commande: commande, geste: Double(n))
+            let ok = await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: Double(n))
             if !ok {
                 // Un échec vide l'attente : la valeur d'avant est celle du plugin, la lampe n'en repart pas.
                 _ = envoi.terminer()
@@ -331,11 +341,15 @@ final class SeanceNiveau {
 @MainActor
 final class SeanceBouton {
     let id: String
+    /// L'entité de l'élément DESSINÉ quand la séance est née : c'est elle qui part, quoi que dise une réponse arrivée depuis.
+    /// Une tuile dont l'entité change a une autre identité (`MaisonVue`), donc une autre séance.
+    let entite: String?
     private let etat: EtatMaison
     private let envoyeur: EnvoyeurMaison
 
-    init(id: String, envoyeur: EnvoyeurMaison) {
+    init(id: String, entite: String?, envoyeur: EnvoyeurMaison) {
         self.id = id
+        self.entite = entite
         self.envoyeur = envoyeur
         self.etat = envoyeur.etat
     }
@@ -344,7 +358,7 @@ final class SeanceBouton {
     func basculer(commande: String, allume: Bool, epoque: Int) {
         guard envoyeur.estLibre(id, commande) else { return }
         Mouvement.changer(.petit) { etat.demander(.allume(!allume), pour: id, epoque: epoque) }
-        Task { await envoyeur.lancer(id: id, commande: commande, geste: nil) }
+        Task { await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: nil) }
     }
 
     /// Le bouton d'une scène : l'onde part du point touché, l'ancienne scène se vide, UN ressort pour les deux (`carte`).
@@ -358,7 +372,7 @@ final class SeanceBouton {
         // `lancer` ne rende la main. Une scène qui échoue n'a rien changé : son relevé se ferme.
         etat.sceneLancee(id: id, commande: commande)
         Task { [etat, id] in
-            if await envoyeur.lancer(id: id, commande: commande, geste: nil) == false { etat.sceneEchouee(id: id, commande: commande) }
+            if await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: nil) == false { etat.sceneEchouee(id: id, commande: commande) }
         }
     }
 }
@@ -371,6 +385,9 @@ final class SeanceBouton {
 @MainActor @Observable
 final class SeanceConsigne {
     let id: String
+    /// L'entité de l'élément DESSINÉ quand la séance est née : c'est elle qui part, quoi que dise une réponse arrivée depuis.
+    /// Une tuile dont l'entité change a une autre identité (`MaisonVue`), donc une autre séance.
+    let entite: String?
     @ObservationIgnored private var envoi = EnvoiUnique<Double>()
     @ObservationIgnored private let etat: EtatMaison
     @ObservationIgnored private let envoyeur: EnvoyeurMaison
@@ -381,8 +398,9 @@ final class SeanceConsigne {
     /// Le calme d'appuis avant l'envoi : le même que celui de la molette d'une lampe.
     static let calme: Duration = .milliseconds(Int(GesteVariateur.calmeClavier * 1000))
 
-    init(id: String, envoyeur: EnvoyeurMaison) {
+    init(id: String, entite: String?, envoyeur: EnvoyeurMaison) {
         self.id = id
+        self.entite = entite
         self.envoyeur = envoyeur
         self.etat = envoyeur.etat
     }
@@ -413,7 +431,7 @@ final class SeanceConsigne {
     private func boucle(commande: String, premier: Double) async {
         var suivant: Double? = premier
         while let v = suivant {
-            let ok = await envoyeur.lancer(id: id, commande: commande, geste: v)
+            let ok = await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: v)
             if !ok {
                 // `lancer` a déjà rendu la valeur d'avant (ressort `carte`) ; l'attente est vidée.
                 envoi = EnvoiUnique<Double>()
@@ -432,6 +450,9 @@ final class SeanceConsigne {
 @MainActor @Observable
 final class SeanceAccessoire {
     let id: String
+    /// L'entité de l'élément DESSINÉ quand la séance est née : c'est elle qui part, quoi que dise une réponse arrivée depuis.
+    /// Une tuile dont l'entité change a une autre identité (`MaisonVue`), donc une autre séance.
+    let entite: String?
     /// L'action armée (« Confirmer ? »), à relire par la vue.
     private(set) var confirmation = PlanAccessoire.Confirmation()
     /// La valeur que le doigt montre sur le curseur de chaque commande, tant qu'il le tient.
@@ -442,8 +463,9 @@ final class SeanceAccessoire {
     @ObservationIgnored private let envoyeur: EnvoyeurMaison
     @ObservationIgnored private var epoque = 0
 
-    init(id: String, envoyeur: EnvoyeurMaison) {
+    init(id: String, entite: String?, envoyeur: EnvoyeurMaison) {
         self.id = id
+        self.entite = entite
         self.envoyeur = envoyeur
         self.etat = envoyeur.etat
     }
@@ -458,7 +480,7 @@ final class SeanceAccessoire {
         let demande = ValeurDemandee.controle(commande: commande, .bascule(!actif))
         Mouvement.changer(.petit) { etat.demander(demande, pour: id, epoque: epoque) }
         let cle = demande.cle(pour: id)
-        Task { await envoyeur.lancer(id: id, commande: commande, geste: nil, surcharge: cle) }
+        Task { await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: nil, surcharge: cle) }
     }
 
     /// Une option du choix : elle devient la choisie tout de suite (fondu court), la requête part UNE fois.
@@ -467,7 +489,7 @@ final class SeanceAccessoire {
         let demande = ValeurDemandee.controle(commande: commande, .choix)
         Mouvement.changer(.fonduCourt) { etat.demander(demande, pour: id, epoque: epoque) }
         let cle = demande.cle(pour: id)
-        Task { await envoyeur.lancer(id: id, commande: commande, geste: nil, surcharge: cle) }
+        Task { await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: nil, surcharge: cle) }
     }
 
     // MARK: Valeur bornée
@@ -506,7 +528,7 @@ final class SeanceAccessoire {
         var suivant: Double? = premier
         let cle = ValeurDemandee.controle(commande: commande, .valeur(premier)).cle(pour: id)
         while let v = suivant {
-            let ok = await envoyeur.lancer(id: id, commande: commande, geste: v, surcharge: cle)
+            let ok = await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: v, surcharge: cle)
             if !ok {
                 // `lancer` a déjà rendu la valeur d'avant ; l'attente est vidée.
                 envois[commande] = EnvoiUnique<Double>()
@@ -524,10 +546,11 @@ final class SeanceAccessoire {
     /// second, dans les `delai` secondes et sur le même bouton, l'envoie.
     func toucherAction(commande: String, confirmer: Bool, maintenant: Date = Date()) {
         var c = confirmation
-        let decision = c.toucher(commande: commande, confirmer: confirmer, maintenant: maintenant)
+        // Une seule question par geste : quand l'app pose la sienne, celle du plugin s'efface.
+        let decision = c.toucher(commande: commande, confirmer: confirmer && !envoyeur.lHoteDemandera(commande, entite), maintenant: maintenant)
         Mouvement.changer(.petit) { confirmation = c }
         guard decision == .envoyer, envoyeur.estLibre(id, commande) else { return }
-        Task { await envoyeur.lancer(id: id, commande: commande, geste: nil, surcharge: nil) }
+        Task { await envoyeur.lancer(id: id, entite: entite, commande: commande, geste: nil, surcharge: nil) }
     }
 
     /// Le silence a désarmé l'action (réveil à `Confirmation.echeance`).

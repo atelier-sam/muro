@@ -70,6 +70,9 @@ public enum ChangementPlugin: Equatable, Sendable {
     case versionChangee(de: String, a: String)
     /// V1.9 : la version est PLUS ANCIENNE que celle approuvée. Le registre refuse de l'approuver sans le geste explicite.
     case versionDescend(de: String, a: String)
+    /// Rien n'a changé dans le plugin : il déclarait DÉJÀ des lectures (`lectures`) que l'app d'alors ignorait, donc que l'écran
+    /// d'approbation n'a jamais montrées (`CapacitesPlugin.formatDesLectures`).
+    case lecturesJamaisMontrees
 
     public var estUneDescente: Bool {
         if case .versionDescend = self { return true }
@@ -79,15 +82,17 @@ public enum ChangementPlugin: Equatable, Sendable {
     public var phrase: String {
         func nom(_ c: String) -> String { (c as NSString).lastPathComponent }
         switch self {
-        case .versionChangee(let de, let a): return "La version est passée de \(de) à \(a)."
+        case .versionChangee(let de, let a): return L("La version est passée de \(de) à \(a).")
         case .versionDescend(let de, let a):
-            return "Version plus ancienne que celle que tu avais approuvée (\(de) → \(a)). L'approuver demande un geste à part."
-        case .manifeste: return "Le manifeste (plugin.json) a changé."
-        case .fichierModifie(let c): return "« \(nom(c)) » a changé depuis l'approbation (\(c))."
-        case .fichierAjoute(let c): return "« \(nom(c)) » est maintenant lu par le plugin (\(c))."
-        case .fichierRetire(let c): return "« \(nom(c)) » n'est plus lu par le plugin (\(c))."
-        case .fichierIllisible(let c, let r): return "« \(nom(c)) » ne peut plus être lu : \(r) (\(c))."
+            return L("Version plus ancienne que celle que tu avais approuvée (\(de) → \(a)). L'approuver demande un geste à part.")
+        case .manifeste: return L("Sa description technique a changé.")
+        case .fichierModifie(let c): return L("« \(nom(c)) » a changé depuis l'approbation (\(c)).")
+        case .fichierAjoute(let c): return L("« \(nom(c)) » est maintenant lu par le plugin (\(c)).")
+        case .fichierRetire(let c): return L("« \(nom(c)) » n'est plus lu par le plugin (\(c)).")
+        case .fichierIllisible(let c, let r): return L("« \(nom(c)) » ne peut plus être lu : \(r) (\(c)).")
         case .incalculable(let phrase): return phrase
+        case .lecturesJamaisMontrees:
+            return L("Ce plugin demande des lectures que l'app ne savait pas montrer quand tu l'as approuvé : relis-les.")
         }
     }
 }

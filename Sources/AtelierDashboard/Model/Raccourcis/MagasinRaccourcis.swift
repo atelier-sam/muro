@@ -87,7 +87,7 @@ struct FichierRaccourcis: Codable, Equatable, Sendable {
 
     static func raison(_ erreur: Error) -> String {
         if let e = erreur as? ErreurActionRaccourci { return e.phrase }
-        if case DecodingError.keyNotFound(let cle, _) = erreur { return "il manque « \(cle.stringValue) »" }
+        if case DecodingError.keyNotFound(let cle, _) = erreur { return L("il manque « \(cle.stringValue) »") }
         if case DecodingError.typeMismatch(_, let ctx) = erreur { return ctx.debugDescription }
         if case DecodingError.dataCorrupted(let ctx) = erreur { return ctx.debugDescription }
         return erreur.localizedDescription
@@ -181,10 +181,10 @@ struct MagasinRaccourcis: Sendable {
         guard FileManager.default.fileExists(atPath: fichier.path) else { return (.absent, []) }
         let donnees: Data
         do { donnees = try Data(contentsOf: fichier) } catch {
-            return (.illisible(raison: "lecture impossible (\(error.localizedDescription))"), [])
+            return (.illisible(raison: L("lecture impossible (\(error.localizedDescription))")), [])
         }
         guard let version = Self.versionEcrite(donnees) else {
-            return (.illisible(raison: "il manque « version »"), [])
+            return (.illisible(raison: L("il manque « version »")), [])
         }
         let collecteur = FichierRaccourcis.Collecteur()
         let decodeur = JSONDecoder()
@@ -199,9 +199,9 @@ struct MagasinRaccourcis: Sendable {
                 let lu = try decodeur.decode(FichierRaccourcis.self, from: donnees)
                 return (.lu(raccourcis: lu.raccourcis, avertissements: collecteur.phrases, migre: false), lu.migrations)
             case let v where v > FichierRaccourcis.versionCourante:
-                return (.illisible(raison: "version \(v) du fichier, plus récente que cette app (\(FichierRaccourcis.versionCourante))"), [])
+                return (.illisible(raison: L("version \(v) du fichier, plus récente que cette app (\(FichierRaccourcis.versionCourante))")), [])
             default:
-                return (.illisible(raison: "version \(version) du fichier inconnue"), [])
+                return (.illisible(raison: L("version \(version) du fichier inconnue")), [])
             }
         } catch {
             return (.illisible(raison: FichierRaccourcis.raison(error)), [])

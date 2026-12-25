@@ -18,7 +18,7 @@ enum DuplicationTheme {
     static func nom(depuis nom: String, pris: [String]) -> String {
         let occupes = Set(pris.map(replie))
         func candidat(_ n: Int) -> String {
-            let suffixe = n == 1 ? " (copie)" : " (copie \(n))"
+            let suffixe = n == 1 ? L(" (copie)") : L(" (copie \(n))")
             let base = String(nom.prefix(ThemeJetons.borneNom - suffixe.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             return base + suffixe
         }

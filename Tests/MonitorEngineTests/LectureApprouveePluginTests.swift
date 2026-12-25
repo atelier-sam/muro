@@ -81,7 +81,7 @@ struct LectureApprouveePluginTests {
         try Data(texte.utf8).write(to: manifeste)
         r = await LecteurPlugin.lireApprouve(p.redecouvert(), approbations: p.registre, home: p.banc.racine.path)
         guard case .failure(.nonLancable(let suspendu)) = r else { Issue.record("suspendu : \(r)"); return }
-        #expect(suspendu.contains("suspendu") && suspendu.contains("manifeste"))
+        #expect(suspendu.contains("suspendu") && suspendu.contains("Sa description technique a changé."))
 
         // Refusé.
         try p.registre.refuser(id: p.id, manifeste: p.registre.etat(de: p.redecouvert()).empreinte!.manifeste, leEpoch: 1)

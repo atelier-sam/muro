@@ -1,11 +1,12 @@
+import AppKit
 import SwiftUI
 import MonitorEngine
 
 // Réglages d'un plugin > Météo > Lieu (P3, décision « unités en modules » du 30/11) : la ville dont le mur montre la météo.
 //
 // Fichier de l'unité météo (publique : il part avec un Dashboard publié). Deux façons de choisir le lieu (1/12) :
-//  - par son NOM : des suggestions pendant la frappe (`RechercheLieuModele` → `SuggestionsLieu`, géocodage d'Open-Meteo, sans
-//    compte) ; un clic, ou ↑ ↓ puis Entrée, choisit ; Échap ferme la liste ;
+//  - par son NOM : des suggestions pendant la frappe (`RechercheLieuModele` → `SuggestionsLieu`, par la recherche du
+//    produit) ; un clic, ou ↑ ↓ puis Entrée, choisit ; Échap ferme la liste ;
 //  - par la POSITION du Mac (« Utiliser ma position », `PositionLieuModele`, une demande unique à CoreLocation).
 // Le lieu choisi s'écrit dans les réglages (`SettingsStore.lieuMeteo`) et le mur relit la météo de ce lieu au tour suivant. Sans
 // lieu, la page le dit : la météo n'est pas affichée (jamais une ville devinée).
@@ -22,6 +23,8 @@ struct ReglagesMeteoVue: View {
     @State private var position: PositionLieuModele
     @State private var texte: String
     @Environment(\.jetonsReglages) private var j
+    /// Ce que les licences des données demandent de dire ; vide pour un fournisseur qui ne le demande pas.
+    private let credits = ProduitDashboard.meteo.credits
 
     /// - `recherche`, `position` : imposées par les captures (un géocodage, une position FICTIFS) ; nil = celles de l'app.
     init(settings: SettingsStore, recherche: RechercheLieuModele? = nil, position: PositionLieuModele? = nil) {
@@ -68,7 +71,7 @@ struct ReglagesMeteoVue: View {
                 }
                 LigneReglage {
                     NomSousReglage(nom: settings.lieuMeteo == nil ? L("Choisir un lieu") : L("Changer de lieu"),
-                                   sous: L("Le nom d'une ville, cherché chez Open-Meteo (sans compte)."))
+                                   sous: recherche.aide)
                 } droite: {
                     ChampReglage(indication: L("Ville"), texte: $texte, largeur: 220) { _ = toucher(.entree) }
                         // ↑ ↓ et Échap ne concernent la liste que lorsqu'elle est là : sinon la touche reste au champ (`.ignored`).
@@ -98,6 +101,23 @@ struct ReglagesMeteoVue: View {
                         ProblemeReglage(texte: phrase, dansCarte: true)
                     } else {
                         NoteReglage(texte: phrase, dansCarte: true)
+                    }
+                }
+            }
+            if !credits.isEmpty {
+                CarteReglages {
+                    EtiquetteReglage(titre: L("D'où viennent les données"))
+                    ForEach(Array(credits.enumerated()), id: \.element.id) { i, credit in
+                        LigneReglage(premiere: i == 0) {
+                            NomSousReglage(nom: credit.phrase, sous: nil)
+                        } droite: {
+                            HStack(spacing: 8) {
+                                ForEach(credit.liens, id: \.adresse) { lien in
+                                    BoutonReglage(titre: lien.titre) { NSWorkspace.shared.open(lien.adresse) }
+                                }
+                            }
+                        }
+                        .reglage("meteo.credit")
                     }
                 }
             }

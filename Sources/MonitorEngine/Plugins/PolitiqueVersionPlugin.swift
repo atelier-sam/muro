@@ -96,9 +96,12 @@ public enum ErreurApprobation: Error, Equatable, Sendable {
     /// La version que la personne s'apprête à approuver est plus ancienne que celle qu'elle avait approuvée, et elle
     /// n'a pas fait le geste explicite qui l'accepte.
     case versionDescend(approuvee: String, courante: String)
+    /// La bibliothèque a retiré cette version : aucun geste ne l'approuve.
+    case versionRetiree(ArretPlugin)
 
     public var phrase: String {
         switch self {
+        case .versionRetiree(let a): a.phrase
         case .versionDescend(let a, let c):
             "La version \(c) est plus ancienne que la \(a) que tu avais approuvée : rien n'est approuvé. "
                 + "Pour revenir en arrière, coche « J'accepte une version plus ancienne » puis approuve."

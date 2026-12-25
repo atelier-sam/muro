@@ -4,8 +4,9 @@
 // qu'elle connaît (allumer une lampe, relancer un service). Deux temps, séparés pour être jugés l'un sans l'autre :
 //
 //  - `preparer` forme la requête de CET exemplaire, sans réseau : adresse (gabarits remplis, site jugé), corps (valeurs
-//    de l'exemplaire, jamais rien d'une réponse de plugin), en-têtes (le jeton n'est lu au trousseau qu'APRÈS le
-//    jugement du site, comme pour une lecture : `JetonsPlugin.entetes`, une seule primitive) ;
+//    de l'exemplaire ; de la réponse du plugin, seulement l'ENTITÉ de l'élément touché, si la commande déclare sa famille),
+//    en-têtes (le jeton n'est lu au trousseau qu'APRÈS le jugement du site et du protocole, comme pour une lecture :
+//    `JetonsPlugin.entetes`, une seule primitive) ;
 //  - `executer` l'envoie sur la session PARTAGÉE des sondes (ni cookie, ni cache, ni identifiants, redirections
 //    refusées : un `POST` suivi vers un autre site y emporterait son corps et son jeton), une seule fois, avec une
 //    échéance TOTALE de 10 s. Le verdict est le CODE de la réponse, rien d'autre : le corps n'est jamais lu, et rien de
@@ -37,6 +38,16 @@ public enum EchecCommande: Error, Equatable, Sendable {
     case valeurManquante
     /// Le geste ne donne pas un nombre lisible (infini, pas un nombre) : rien n'est envoyé.
     case valeurIllisible
+    /// La commande pilote l'élément touché, et le geste n'en désigne aucun (l'élément ne dit pas son entité).
+    case elementManquant
+    /// L'entité de l'élément touché est mal formée, ou d'une famille que la commande ne déclare pas.
+    case elementRefuse
+    /// L'élément touché n'est plus celui que l'exemplaire affiche (une réponse est arrivée entre le dessin et le toucher).
+    case elementChange
+    /// Une fois rempli, le corps désigne un autre appareil que celui qu'on touche (un réglage vaut « lock.entree »).
+    case autreCible
+    /// Une confirmation attend déjà la réponse de la personne : une seule question à la fois.
+    case confirmationEnCours
     /// Le jeton ou un en-tête ne se forme pas : rien n'est envoyé.
     case jeton(EchecJeton)
     /// Le serveur a répondu autre chose que 2xx.
@@ -59,6 +70,11 @@ public enum EchecCommande: Error, Equatable, Sendable {
         case .corpsTropGros: "Le corps de la commande, une fois rempli, dépasse \(ExecutionCommandePlugin.corpsMax / 1024) Ko. Rien n'est envoyé."
         case .valeurManquante: "Cette commande attend une valeur (un geste sur le réglage) : rien n'est envoyé."
         case .valeurIllisible: "Le geste ne donne pas une valeur lisible : rien n'est envoyé."
+        case .elementManquant: "Le plugin ne dit pas quel appareil est touché. Rien n'est envoyé."
+        case .elementRefuse: "Cette commande ne pilote pas cette famille d'appareils. Rien n'est envoyé."
+        case .elementChange: "Cet appareil vient de changer sur le mur : touche-le de nouveau. Rien n'est envoyé."
+        case .autreCible: "Un réglage ajouterait un autre appareil à cette commande. Rien n'est envoyé."
+        case .confirmationEnCours: "Réponds d'abord à la confirmation affichée. Rien n'est envoyé."
         case .jeton(let e): e.phraseDeCommande
         case .statut(let s) where (300...399).contains(s):
             "Le serveur répond par une redirection (HTTP \(s)) : elles ne sont pas suivies. La commande n'est pas prise en compte."
@@ -82,6 +98,7 @@ extension EchecJeton {
         case .jetonIllisible(let l): "Le jeton « \(l) » n'est plus lisible au trousseau : pose-le de nouveau. Rien n'est envoyé."
         case .jetonHorsSite(let l, let s):
             "Le jeton « \(l) » ne part pas vers « \(s) » : ce n'est pas l'un de ses sites. Rien n'est envoyé."
+        case .jetonAutreProtocole, .jetonAutreAdresse: phrase
         case .enteteIllisible(let n): "L'en-tête « \(n) » ne peut pas se former (réglage manquant ou valeur illisible) : rien n'est envoyé."
         case .adresseIllisible: "L'adresse de la commande n'est pas lisible : rien n'est envoyé."
         // Une commande ne forme que les en-têtes de SON manifeste : ce cas naît d'une lecture de la boîte (V2). Il a
@@ -118,6 +135,39 @@ public struct RequeteCommande: Sendable, CustomStringConvertible, CustomDebugStr
     public var debugDescription: String { description }
 }
 
+/// Un en-tête tel qu'il partira, sauf ses jetons : ils y sont cités par leur nom (`Bearer {secret.jeton}`).
+public struct EnteteApercu: Equatable, Sendable {
+    /// En minuscules.
+    public let nom: String
+    public let valeur: String
+    /// L'app sait qu'il ne change pas ce que fait la requête (`CibleSensible.entetes`).
+    public let connu: Bool
+
+    public init(nom: String, valeur: String, connu: Bool) { self.nom = nom; self.valeur = valeur; self.connu = connu }
+}
+
+/// Ce qui partira : ce que l'hôte juge pour savoir s'il doit demander une confirmation, et ce que sa question montre. Aucune valeur de
+/// jeton ici.
+public struct ApercuCommande: Equatable, Sendable {
+    public let adresse: String
+    /// Le corps rempli, à l'octet près.
+    public let corps: Data?
+    public let methode: MethodeCommande
+    /// Le chemin est écrit en entier dans le manifeste : aucun réglage n'y choisit le service.
+    public let cheminEcrit: Bool
+    /// La cible est écrite en clair dans le manifeste, ou c'est l'élément que la personne touche : aucun réglage ne la choisit.
+    public let cibleEcrite: Bool
+    /// Triés par nom.
+    public let entetes: [EnteteApercu]
+
+    /// Sans précision, rien n'est tenu pour écrit : le doute demande une confirmation.
+    public init(adresse: String, corps: Data?, methode: MethodeCommande = .post, cheminEcrit: Bool = false, cibleEcrite: Bool = false,
+                entetes: [EnteteApercu] = []) {
+        self.adresse = adresse; self.corps = corps; self.methode = methode
+        self.cheminEcrit = cheminEcrit; self.cibleEcrite = cibleEcrite; self.entetes = entetes
+    }
+}
+
 public enum ExecutionCommandePlugin {
     /// Échéance TOTALE d'une commande, en secondes.
     public static let echeance: TimeInterval = 10
@@ -126,15 +176,30 @@ public enum ExecutionCommandePlugin {
 
     // MARK: Préparer
 
+    /// L'adresse, le corps et les en-têtes de CETTE commande, remplis, sans toucher au trousseau.
+    public static func apercu(_ c: CommandePlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin, geste: Double? = nil,
+                              entite: String? = nil) -> Result<ApercuCommande, EchecCommande> {
+        preparerSansEntetes(c, manifeste: manifeste, exemplaire: exemplaire, geste: geste, entite: entite).flatMap { p in
+            CibleSensible.entetes(c) { cle in
+                manifeste.reglages.first { $0.cle == cle }.flatMap { exemplaire.valeur(de: $0)?.enTexte }
+            }.map { ApercuCommande(adresse: p.adresse, corps: p.corps, methode: c.methode, cheminEcrit: CibleSensible.cheminEcrit(c),
+                                   cibleEcrite: CibleSensible.cibleEcrite(c), entetes: $0) }
+        }
+    }
+
     /// Forme la requête de CETTE commande pour CET exemplaire, sans réseau. Le jeton n'est lu qu'après le jugement du
     /// site, et seulement s'il part vers l'un de ses sites ; un réglage manquant arrête tout AVANT le trousseau.
     ///
     /// `geste` est la valeur brute du geste de la personne (V1.7), pour une commande à valeur : l'HÔTE la borne et
     /// l'arrondit au pas du paramètre (`ParametrePlugin.borner`) avant qu'elle n'entre dans le corps. Une commande à
     /// valeur sans geste ne part pas ; un geste donné à un simple bouton est ignoré.
+    ///
+    /// `entite` est l'entité de l'élément que la personne a TOUCHÉ, pour une commande qui déclare des `domaines` : sa forme et
+    /// sa famille sont rejugées ici, au dernier moment, quoi qu'aient dit les étages d'avant. Donnée à une commande qui n'en
+    /// déclare pas, elle est ignorée : rien de la réponse n'entre dans une commande ordinaire.
     public static func preparer(_ c: CommandePlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
-                                jetons: JetonsPlugin, geste: Double? = nil) -> Result<RequeteCommande, EchecCommande> {
-        preparerSansEntetes(c, manifeste: manifeste, exemplaire: exemplaire, geste: geste).flatMap { p in
+                                jetons: JetonsPlugin, geste: Double? = nil, entite: String? = nil) -> Result<RequeteCommande, EchecCommande> {
+        preparerSansEntetes(c, manifeste: manifeste, exemplaire: exemplaire, geste: geste, entite: entite).flatMap { p in
             p.avec(jetons.entetes(commande: c, manifeste: manifeste, exemplaire: exemplaire, adresse: p.adresse))
         }
     }
@@ -142,8 +207,9 @@ public enum ExecutionCommandePlugin {
     /// La même, pour une commande qui PART : le jeton d'une connexion OAuth (V2 §2.4f) est rafraîchi juste avant, après
     /// le jugement du site et le remplissage du corps (une commande refusée ne joint aucun fournisseur).
     public static func preparerConnecte(_ c: CommandePlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
-                                        jetons: JetonsPlugin, geste: Double? = nil) async -> Result<RequeteCommande, EchecCommande> {
-        switch preparerSansEntetes(c, manifeste: manifeste, exemplaire: exemplaire, geste: geste) {
+                                        jetons: JetonsPlugin, geste: Double? = nil,
+                                        entite: String? = nil) async -> Result<RequeteCommande, EchecCommande> {
+        switch preparerSansEntetes(c, manifeste: manifeste, exemplaire: exemplaire, geste: geste, entite: entite) {
         case .failure(let e): return .failure(e)
         case .success(let p):
             return p.avec(await jetons.entetesConnectes(commande: c, manifeste: manifeste, exemplaire: exemplaire, adresse: p.adresse))
@@ -168,7 +234,14 @@ public enum ExecutionCommandePlugin {
     }
 
     private static func preparerSansEntetes(_ c: CommandePlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
-                                            geste: Double?) -> Result<SansEntetes, EchecCommande> {
+                                            geste: Double?, entite: String?) -> Result<SansEntetes, EchecCommande> {
+        // L'élément d'abord : une entité refusée n'approche ni l'adresse, ni le corps, ni le trousseau.
+        var element: String?
+        if c.surElement {
+            guard let entite else { return .failure(.elementManquant) }
+            guard c.pilote(entite) else { return .failure(.elementRefuse) }
+            element = entite
+        }
         var valeurs: [String: ValeurCommande] = [:]
         if let (nom, forme) = c.parametre {
             guard let geste else { return .failure(.valeurManquante) }
@@ -184,13 +257,15 @@ public enum ExecutionCommandePlugin {
 
         var corps: Data?
         if let modele = c.corps {
-            switch modele.remplir(reglages: manifeste.reglages, valeurs: valeurs, valeur: { exemplaire.valeur(de: $0) }) {
+            switch modele.remplir(reglages: manifeste.reglages, valeurs: valeurs, element: element, valeur: { exemplaire.valeur(de: $0) }) {
             case .failure(let e): return .failure(e)
             case .success(let arbre):
-                guard JSONSerialization.isValidJSONObject(arbre),
-                      let octets = try? JSONSerialization.data(withJSONObject: arbre, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+                let ecrit = JSONLu.pourFoundation(arbre)
+                guard JSONSerialization.isValidJSONObject(ecrit),
+                      let octets = try? JSONSerialization.data(withJSONObject: ecrit, options: [.sortedKeys, .withoutEscapingSlashes]) else {
                     return .failure(.corpsIllisible)
                 }
+                if let element, !CiblePlugin.neViseQue(element, arbre) { return .failure(.autreCible) }
                 guard octets.count <= corpsMax else { return .failure(.corpsTropGros) }
                 corps = octets
             }

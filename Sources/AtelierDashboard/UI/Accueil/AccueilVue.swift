@@ -30,9 +30,10 @@ struct AccueilVue: View {
         _ville = State(initialValue: villeInitiale)
     }
 
-    /// La taille la plus grande du contenu : six suggestions de ville tiennent sans défiler. Une étape plus courte prend SA
-    /// hauteur (L5, revue AVAL #72 : une grande bande vide sous les étapes courtes), jamais plus que celle-ci.
-    static let taille = CGSize(width: 620, height: 540)
+    /// La taille la plus grande du contenu : toutes les suggestions de ville tiennent sans défiler (six dans 540 pt, 34 pt pour
+    /// chacune de plus). Une étape plus courte prend SA hauteur (L5, revue AVAL #72 : une grande bande vide sous les étapes
+    /// courtes), jamais plus que celle-ci.
+    static let taille = CGSize(width: 620, height: 540 + 34 * CGFloat(max(0, ProduitDashboard.meteo.geocodage.nombre - 6)))
     /// Les marges autour de l'étape (haut, bas) : la hauteur de la fenêtre = celle de l'étape + celles-ci.
     static let margeHaut: CGFloat = 48, margeBas: CGFloat = 34
 
@@ -70,7 +71,7 @@ struct AccueilVue: View {
     /// L'identité de ce qui est montré : une étape, ou un état de l'étape.
     private var cle: String {
         switch modele.etape {
-        case .musique: "musique"
+        case .musique: modele.demandeLesParoles ? "musique.paroles" : "musique"
         case .meteo:
             switch modele.meteo {
             case .choix: "meteo"
@@ -89,7 +90,8 @@ struct AccueilVue: View {
 
     @ViewBuilder private var etape: some View {
         switch modele.etape {
-        case .musique: musique
+        case .musique:
+            if modele.demandeLesParoles { paroles } else { musique }
         case .meteo:
             switch modele.meteo {
             case .choix, .position: meteo
@@ -115,6 +117,17 @@ struct AccueilVue: View {
         } boutons: {
             BoutonAccueil(titre: L("Afficher la musique"), plein: true) { modele.musique(true) }
             BoutonAccueil(titre: L("Pas besoin")) { modele.musique(false) }
+        }
+    }
+
+    /// Dans un produit qui demande avant de chercher des paroles : la même question que sur la page Musique.
+    private var paroles: some View {
+        Gabarit(numero: modele.numero, titre: QuestionParoles.titre, prix: nil, refus: nil) {
+            Text(verbatim: QuestionParoles.explication).font(Typo.inter(15)).foregroundStyle(j.muet)
+                .fixedSize(horizontal: false, vertical: true)
+        } boutons: {
+            BoutonAccueil(titre: QuestionParoles.oui, plein: true) { modele.paroles(true) }
+            BoutonAccueil(titre: QuestionParoles.non) { modele.paroles(false) }
         }
     }
 
@@ -159,7 +172,7 @@ struct AccueilVue: View {
                 if r.phraseEstUnEchec { ProblemeReglage(texte: p) } else { NoteReglage(texte: p) }
             }
         } boutons: {
-            BoutonAccueil(titre: "Valider", plein: true) { if let lieuDEntree { modele.choisirLieu(lieuDEntree) } }
+            BoutonAccueil(titre: L("Valider"), plein: true) { if let lieuDEntree { modele.choisirLieu(lieuDEntree) } }
                 .disabled(lieuDEntree == nil)
             BoutonAccueil(titre: L("Pas de météo")) { ville = ""; modele.pasDeMeteo() }
         }
@@ -189,7 +202,7 @@ struct AccueilVue: View {
             Text(verbatim: L("La carte des rendez-vous attend dans le bac, pour plus tard."))
                 .font(Typo.inter(15, graisse: .medium)).foregroundStyle(j.texte).fixedSize(horizontal: false, vertical: true)
         } boutons: {
-            BoutonAccueil(titre: "Continuer", plein: true) { modele.continuer() }
+            BoutonAccueil(titre: L("Continuer"), plein: true) { modele.continuer() }
             if !restreint {
                 BoutonAccueil(titre: L("Ouvrir Confidentialité")) { NSWorkspace.shared.open(PlanCalendrierMac.adresseConfidentialite) }
             }

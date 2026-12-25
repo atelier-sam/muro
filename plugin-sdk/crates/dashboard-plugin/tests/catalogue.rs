@@ -9,6 +9,7 @@ use dashboard_plugin::catalogue::{
     self, CodeCatalogue, Evolution, Index, avec_section_manifeste, capacites, evolution, section_manifeste,
 };
 use dashboard_plugin::manifeste::Manifeste;
+use dashboard_plugin::publication;
 use serde_json::{Map, Value};
 
 fn vecteurs(nom: &str) -> Value {
@@ -58,6 +59,11 @@ pub fn index_du_cas(racine_vecteurs: &Value, cas: &Value) -> Vec<u8> {
         )
     };
     racine.insert("plugins".into(), plugins);
+    match racine.get("retraits") {
+        None => drop(racine.insert("retraits".into(), Value::Array(Vec::new()))),
+        Some(Value::Null) => drop(racine.remove("retraits")),
+        Some(_) => {}
+    }
     serde_json::to_vec(&Value::Object(racine)).unwrap()
 }
 
@@ -76,6 +82,14 @@ fn chaque_index_du_vecteur_est_juge_comme_par_l_hote() {
             let ids: Vec<&str> = i.fiches.iter().map(|f| f.id.as_str()).collect();
             let attendus: Vec<&str> = ok["ids"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
             assert_eq!(ids, attendus, "{nom}");
+            for (cle, retiree) in [("retires", true), ("gardes", false)] {
+                for couple in ok[cle].as_array().map(Vec::as_slice).unwrap_or_default() {
+                    let (id, version) = (couple[0].as_str().unwrap(), couple[1].as_str().unwrap());
+                    assert_eq!(i.retrait(id, version).is_some(), retiree, "{nom} : {id} {version}");
+                }
+            }
+            // Ce que l'on signe est ce que l'on a lu.
+            assert_eq!(Index::depuis_json(&i.en_json()).unwrap(), i, "{nom}");
             acceptes += 1;
         } else {
             let code = c["attendu"]["erreur"].as_str().unwrap();
@@ -85,7 +99,34 @@ fn chaque_index_du_vecteur_est_juge_comme_par_l_hote() {
         }
     }
     // Contrôle positif : le jeu contient des deux.
-    assert!(acceptes >= 4 && refuses >= 25, "{acceptes} acceptés, {refuses} refusés");
+    assert!(acceptes >= 9 && refuses >= 60, "{acceptes} acceptés, {refuses} refusés");
+}
+
+/// Même borne que l'hôte (`borneDesModules`).
+#[test]
+fn un_retrait_porte_mille_empreintes_au_plus() {
+    let index = |n: usize| {
+        let modules: Vec<String> = (0..n).map(|i| format!("{i:064x}")).collect();
+        let r = serde_json::json!({
+            "id": "zeta", "versions": "toutes", "modules": modules, "raison": { "fr": "a", "en": "a" }, "le": 1
+        });
+        let i = serde_json::json!({ "schema": 2, "genere": 1, "plugins": [], "retraits": [r] });
+        Index::depuis_json(&serde_json::to_vec(&i).unwrap()).map(|i| i.retraits[0].modules.len())
+    };
+    assert_eq!(index(publication::MODULES_MAX), Ok(1000));
+    assert_eq!(index(1001).unwrap_err().code, CodeCatalogue::RetraitInvalide);
+}
+
+#[test]
+fn chaque_lien_du_vecteur_est_lu_comme_par_l_hote() {
+    let v = vecteurs("liens.json");
+    let cas = v["cas"].as_array().unwrap();
+    assert!(cas.len() >= 20, "le jeu de liens a fondu");
+    for c in cas {
+        let lien = c["lien"].as_str().unwrap();
+        assert_eq!(publication::id_du_lien(lien), c["attendu"].as_str(), "{}", c["nom"]);
+    }
+    assert_eq!(publication::id_du_lien(&publication::lien("flux-rss")), Some("flux-rss"));
 }
 
 #[test]

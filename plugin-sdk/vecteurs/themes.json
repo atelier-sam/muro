@@ -5,7 +5,7 @@
     {
       "nom": "l'Atelier tel qu'il est écrit",
       "base": "atelier",
-      "attendu": { "ok": true, "nom": "Atelier", "version": "1.0.6", "titres": "Inter", "corps": "Inter",
+      "attendu": { "ok": true, "nom": "Atelier", "version": "1.0.7", "titres": "Inter", "corps": "Inter",
         "hex": { "clair.fond": "#F6F1EA", "clair.accent": "#D84D2B", "clair.trait": "#26201A1F", "clair.ombre": "#000000", "sombre.fond": "#14110D", "sombre.accent": "#E86A47", "sombre.trait": "#F3EDE41F" } }
     },
     {
@@ -270,7 +270,7 @@
       "nom": "une version plus récente que celle du Dashboard",
       "base": "atelier",
       "modifs": [{ "chemin": ["$extensions", "fr.atelier-sam.dashboard", "theme"], "valeur": 2 }],
-      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : ce thème est d'une version plus récente (v2) que celle de ce Dashboard (v1)." }
+      "attendu": { "ok": false, "code": "theme_invalide", "phrase": "Le thème est mal écrit : ce thème est d'une version plus récente (v2) que celle de cette app (v1)." }
     },
     {
       "nom": "la version est un texte",
@@ -324,19 +324,19 @@
       "nom": "une famille qui n'est pas embarquée",
       "base": "atelier",
       "modifs": [{ "chemin": ["typo", "titres", "$value"], "valeur": "Helvetica" }],
-      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Helvetica » (« titres ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Helvetica » (« titres ») n'est pas embarquée dans l'app : Inter, Poppins, Playfair Display." }
     },
     {
       "nom": "la casse compte : « inter » n'est pas « Inter »",
       "base": "atelier",
       "modifs": [{ "chemin": ["typo", "corps", "$value"], "valeur": "inter" }],
-      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « inter » (« corps ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « inter » (« corps ») n'est pas embarquée dans l'app : Inter, Poppins, Playfair Display." }
     },
     {
       "nom": "une pile de repli n'est pas une famille",
       "base": "atelier",
       "modifs": [{ "chemin": ["typo", "corps", "$value"], "valeur": "Poppins, sans-serif" }],
-      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Poppins, sans-serif » (« corps ») n'est pas embarquée dans le Dashboard : Inter, Poppins, Playfair Display." }
+      "attendu": { "ok": false, "code": "theme_police_refusee", "phrase": "La police « Poppins, sans-serif » (« corps ») n'est pas embarquée dans l'app : Inter, Poppins, Playfair Display." }
     },
     {
       "nom": "une famille vide",

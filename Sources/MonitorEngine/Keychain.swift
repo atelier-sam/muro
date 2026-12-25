@@ -8,15 +8,29 @@ import Security
 // chacun sous leur propre service, `<identifiant du produit>.plugin.<plugin>.<exemplaire>` (`JetonsPlugin`), compte =
 // nom du jeton : même primitive, jamais une seconde implémentation, et un exemplaire se vide d'un coup sans toucher
 // aux secrets de l'app ni à ceux d'un autre exemplaire.
-/// Les opérations du trousseau que `Keychain.set` enchaîne, séparées pour qu'un essai les remplace par des faux qui
-/// échouent à volonté : le trousseau réel ne se laisse pas refuser une écriture sur commande.
+/// Les quatre opérations du trousseau, séparées pour qu'un essai les remplace : par des faux qui échouent à volonté (le
+/// trousseau réel ne se laisse pas refuser une écriture sur commande), ou toutes par `TrousseauDEssai`.
 struct OperationsTrousseau: Sendable {
     /// `SecItemUpdate` : (requête, attributs à changer) → statut.
     var modifier: @Sendable (CFDictionary, CFDictionary) -> OSStatus
     /// `SecItemAdd` : (attributs de l'élément) → statut.
     var ajouter: @Sendable (CFDictionary) -> OSStatus
 
+    /// `SecItemCopyMatching` : (requête, où écrire la réponse) → statut.
+    var lire: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = { SecItemCopyMatching($0, $1) }
+    /// `SecItemDelete` : (requête) → statut.
+    var supprimer: @Sendable (CFDictionary) -> OSStatus = { SecItemDelete($0) }
+
     static let systeme = OperationsTrousseau(modifier: { SecItemUpdate($0, $1) }, ajouter: { SecItemAdd($0, nil) })
+
+    /// Le vrai trousseau, toujours, dans une app publiée : le trousseau d'essai n'y est pas compilé.
+    static var enService: OperationsTrousseau {
+        #if DEBUG
+        TrousseauDEssai.operations ?? systeme
+        #else
+        systeme
+        #endif
+    }
 }
 
 enum Keychain {
@@ -32,7 +46,7 @@ enum Keychain {
     /// création) ; l'ajout n'a lieu que si le trousseau répond « introuvable ». Un refus laisse l'ancienne valeur en place.
     @discardableResult
     static func set(_ value: String?, account: String, service: String = Keychain.service,
-                    operations: OperationsTrousseau = .systeme) -> Bool {
+                    operations: OperationsTrousseau = .enService) -> Bool {
         guard let value, let data = value.data(using: .utf8), !value.isEmpty else {
             // Effacer est le sens même de « nil » ou du vide : ici, et seulement ici, une suppression est voulue.
             delete(account, service: service)
@@ -61,6 +75,13 @@ enum Keychain {
     }
 
     static func get(_ account: String, service: String = Keychain.service) -> String? {
+        let (statut, donnees) = copier(account, service: service)
+        guard statut == errSecSuccess, let donnees else { return nil }
+        return String(data: donnees, encoding: .utf8)
+    }
+
+    /// La réponse brute du trousseau, pour qui doit distinguer un élément absent d'une lecture refusée.
+    static func copier(_ account: String, service: String = Keychain.service) -> (statut: OSStatus, donnees: Data?) {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -69,9 +90,8 @@ enum Keychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let statut = OperationsTrousseau.enService.lire(q as CFDictionary, &item)
+        return (statut, item as? Data)
     }
 
     /// L'entrée existe-t-elle ? Une requête d'ATTRIBUTS seulement : la valeur n'est pas lue, donc jamais d'invite.
@@ -82,7 +102,7 @@ enum Keychain {
             kSecAttrAccount as String: account,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
-        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+        return OperationsTrousseau.enService.lire(q as CFDictionary, nil) == errSecSuccess
     }
 
     static func delete(_ account: String, service: String = Keychain.service) {
@@ -91,7 +111,7 @@ enum Keychain {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(q as CFDictionary)
+        _ = OperationsTrousseau.enService.supprimer(q as CFDictionary)
     }
 
     /// Les passes au plus d'un `deleteAll` : bien plus que les jetons qu'un exemplaire peut déclarer.
@@ -109,7 +129,8 @@ enum Keychain {
     ///
     /// `supprimer` : `SecItemDelete`, remplaçable par un essai.
     @discardableResult
-    static func deleteAll(service: String, supprimer: (CFDictionary) -> OSStatus = { SecItemDelete($0) }) -> Bool {
+    static func deleteAll(service: String,
+                          supprimer: (CFDictionary) -> OSStatus = { OperationsTrousseau.enService.supprimer($0) }) -> Bool {
         precondition(service != Keychain.service, "les secrets de l'app ne se vident pas en bloc")
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -124,4 +145,26 @@ enum Keychain {
         }
         return false
     }
+}
+
+/// Le trousseau pour ce que le produit garde lui-même et que personne ne saisit (l'essai et la licence d'un produit vendu).
+public enum TrousseauDuProduit {
+    /// « Rien n'est rangé » et « macOS n'a pas voulu répondre » sont deux choses : après un refus, écrire effacerait peut-être
+    /// ce qu'on n'a pas pu lire.
+    public enum Lecture: Equatable, Sendable { case absent, refusee, texte(String) }
+
+    public static func lire(_ compte: String) -> Lecture {
+        let (statut, donnees) = Keychain.copier(compte)
+        return lecture(statut: statut, donnees: donnees)
+    }
+
+    static func lecture(statut: OSStatus, donnees: Data?) -> Lecture {
+        switch statut {
+        case errSecSuccess: donnees.flatMap { String(data: $0, encoding: .utf8) }.map(Lecture.texte) ?? .refusee
+        case errSecItemNotFound: .absent
+        default: .refusee
+        }
+    }
+
+    @discardableResult public static func ecrire(_ valeur: String, compte: String) -> Bool { Keychain.set(valeur, account: compte) }
 }

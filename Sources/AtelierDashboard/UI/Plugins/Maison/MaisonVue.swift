@@ -31,17 +31,25 @@ struct MaisonMiseEnPage<Tuile: View>: View {
     @ViewBuilder let tuile: (PlanMaison.Emplacement, ElementRiche?, CGSize) -> Tuile
 
     var body: some View {
-        let plan = PlanMaison.plan(elements: elements, forme: forme, preferee: preferee, grille: grille)
+        // Empilée (écran en hauteur), la page suit la case qu'elle reçoit ; ailleurs, la taille de sa forme.
+        if PlanMaison.empileDebout(forme: forme, grille: grille) {
+            GeometryReader { geo in page(geo.size) }
+        } else {
+            page(forme.taille(grille: grille))
+        }
+    }
+
+    private func page(_ taille: CGSize) -> some View {
+        let plan = PlanMaison.plan(elements: elements, forme: forme, preferee: preferee, grille: grille, taille: taille)
         let mesures = plan.mesures(grille: grille)
-        let taille = forme.taille(grille: grille)
         let parId = Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { premier, _ in premier })
         let hautDesTitres: CGFloat = plan.avecEntete ? PlanMaison.bandeEnTete : 0
 
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             // 1. Les halos, sous tout : une lampe allumée éclaire autour d'elle, pas seulement dans sa tuile.
             ForEach(plan.emplacements) { e in
                 if let l = lueur(e, parId: parId) {
-                    let cadre = mesures.cadre(colonne: e.colonne, ligne: e.ligne, colonnes: e.colonnes, lignes: e.lignes)
+                    let cadre = e.cadre ?? mesures.cadre(colonne: e.colonne, ligne: e.ligne, colonnes: e.colonnes, lignes: e.lignes)
                     HaloNeon(teinte: l.teinte.halo(claire: p.estClair).couleur,
                              intensite: HaloLampe.intensite(allume: true, niveau: l.niveau, claire: p.estClair))
                         .frame(width: cadre.width, height: cadre.height)
@@ -65,19 +73,19 @@ struct MaisonMiseEnPage<Tuile: View>: View {
                 .frame(width: taille.width, height: PlanMaison.bandeEnTete - 6, alignment: .bottom)
             }
             // 3. Les titres de pièce.
-            ForEach(plan.titres, id: \.colonne) { titre in
-                let cadre = mesures.cadre(colonne: titre.colonne, ligne: 0, colonnes: titre.colonnes, lignes: 1)
+            ForEach(plan.titres, id: \.titre) { titre in
+                let cadre = titre.cadre ?? mesures.cadre(colonne: titre.colonne, ligne: 0, colonnes: titre.colonnes, lignes: 1)
                 Text(verbatim: titre.titre)
                     .font(Self.fonteTitre)
                     .foregroundStyle(p.text)
                     .lineLimit(1)
                     .frame(width: cadre.width, height: PlanMaison.bandeTitres - 6, alignment: .bottomLeading)
-                    .offset(x: cadre.minX, y: hautDesTitres)
+                    .offset(x: cadre.minX, y: titre.cadre?.minY ?? hautDesTitres)
                     .accessibilityAddTraits(.isHeader)
             }
             // 4. Les tuiles.
             ForEach(plan.emplacements) { e in
-                let cadre = mesures.cadre(colonne: e.colonne, ligne: e.ligne, colonnes: e.colonnes, lignes: e.lignes)
+                let cadre = e.cadre ?? mesures.cadre(colonne: e.colonne, ligne: e.ligne, colonnes: e.colonnes, lignes: e.lignes)
                 tuile(e, parId[e.id], cadre.size)
                     .frame(width: cadre.width, height: cadre.height)
                     .anchorPreference(key: LueursPageCle.self, value: .bounds) { ancre in
@@ -86,7 +94,9 @@ struct MaisonMiseEnPage<Tuile: View>: View {
                     }
                     .offset(x: cadre.minX, y: cadre.minY)
                     // Une tuile qui change de taille ou de dessin repart d'un geste neuf (la hauteur du geste en dépend).
-                    .id("\(e.id)|\(Int(cadre.width))x\(Int(cadre.height))|\(e.dessin)")
+                    // Une tuile dont l'ENTITÉ change aussi : le geste commencé (ou l'action armée) valait pour l'appareil que la
+                    // personne voyait, jamais pour celui qui prend sa place sous le même identifiant.
+                    .id("\(e.id)|\(parId[e.id]?.entite ?? "")|\(Int(cadre.width))x\(Int(cadre.height))|\(e.dessin)")
                     .zIndex(e.id == levee ? 1 : 0)
             }
         }
@@ -149,7 +159,10 @@ struct MaisonVue: View {
     /// Ce que la page dit d'elle-même au modèle : regardée ou non, et les entités des éléments DESSINÉS.
     private var etatPresence: PresenceMaison {
         guard presence != nil else { return .absente }
-        let plan = PlanMaison.plan(elements: elements, forme: forme, preferee: preferee, grille: grille)
+        // Empilée, la hauteur reçue n'est connue qu'à la mise en page : on suit tout ce qu'elle pourrait montrer.
+        let haute = PlanMaison.empileDebout(forme: forme, grille: grille)
+            ? CGSize(width: forme.taille(grille: grille).width, height: 4000) : nil
+        let plan = PlanMaison.plan(elements: elements, forme: forme, preferee: preferee, grille: grille, taille: haute)
         return PresenceMaison(visible: regardee, entites: PlanMaison.entitesAffichees(plan: plan, elements: elements))
     }
 

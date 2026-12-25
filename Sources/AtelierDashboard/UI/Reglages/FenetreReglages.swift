@@ -18,9 +18,10 @@ public enum FenetreReglages {
     /// Le modèle de navigation de la fenêtre ouverte : un second `show` change sa cible.
     private static var navigation: NavigationReglages?
 
+    /// Tout ce qui passe ici vient du DEHORS de la fenêtre (Dock, menu, lien, voyant du mur) : `demander`, jamais `aller`.
     public static func show(cible: CibleReglages = .general, settings: SettingsStore) {
         if let fenetre, let navigation {
-            navigation.aller(cible)
+            navigation.demander(cible)
             ramenerSousLePointeur(fenetre)
             Fenetres.montrer(fenetre)
             NSApplication.shared.activate(ignoringOtherApps: true)
@@ -110,9 +111,20 @@ final class NavigationReglages {
     /// Une autre section : la fiche et la page d'avant ne la suivent pas.
     func aller(_ section: SectionReglages) { aller(CibleReglages(section)) }
 
+    /// Un geste de la personne DANS la fenêtre : il l'emporte toujours, même sur une saisie en cours.
     func aller(_ cible: CibleReglages) {
         section = cible.section; fiche = cible.fiche; sousPage = cible.sousPage; murChoisi = nil
     }
+
+    /// Une demande venue du DEHORS. Pendant une saisie que la page tient (« Connecter », « Placer »), la fenêtre revient devant et rien
+    /// d'autre ne bouge : un clic sur le Dock ou le lien d'un site n'efface pas une clé à moitié tapée.
+    func demander(_ cible: CibleReglages) {
+        guard saisieEnCours?() != true else { return }
+        aller(cible)
+    }
+
+    /// Posée par la page affichée, le temps qu'elle l'est : a-t-elle une saisie à protéger, à cet instant ?
+    @ObservationIgnored var saisieEnCours: (@MainActor () -> Bool)?
 
     /// La tuile que la Disposition choisit en s'ouvrant (« Placer sur le mur » après une approbation) : sur SA page (hors du
     /// mur pour un plugin qui vient d'arriver), déjà sélectionnée. Remis à nil par toute autre navigation.
@@ -158,11 +170,19 @@ public struct SourcesReglages {
     var connexionsApp: ModeleConnexionsApp? = nil
     /// L'ouverture à la connexion (Général) ; `nil` = macOS. Un test y met un faux : il ne s'inscrit jamais à la connexion.
     var serviceOuverture: (any ServiceOuverture)? = nil
+    /// Les écrans branchés (Général) ; `nil` = ceux de ce Mac. Un essai ou une capture y met des écrans inventés.
+    var ecrans: [EcranBranche]? = nil
     /// Le centre de notifications (Notifications) ; `nil` = macOS. Un test y met un faux : il ne demande jamais rien à macOS.
     var centreNotifications: (any CentreNotificationsMac)? = nil
     /// V5 : le catalogue des plugins (Plugins › Catalogue) ; les captures y mettent un modèle FICTIF (index signé par une clé
     /// de TEST, faux téléchargeur, dossier jetable). `nil` = le modèle partagé (configuration officielle).
     var catalogue: ModeleCatalogue? = nil
+    /// La bibliothèque déjà ouverte sur un écran (les captures d'un parcours avancé) ; `nil` = un parcours neuf.
+    var bibliothequeOuverte: EtatBibliotheque? = nil
+    /// L'essai et la licence ; les captures y mettent un état FICTIF. `nil` = le modèle partagé, qui n'existe que si le produit se vend.
+    var licence: ModeleLicence? = nil
+    /// La page Aide ; les captures y mettent un rapport FICTIF et des gestes sans effet. `nil` = le vrai Mac.
+    var aide: ModeleAide? = nil
 
     @MainActor static var reelles: SourcesReglages {
         SourcesReglages(mur: .partage, plugins: .partage, raccourcis: .partage, applications: .partage,
@@ -235,7 +255,7 @@ struct ReglagesHoteVue: View {
     @ViewBuilder private var contenu: some View {
         switch navigation.section {
         case .general:
-            ReglagesGeneralVue(settings: settings, serviceOuverture: sources.serviceOuverture)
+            ReglagesGeneralVue(settings: settings, serviceOuverture: sources.serviceOuverture, ecrans: sources.ecrans)
         case .disposition:
             let choisi = navigation.murChoisi
             ReglagesWidgetsVue(mur: sources.mur, plugins: sources.plugins, modulesImposes: sources.modulesImposes,
@@ -249,7 +269,7 @@ struct ReglagesHoteVue: View {
                               modulesImposes: sources.modulesImposes, scenarioInitial: scenarioInitial)
         case .plugins:
             ReglagesPluginsVue(navigation: navigation, plan: planPlugins, modele: sources.plugins, settings: settings,
-                               sources: sources)
+                               sources: sources, etat: sources.bibliothequeOuverte)
         case .connexions:
             ReglagesConnexionsVue(navigation: navigation, settings: settings, plan: planBibliotheque(), bibliotheque: bibliotheque,
                                   poses: sources.poses, aRetirerInitial: sources.retraitDemande,
@@ -259,6 +279,14 @@ struct ReglagesHoteVue: View {
                                      centreNotifications: sources.centreNotifications)
         case .avance:
             ReglagesAvanceVue()
+        case .licence:
+            if let licence = sources.licence ?? .partage { ReglagesLicenceVue(modele: licence) }
+        case .aide:
+            if let aide = sources.aide ?? ProduitDashboard.aide.map({
+                ModeleAide(produit: $0, vendu: ProduitDashboard.vente != nil, groupes: sources.plugins.groupes)
+            }) {
+                ReglagesAideVue(modele: aide, plugins: sources.plugins)
+            }
         }
     }
 

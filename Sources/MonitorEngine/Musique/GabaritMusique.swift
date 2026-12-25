@@ -233,11 +233,11 @@ public struct GabaritMusique: Equatable, Sendable {
     }
 
     /// Refuse la PREMIÈRE clé (dans l'ordre des octets UTF-8) qui n'est pas permise.
-    private static func clesPermises(_ m: [String: Any], _ permises: [String], _ de: String) throws(ErreurGabaritMusique) {
-        let cles = m.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-        if let inconnue = cles.first(where: { !permises.contains($0) }) {
+    private static func clesPermises(_ m: ObjetJSON, _ permises: [String], _ de: String) throws(ErreurGabaritMusique) {
+        let cles = m.keys.sorted()
+        if let inconnue = cles.first(where: { !permises.map { TexteExact($0) }.contains($0) }) {
             // Les 40 premiers SCALAIRES (comme `texte::extrait` côté Rust), jamais 40 graphèmes : même phrase des deux côtés.
-            throw .invalide("clé inconnue « \(ReglagePlugin.extrait(inconnue, 40)) » dans \(de)")
+            throw .invalide("clé inconnue « \(ReglagePlugin.extrait(inconnue.texte, 40)) » dans \(de)")
         }
     }
 
@@ -262,7 +262,7 @@ public struct GabaritMusique: Equatable, Sendable {
         return posees
     }
 
-    private static func lireBloc(_ o: [String: Any], _ surface: SurfaceMusique) throws(ErreurGabaritMusique) -> BlocMusique {
+    private static func lireBloc(_ o: ObjetJSON, _ surface: SurfaceMusique) throws(ErreurGabaritMusique) -> BlocMusique {
         let permises = ["bloc", "place"] + BlocMusique.allCases.flatMap(\.parametresPermis)
         guard let nom = JSONLu.chaine(o["bloc"]) else { throw .invalide("un bloc de « \(surface.rawValue) » n'a pas de « bloc »") }
         guard let bloc = BlocMusique(rawValue: nom) else { throw .blocInconnu(ReglagePlugin.extrait(nom, 40)) }
@@ -272,7 +272,7 @@ public struct GabaritMusique: Equatable, Sendable {
         return bloc
     }
 
-    private static func lirePlace(_ o: [String: Any], _ bloc: BlocMusique, _ surface: SurfaceMusique)
+    private static func lirePlace(_ o: ObjetJSON, _ bloc: BlocMusique, _ surface: SurfaceMusique)
         throws(ErreurGabaritMusique) -> (Int, Int, Int, Int) {
         func refus(_ d: String) -> ErreurGabaritMusique { .placeInvalide(surface, bloc, d) }
         guard let brut = JSONLu.tableau(o["place"]), brut.count == 4 else {
@@ -290,13 +290,12 @@ public struct GabaritMusique: Equatable, Sendable {
         return (c, l, w, h)
     }
 
-    private static func lireParametres(_ o: [String: Any], _ bloc: BlocMusique, _ surface: SurfaceMusique)
+    private static func lireParametres(_ o: ObjetJSON, _ bloc: BlocMusique, _ surface: SurfaceMusique)
         throws(ErreurGabaritMusique) -> ParametresBloc {
         func refus(_ d: String) -> ErreurGabaritMusique { .parametreInvalide(surface, bloc, d) }
         // Dans l'ordre des octets UTF-8 : le même premier refus des deux côtés.
-        let cles = o.keys.filter { $0 != "bloc" && $0 != "place" }
-            .sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-        if let etrangere = cles.first(where: { !bloc.parametresPermis.contains($0) }) {
+        let cles = o.keys.filter { $0 != "bloc" && $0 != "place" }.sorted()
+        if let etrangere = cles.first(where: { !bloc.parametresPermis.map { TexteExact($0) }.contains($0) }) {
             throw refus("« \(etrangere) » ne s'applique pas à ce bloc")
         }
         var p = ParametresBloc()

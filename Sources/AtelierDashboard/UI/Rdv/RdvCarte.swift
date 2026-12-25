@@ -24,6 +24,10 @@ struct RdvCarte: View {
     var maintenant: Date? = nil
 
     @State private var page = 0
+    /// En hauteur, le rendez-vous montré en grand ; `nil` = le prochain.
+    @State private var choisi: Appointment.ID?
+
+    @Environment(\.planCanevas) private var plan
 
     var body: some View {
         if let maintenant {
@@ -48,7 +52,16 @@ struct RdvCarte: View {
                     if avenir.isEmpty {
                         vide
                     } else {
-                        DragScroll { liste(pages[courante], maintenant: now).padding(.bottom, 2) }
+                        DragScroll {
+                            VStack(alignment: .leading, spacing: RdvCartePlan.ecartBlocs) {
+                                // En hauteur (23/12, `docs/mockups/muro-formats.html`) : le rendez-vous en grand, les suivants dessous.
+                                if plan.enHauteur, let a = avenir.first(where: { $0.id == choisi }) ?? avenir.first {
+                                    enGrand(a, jour: jours.first { $0.rdv.contains { $0.id == a.id } }?.titre ?? "", maintenant: now)
+                                }
+                                liste(pages[courante], maintenant: now)
+                            }
+                            .padding(.bottom, 2)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -70,15 +83,42 @@ struct RdvCarte: View {
             ForEach(Array(lignes.enumerated()), id: \.offset) { _, l in
                 switch l {
                 case .jour(let titre, let suite):
-                    Text(suite ? "\(titre) · suite" : titre)
+                    Text(suite ? L("\(titre) · suite") : titre)
                         .font(Typo.sans(RdvCartePlan.policeJour, weight: .semibold))
                         .foregroundStyle(p.textMuted)
                         .frame(height: RdvCartePlan.hauteurJour, alignment: .bottomLeading)
                 case .rdv(let a):
                     ligne(a, enCours: a.inProgress(maintenant))
+                        // Debout, toucher une ligne la montre en grand.
+                        .contentShape(Rectangle())
+                        .onTapGesture { if plan.enHauteur { Mouvement.changer(.carte) { choisi = a.id } } }
                 }
             }
         }
+    }
+
+    private func enGrand(_ a: Appointment, jour: String, maintenant: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(a.inProgress(maintenant) ? "\(jour) · \(L("en cours"))" : jour)
+                    .font(Typo.sans(RdvCartePlan.policeJour, weight: .semibold)).foregroundStyle(p.textMuted).lineLimit(1)
+                Spacer(minLength: 8)
+                pastille(a)
+            }
+            Text(a.time.isEmpty ? L("Journée") : a.time)
+                .font(Typo.number(84)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.9)
+            Text(a.title).font(Typo.sans(30, weight: .semibold)).foregroundStyle(p.text).lineLimit(3)
+            if !a.place.isEmpty {
+                Text(a.place).font(Typo.sans(RdvCartePlan.policeLieu)).foregroundStyle(p.textMuted).lineLimit(2)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(p.surface, in: RoundedRectangle(cornerRadius: 24))
+        .accessibilityElement(children: .combine)
+        // Un autre rendez-vous : un autre contenu, il remonte en fondu.
+        .id(a.id)
+        .apparition(.remontee())
     }
 
     private func ligne(_ a: Appointment, enCours: Bool) -> some View {
@@ -89,7 +129,7 @@ struct RdvCarte: View {
                     .foregroundStyle(p.text)
                     .monospacedDigit()
                 if enCours {
-                    Text("en cours").font(Typo.sans(RdvCartePlan.policeLieu, weight: .medium)).foregroundStyle(p.accent)
+                    Text(L("en cours")).font(Typo.sans(RdvCartePlan.policeLieu, weight: .medium)).foregroundStyle(p.accent)
                 }
             }
             .frame(width: 110, alignment: .leading)
@@ -104,7 +144,13 @@ struct RdvCarte: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            pastille(a)
+            // Debout, la ligne est étroite : la source devient un point, sinon le titre se coupe.
+            if plan.enHauteur {
+                Circle().fill(a.categorie.accent ? p.accent : p.moss).frame(width: 12, height: 12)
+                    .accessibilityLabel(Text(RdvCartePlan.motSource(a)))
+            } else {
+                pastille(a)
+            }
         }
         .padding(.horizontal, 18)
         .frame(height: RdvCartePlan.hauteurRdv)
@@ -129,7 +175,7 @@ struct RdvCarte: View {
         HStack(spacing: 14) {
             // Carte vide : la phrase du milieu le dit déjà, « 0 rendez-vous » le répéterait.
             if total > 0 {
-                Text(total == 1 ? "1 rendez-vous" : "\(total) rendez-vous")
+                Text(total == 1 ? L("1 rendez-vous") : L("\(total) rendez-vous"))
                     .font(Typo.sans(RdvCartePlan.policeBarre)).foregroundStyle(p.textMuted)
             }
             Spacer(minLength: 8)

@@ -81,7 +81,7 @@ struct ContratPluginVecteursTests {
             let nom = c["nom"] as? String ?? "?"
             let attendu = try #require(c["attendu"] as? [String: Any])
             do {
-                let v = try LecteurJSON.lire(try VecteursPlugin.octets(c), profondeurMax: JSONLu.profondeurMax)
+                let v = JSONLu.pourFoundation(try LecteurJSON.lire(try VecteursPlugin.octets(c), profondeurMax: JSONLu.profondeurMax))
                 let ok = try #require(attendu["ok"] as? [String: Any], "\(nom) : accepté, devait être refusé")
                 #expect(genre(v) == ok["genre"] as? String, "\(nom) : genre \(genre(v))")
                 if let t = ok["valeur"] as? String, let lu = v as? String {
@@ -108,6 +108,55 @@ struct ContratPluginVecteursTests {
             } else {
                 #expect(lu == nil, "\(nom) : devait être refusée")
             }
+        }
+    }
+
+    @Test("adresses saisies : site, protocole écrit et origine, les mêmes que le SDK Rust")
+    func adressesReglees() throws {
+        let cas = try VecteursPlugin.cas("adresses-reglage.json")
+        #expect(cas.count >= 40, "le fichier de vecteurs a perdu des cas")
+        for c in cas {
+            let nom = c["nom"] as? String ?? "?"
+            let lue = try? AdresseReglee.lire(try #require(c["saisie"] as? String)).get()
+            guard let attendu = c["attendu"] as? [String: Any] else {
+                #expect(lue == nil, "\(nom) : devait être refusée")
+                continue
+            }
+            #expect(lue?.site.ecriture == attendu["site"] as? String, "\(nom) : site")
+            #expect(lue?.ecrit?.rawValue == attendu["ecrit"] as? String, "\(nom) : protocole écrit")
+            #expect(lue?.origine == attendu["origine"] as? String, "\(nom) : origine")
+        }
+    }
+
+    @Test("l'entité d'un élément : ce qui entre dans une commande qui déclare ces familles")
+    func entitesDUneCommande() throws {
+        let data = try Data(contentsOf: VecteursPlugin.dossier.appendingPathComponent("entites-commande.json"))
+        let racine = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(racine["domaines"] as? [String] == DomaineCommande.allCases.map(\.rawValue), "la liste fermée n'est pas la même")
+        let cas = try VecteursPlugin.cas("entites-commande.json")
+        #expect(cas.count >= 20, "le fichier de vecteurs a perdu des cas")
+        for c in cas {
+            let domaines = try DomaineCommande.lire(c["domaines"]).get()
+            let commande = CommandePlugin(id: "basculer", libelle: "Bouton", methode: .post, url: "https://exemple.fr/", domaines: domaines)
+            let entite = try #require(c["entite"] as? String)
+            #expect(commande.pilote(entite) == c["attendu"] as? Bool, "\(c["nom"] ?? "?") : « \(entite) »")
+        }
+    }
+
+    /// Par un vrai manifeste : c'est le corps d'une LECTURE qui doit s'écrire pareil, pas une fonction isolée.
+    @Test("le corps d'une lecture déclarée : la même forme canonique que le SDK Rust, octet pour octet")
+    func jsonCanonique() throws {
+        let cas = try VecteursPlugin.cas("json-canonique.json")
+        #expect(cas.count >= 10, "le fichier de vecteurs a perdu des cas")
+        for c in cas {
+            let corps = try #require(c["entree_texte"] as? String)
+            let m = try ManifestePlugin.depuis(json: Data("""
+            {"schema": 2, "id": "maison", "nom": "M", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+             "transport": {"type": "wasm", "module": "m.wasm", "hotes": ["exemple.fr"]},
+             "lectures": [{"id": "a", "methode": "POST", "url": "https://exemple.fr/", "corps": \(corps)}]}
+            """.utf8))
+            let envoye = try #require(m.lectures.first?.corpsEnvoye), attendu = try #require(c["attendu"] as? String)
+            #expect(Array(envoye.utf8) == Array(attendu.utf8), "\(c["nom"] ?? "?") : \(envoye)")
         }
     }
 
@@ -185,7 +234,7 @@ struct ContratPluginVecteursTests {
     @Test("chaque code d'erreur du contrat a au moins un vecteur")
     func chaqueCodeEstCouvert() throws {
         var vus = Set<String>()
-        for fichier in ["manifestes.json", "manifestes-v2.json", "reponses.json", "json.json"] {
+        for fichier in ["manifestes.json", "manifestes-v2.json", "reponses.json", "json.json", "equivalences.json"] {
             for c in try VecteursPlugin.cas(fichier) {
                 if let code = (c["attendu"] as? [String: Any])?["erreur"] as? String { vus.insert(code) }
             }

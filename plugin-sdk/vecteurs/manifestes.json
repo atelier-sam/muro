@@ -36,7 +36,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -79,7 +79,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -121,7 +121,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -228,7 +228,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -283,7 +283,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -324,7 +324,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -367,7 +367,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -402,7 +402,7 @@
             "type": "http",
             "url": "https://Exemple.fr/etat.json"
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -437,7 +437,7 @@
             "type": "file",
             "chemin": "/Users/exemple/.dashboard/etat.json"
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -480,7 +480,7 @@
               "--json"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -523,7 +523,7 @@
               "--json"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -558,7 +558,7 @@
             "type": "file",
             "chemin": "{dossier}/etat.json"
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -808,7 +808,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -848,7 +848,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -888,7 +888,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -927,7 +927,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -966,7 +966,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -1026,7 +1026,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": [
             {
               "type": "url",
@@ -1134,7 +1134,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": [
             {
               "type": "app",
@@ -1217,7 +1217,7 @@
       }
     },
     {
-      "nom": "schema manquant",
+      "nom": "schema absent : la version 1",
       "entree": {
         "id": "horloge",
         "nom": "Horloge",
@@ -1234,7 +1234,17 @@
         }
       },
       "attendu": {
-        "erreur": "schema_manquant"
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": ["small"],
+          "transport": { "type": "exec", "argv": ["/usr/local/bin/horloge"] },
+          "relecture_s": 300,
+          "actions_autorisees": []
+        }
       }
     },
     {
@@ -1534,7 +1544,7 @@
               "/usr/local/bin/horloge"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -1694,12 +1704,12 @@
     {
       "nom": "version SemVer avec préversion et construction",
       "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.2.3-beta.1+b5", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
-      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.2.3-beta.1+b5", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 60, "actions_autorisees": []}}
+      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.2.3-beta.1+b5", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 300, "actions_autorisees": []}}
     },
     {
       "nom": "version SemVer de 64 caractères, le plafond",
       "entree": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}},
-      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 60, "actions_autorisees": []}}
+      "attendu": {"ok": {"schema": 1, "id": "horloge", "nom": "Horloge", "version": "1.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/horloge"]}, "relecture_s": 300, "actions_autorisees": []}}
     },
     {
       "nom": "version : un v devant",
@@ -1812,7 +1822,7 @@
       }
     },
     {
-      "nom": "formes manquantes",
+      "nom": "formes absentes : toutes celles du composant",
       "entree": {
         "schema": 1,
         "id": "horloge",
@@ -1827,7 +1837,17 @@
         }
       },
       "attendu": {
-        "erreur": "formes_manquantes"
+        "ok": {
+          "schema": 1,
+          "id": "horloge",
+          "nom": "Horloge",
+          "version": "1.0.0",
+          "composant": "stat",
+          "formes": ["small", "medium", "wide", "tall", "large", "full"],
+          "transport": { "type": "exec", "argv": ["/usr/local/bin/horloge"] },
+          "relecture_s": 300,
+          "actions_autorisees": []
+        }
       }
     },
     {
@@ -2212,7 +2232,7 @@
               "a"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }
@@ -2523,7 +2543,7 @@
               "/usr/local/bin/bashful"
             ]
           },
-          "relecture_s": 60,
+          "relecture_s": 300,
           "actions_autorisees": []
         }
       }

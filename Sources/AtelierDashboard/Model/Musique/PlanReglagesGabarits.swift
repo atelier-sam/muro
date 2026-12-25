@@ -105,7 +105,7 @@ extension MusiquePlan {
             capacites: raisonMac == nil
                 ? L("Ce qui joue : Spotify quand il joue, avec toutes ses commandes ; sinon ce que le Mac annonce (une vidéo, ")
                     + L("Apple Music), avec lecture, pause, morceau suivant et précédent.")
-                : "La source « ce qui joue sur le Mac » est \(raisonMac ?? "") : le mur montre Spotify seulement.",
+                : L("La source « ce qui joue sur le Mac » est \(raisonMac ?? "") : le mur montre Spotify seulement."),
             mention: raisonMac.map { _ in L("Spotify seulement") }, enService: choix == .automatique, integre: true)]
         for source in IdentifiantSource.integrees {
             guard source != .macSysteme || raisonMac == nil || choix == .macSysteme else { continue }
@@ -114,7 +114,10 @@ extension MusiquePlan {
                 nom: source == .spotify ? L("Spotify seulement") : L("Le Mac seulement"),
                 icone: source == .spotify ? "music.note" : "laptopcomputer",
                 capacites: source.accepteTousLesGestes
-                    ? L("Lecture, pause, morceau suivant et précédent, volume, position, aléatoire, répétition, la playlist et la file d'attente.")
+                    // La playlist et la file viennent de la plateforme de Spotify, que l'app vendue n'appelle pas.
+                    ? (ProduitDashboard.spotify == nil
+                        ? L("Lecture, pause, morceau suivant et précédent, volume, position, aléatoire et répétition.")
+                        : L("Lecture, pause, morceau suivant et précédent, volume, position, aléatoire, répétition, la playlist et la file d'attente."))
                     : L("Lecture, pause, morceau suivant et précédent, pour l'application qui joue. Ni volume, ni playlist, ni file d'attente."),
                 mention: source == .macSysteme ? raisonMac : nil,
                 enService: choix == .forcee(source), integre: true))
@@ -136,12 +139,12 @@ extension MusiquePlan {
 
     /// Ce qu'un plugin source sait faire, dit par ses gestes déclarés, dans l'ordre du lecteur.
     static func capacites(gestes: Set<CommandeMusique>) -> String {
-        let noms: [(CommandeMusique, String)] = [(.lecture, "lecture"), (.pause, "pause"),
-                                                 (.suivant, "morceau suivant"), (.precedent, L("morceau précédent"))]
+        let noms: [(CommandeMusique, String)] = [(.lecture, L("lecture")), (.pause, L("pause")),
+                                                 (.suivant, L("morceau suivant")), (.precedent, L("morceau précédent"))]
         let dits = noms.filter { gestes.contains($0.0) }.map(\.1)
         guard let premier = dits.first else { return L("Montre ce qui joue, sans commande depuis le mur.") }
         var phrase = dits.count == 1 ? premier : dits.dropLast().joined(separator: ", ") + L(" et ") + (dits.last ?? "")
         phrase = phrase.prefix(1).uppercased() + phrase.dropFirst()
-        return "\(phrase), par ce plugin. Ni volume, ni playlist, ni file d'attente."
+        return L("\(phrase), par ce plugin. Ni volume, ni playlist, ni file d'attente.")
     }
 }

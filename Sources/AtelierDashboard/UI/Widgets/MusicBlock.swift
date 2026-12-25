@@ -31,6 +31,9 @@ struct MusicBlock: View {
     /// Le gabarit en vigueur (V1.7 étape 4) : celui du Dashboard tant que personne n'en a choisi un d'un plugin, ou quand
     /// le choisi n'a pas pu servir (la phrase dit pourquoi). Le dessin d'avant reste intact dans ces deux cas.
     @Environment(\.gabaritMusique) private var gabarit
+    /// L'écran en hauteur change la place des rôles de l'Ambient (`PlanDispositionMusique.debout`), pas les rôles.
+    @Environment(\.planCanevas) private var plan
+    private var debout: Bool { plan.enHauteur }
 
     var body: some View {
         Group {
@@ -78,8 +81,12 @@ struct MusicBlock: View {
         }
     }
 
+    /// La question des paroles, tant qu'elle attend sa réponse ET qu'un morceau est là : sans morceau, elle n'aurait pas de sens.
+    @Environment(\.questionParoles) private var questionPosee
+    private var question: QuestionParoles? { now.title.isEmpty || now.sourceEnPanne ? nil : questionPosee }
+
     private var lyricsMode: Bool {
-        DispositionAmbient.choisir(demandees: showLyrics, presentes: lyrics != nil, enAttente: parolesEnAttente) == .paroles
+        question != nil || DispositionAmbient.choisir(demandees: showLyrics, presentes: lyrics != nil, enAttente: parolesEnAttente) == .paroles
     }
 
     private var badgeText: some View {
@@ -90,7 +97,7 @@ struct MusicBlock: View {
 
     // Barre transport SOBRE (encre) : ⏮ ⏯ ⏭ + bascule paroles + (sync) + volume.
     private var transportRow: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: debout ? 18 : 22) {
             // Les commandes natives communes (`CommandesLecture.swift`). L'Ambient pose la musique sur le fond tiré de la
             // pochette (`GlowBackground`) : le verre y est celui d'une pochette, le glyphe à l'encre de sa palette lisible.
             GlypheTransport(sens: .precedent, encre: EncreTransport.theme(p), corps: 22) { onControl(.previous) }
@@ -108,7 +115,7 @@ struct MusicBlock: View {
                 }.buttonStyle(.plain)
                 .apparition(.fondu)
             }
-            if lyricsMode { syncStepper.apparition(.fondu) }
+            if lyricsMode, question == nil { syncStepper.apparition(.fondu) }
             Spacer(minLength: 14)
             if now.gestesComplets { volumeSlider }   // une source qui ne règle pas le volume n'en montre pas le curseur
         }
@@ -148,45 +155,47 @@ struct MusicBlock: View {
     /// Les rôles, du dessous au-dessus : l'identité passe SOUS la pochette (dessinée en dernier) en allant d'une place à
     /// l'autre.
     private func disposition(p cible: Double) -> some View {
-        let artisteLecteur = now.sourceEnPanne ? now.artist : "\(now.artist) — \(now.album)"
-        return DispositionMusique(p: cible) {
-            colonneParoles.roleMusique(.paroles, p: cible)
-            progression.roleMusique(.progression, p: cible)
+        // Sans album (l'image partagée le retire), pas de tiret en l'air après l'artiste.
+        let artisteLecteur = now.sourceEnPanne ? now.artist
+            : [now.artist, now.album].filter { !$0.isEmpty }.joined(separator: " — ")
+        return DispositionMusique(p: cible, debout: debout) {
+            colonneParoles.roleMusique(.paroles, p: cible, debout: debout)
+            progression.roleMusique(.progression, p: cible, debout: debout)
             if now.playlist != nil || !now.upNext.isEmpty {
-                playlistLine.roleMusique(.playlist, p: cible)
+                playlistLine.roleMusique(.playlist, p: cible, debout: debout)
             }
-            transportRow.roleMusique(.commandes, p: cible)
-            badgeText.roleMusique(.badge, p: cible)
+            transportRow.roleMusique(.commandes, p: cible, debout: debout)
+            badgeText.roleMusique(.badge, p: cible, debout: debout)
             relais(now.title) {
                 Text(now.title).font(Typo.serif(PlanDispositionMusique.corpsTitreLecteur)).foregroundStyle(p.text)
                     .lineLimit(2).minimumScaleFactor(0.5)
             }
-            .roleMusique(.titreLecteur, p: cible)
+            .roleMusique(.titreLecteur, p: cible, debout: debout)
             relais(now.title) {
                 Text(now.title).font(Typo.serif(PlanDispositionMusique.corpsTitreParoles)).foregroundStyle(p.text)
                     .lineLimit(2).minimumScaleFactor(0.7)
             }
-            .roleMusique(.titreParoles, p: cible)
+            .roleMusique(.titreParoles, p: cible, debout: debout)
             relais(artisteLecteur) {
                 // La phrase d'une source muette tient en entier (elle propose l'autre source) et n'a pas d'album.
                 Text(artisteLecteur).font(Typo.sans(PlanDispositionMusique.corpsArtisteLecteur)).foregroundStyle(p.textMuted)
                     .lineLimit(now.sourceEnPanne ? 4 : 1)
                     .fixedSize(horizontal: false, vertical: now.sourceEnPanne)
             }
-            .roleMusique(.artisteLecteur, p: cible)
+            .roleMusique(.artisteLecteur, p: cible, debout: debout)
             relais(now.artist) {
                 Text(now.artist).font(Typo.sans(PlanDispositionMusique.corpsArtisteParoles)).foregroundStyle(p.textMuted)
                     .lineLimit(1)
             }
-            .roleMusique(.artisteParoles, p: cible)
+            .roleMusique(.artisteParoles, p: cible, debout: debout)
             // Deux lignes de titre au corps des paroles, jamais montrées : la place que l'identité réserve sous la pochette.
             Text(verbatim: "Ag\nAg").font(Typo.serif(PlanDispositionMusique.corpsTitreParoles)).lineLimit(2)
                 .hidden().accessibilityHidden(true)
-                .roleMusique(.reserveTitre, p: cible)
+                .roleMusique(.reserveTitre, p: cible, debout: debout)
             CoverArt(url: now.artURL, corner: lyricsMode ? 22 : 24)
                 .shadow(color: .black.opacity(lyricsMode ? 0.38 : 0.4), radius: lyricsMode ? 22 : 26, y: lyricsMode ? 10 : 12)
                 .effetPochette(now, arrondi: lyricsMode ? 22 : 24)
-                .roleMusique(.pochette, p: cible)
+                .roleMusique(.pochette, p: cible, debout: debout)
         }
     }
 
@@ -203,13 +212,39 @@ struct MusicBlock: View {
     /// reste vide, à sa place. Hors de la disposition des paroles, aucune pile : son horloge ne tourne pas pour rien.
     private var colonneParoles: some View {
         ZStack(alignment: .topLeading) {
-            if lyricsMode, let ly = lyrics {
+            if let question {
+                questionDesParoles(question).apparition(.relais)
+            } else if lyricsMode, let ly = lyrics {
                 LyricsView(p: p, lyrics: ly, position: position)
                     .id(ly.trackID)
                     .apparition(.relais)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Au milieu de la colonne, là où les paroles seraient. Les boutons ont la taille d'un doigt : le mur se touche.
+    private func questionDesParoles(_ q: QuestionParoles) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: QuestionParoles.titre).font(Typo.serif(debout ? 34 : 38)).foregroundStyle(p.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: QuestionParoles.explication).font(Typo.sans(17)).foregroundStyle(p.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button { q.repondre(true) } label: {
+                    // Ici l'accent EST l'encre, claire ou sombre selon la pochette (`legibleOver`) : seul le fond s'y lit toujours.
+                    Text(verbatim: QuestionParoles.oui).font(Typo.sans(17, weight: .semibold)).foregroundStyle(p.bg)
+                        .padding(.horizontal, 30).frame(minHeight: 48).background(p.accent, in: Capsule()).contentShape(Capsule())
+                }
+                Button { q.repondre(false) } label: {
+                    Text(verbatim: QuestionParoles.non).font(Typo.sans(17, weight: .medium)).foregroundStyle(p.text)
+                        .padding(.horizontal, 22).frame(minHeight: 48).background(p.text.opacity(0.10), in: Capsule()).contentShape(Capsule())
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 14)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     /// La barre de progression et ses temps : n'existe que dans le lecteur.
@@ -245,7 +280,7 @@ struct MusicBlock: View {
             scrubBar(value: Double(now.volume) / 100, height: 6) { frac in
                 onControl(.setVolume(Int((frac * 100).rounded())))
             }
-            .frame(width: 150)
+            .frame(width: debout ? 110 : 150)
         }
     }
 
@@ -315,6 +350,7 @@ struct TuileHerosMusique: View {
     /// Le gabarit choisi n'a pas pu servir : la tuile le dit en une phrase, jamais un repli muet.
     let phrase: String?
     var onControl: (SpotifyAction) -> Void = { _ in }
+    @Environment(\.planCanevas) private var plan
 
     /// Le fond de la pochette : sa fabrication, sa lecture et sa peinture vivent dans `FondMusique`, la pièce que le bandeau et
     /// la petite case emploient aussi (16/12).
@@ -383,7 +419,8 @@ struct TuileHerosMusique: View {
                 .padding(.top, G.ecartArtiste)
             // Une source en panne n'a pas de morceau : pas de barre, les commandes restent.
             if !now.sourceEnPanne { progression.padding(.top, G.ecartProgres) }
-            commandes.padding(.top, now.sourceEnPanne ? G.ecartProgres : G.ecartCommandes)
+            commandes(groupees: plan.grille != .mur && largeur > 360)
+                .padding(.top, now.sourceEnPanne ? G.ecartProgres : G.ecartCommandes)
             if let phrase {
                 Text(phrase).font(Typo.sans(11)).foregroundStyle(e.tierce).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -440,12 +477,16 @@ struct TuileHerosMusique: View {
     /// de 6). Les commandes natives communes (`GlypheTransport`, `BoutonLectureVerre` : SF Symbols semi-gras, disque à
     /// l'accent sous un verre clair) : zone de toucher de 44, appui à 0,92, pause ↔ lecture remplacés, rien en continu. Un
     /// geste que la source ne permet pas n'est pas dessiné ; sa place reste vide, pour que les autres ne bougent pas.
-    private var commandes: some View {
-        HStack(spacing: 0) {
+    ///
+    /// `groupees` (bloc très large, hors référence) : trois boutons écartés d'un bout à l'autre de l'écran ne se lisent plus
+    /// comme un lecteur ; ils se serrent à gauche, sous le titre.
+    private func commandes(groupees: Bool) -> some View {
+        let ecart: CGFloat = groupees ? 28 : .infinity
+        return HStack(spacing: 0) {
             if now.peut(.precedent) {
                 GlypheTransport(sens: .precedent, encre: e.icone, corps: G.corpsIcone, place: G.icone) { onControl(.previous) }
             } else { placeBouton }
-            Spacer(minLength: 0)
+            Spacer(minLength: 0).frame(maxWidth: ecart)
             if now.peutBasculer {
                 // Sur la pochette floutée : le verre clair, glyphe blanc ; sans pochette, la carte du thème (surface unie).
                 BoutonLectureVerre(accent: p.accent, encre: e.icone, support: fondCourant == nil ? .uni : .pochette,
@@ -455,13 +496,14 @@ struct TuileHerosMusique: View {
             } else {
                 Color.clear.frame(width: G.disque, height: G.disque)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 0).frame(maxWidth: ecart)
             if now.peut(.suivant) {
                 GlypheTransport(sens: .suivant, encre: e.icone, corps: G.corpsIcone, place: G.icone) { onControl(.next) }
             } else { placeBouton }
         }
         .padding(.horizontal, G.retraitCommandes)
         .frame(height: G.disque)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// La place d'un bouton que la source ne permet pas : vide, de la même largeur que son dessin.

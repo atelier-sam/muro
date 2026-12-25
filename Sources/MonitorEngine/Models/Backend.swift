@@ -401,6 +401,13 @@ final class Backend {
                                        retourNotifie: cfg.telegram.recoveryNotify, source: sourceTag)
         let mesures = outcomes.map(\.serviceId)
 
+        // Dit une fois, à la rechute : le délai se juge ensuite en silence, cycle après cycle.
+        let rechutes = outcomes.filter(\.alertDown).map(\.serviceId).filter {
+            let s = runtimeStore.get($0)
+            return s.pendingDownAlert && PlanAlertes.attendLaFinDuDelai(s, maintenant: Date().timeIntervalSince1970, reglages: reglages)
+        }
+        if !rechutes.isEmpty { log(Self.ligneEnAttente(rechutes, catalogue: catalogue)) }
+
         switch PlanAlertes.decisionDown(store: runtimeStore, mesures: mesures, catalogue: catalogue,
                                         maintenant: Date().timeIntervalSince1970, reglages: reglages) {
         case .rien:
@@ -414,8 +421,7 @@ final class Backend {
                 planchersLocaux: Dictionary(ids.map { ($0, runtimeStore.get($0).lastAlertTs) },
                                             uniquingKeysWith: { a, _ in a }))
             if !enCooldown.isEmpty {
-                log("ALERT sautée (cooldown, ni alerte ni « revenu ») : "
-                    + catalogue.trier(Array(enCooldown)).map(catalogue.nom).joined(separator: ", "))
+                log(Self.ligneEnAttente(Array(enCooldown.keys), catalogue: catalogue))
             }
             let messages = PlanAlertes.messagesDown(ids: ids, enCooldown: enCooldown, store: &runtimeStore,
                                                     catalogue: catalogue, reglages: reglages)
@@ -453,6 +459,11 @@ final class Backend {
             _ = await TelegramClient.post(text: "\(icon) Auto-restart \(o.serviceName) [\(container)] : \(msg)",
                                           event: .autoRestart)
         }
+    }
+
+    private static func ligneEnAttente(_ ids: [String], catalogue: CatalogueAlertes) -> String {
+        "ALERT en attente (délai entre deux alertes : part à sa fin si la panne dure) : "
+            + catalogue.trier(ids).map(catalogue.nom).joined(separator: ", ")
     }
 
     /// Envoie les messages prévus et reporte l'issue de chacun. Les lignes du journal gardent les préfixes d'avant
@@ -661,6 +672,9 @@ final class Backend {
                 if correlatedGoodStreak >= 3 {
                     correlatedSinceTs = 0; correlatedGoodStreak = 0; correlatedCycles = 0
                 }
+            } else if cycleEstCorrele {
+                // Gel expiré : un mauvais cycle rompt la série, sinon bons et mauvais alternés réarmaient un gel de 600 s.
+                correlatedGoodStreak = 0
             }
 
             // State machine sur chaque résultat — SANS effet Telegram : le
@@ -787,7 +801,8 @@ final class Backend {
                     // T3 : on est REDESCENDU sous le seuil de masse MAIS des services restent
                     // down → ce n'est PAS « résolu ». On sort du mode panne massive (retour à
                     // l'alerting par-service) SANS annoncer une fausse résolution.
-                    let names = confirmedDown.map(\.serviceName).joined(separator: ", ")
+                    // Échappés comme partout : un « < » dans un nom ferait refuser le message entier par Telegram.
+                    let names = confirmedDown.map { TelegramClient.echapper($0.serviceName) }.joined(separator: ", ")
                     log("mass outage partiellement résorbé — \(confirmedDown.count) encore down → alerting par-service")
                     if panneMassive.annoncee {
                         let dit = await TelegramClient.post(

@@ -42,9 +42,18 @@ enum OutilsCatalogue {
         return Data([0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, 0x00] + leb(contenu.count) + contenu)
     }
 
-    static func manifeste(id: String = "flux", version: String = "1.0.0", hotes: [String] = ["exemple.invalid"]) -> String {
+    /// `reglages` : les libellés de réglages de texte.
+    static func manifeste(id: String = "flux", version: String = "1.0.0", hotes: [String] = ["exemple.invalid"], reglages: [String] = []) -> String {
         let h = hotes.map { "\"\($0)\"" }.joined(separator: ",")
-        return #"{"schema":2,"id":"\#(id)","nom":"Flux","version":"\#(version)","composant":"stat","formes":["small"],"transport":{"type":"wasm","module":"plugin.wasm","hotes":[\#(h)]}}"#
+        let r = reglages.enumerated().map { #"{"cle":"r\#($0.offset)","type":"texte","libelle":"\#($0.element)"}"# }.joined(separator: ",")
+        let textes = reglages.isEmpty ? "" : #","reglages":[\#(r)]"#
+        return #"{"schema":2,"id":"\#(id)","nom":"Flux","nom_traduit":"Feed","version":"\#(version)","composant":"stat","formes":["small"],"transport":{"type":"wasm","module":"plugin.wasm","hotes":[\#(h)]}\#(textes)}"#
+    }
+
+    /// La marque d'une fiche posée par la bibliothèque, d'un auteur que `fiche(_:manifeste:)` écrit.
+    static func origine(_ version: String, _ sha256: String = String(repeating: "c", count: 64)) -> OrigineCatalogue {
+        OrigineCatalogue(version: version, sha256: sha256, source: "https://exemple.invalid/flux", auteur: "Exemple",
+                         commit: String(repeating: "a", count: 40), nom: TextesPublies(fr: "Flux", en: "Feed"))
     }
 
     static func wasm(_ id: String) -> String { "https://exemple.invalid/\(id)/plugin.wasm" }
@@ -55,11 +64,23 @@ enum OutilsCatalogue {
             "id": id, "version": version, "auteur": "Exemple", "source": "https://exemple.invalid/\(id)",
             "commit": String(repeating: "a", count: 40), "wasm": wasm(id), "sha256": EmpreintesPlugin.sha256(module),
             "manifeste": try JSONSerialization.jsonObject(with: Data(manifeste.utf8)),
+            "type": "carte", "publie_le": 1,"description": ["fr": "Les titres d'un site.", "en": "Headlines from a site."],
+            "nom": ["fr": "Flux", "en": "Feed"], "nouveautes": ["fr": "La version \(version).", "en": "Version \(version)."],
+            "mots_cles": ["fr": ["actualités", "journal", "rss"], "en": ["news", "headlines", "rss"]], "categorie": "infos",
+            "exemple": ["schema": 1, "generated_at_epoch": 1, "status": "ok", "donnees": ["valeur": "3", "libelle": "Articles"]] as [String: Any],
+            "controles": ["reconstruit": true, "failles": 0, "relu": true] as [String: Any],
         ]
     }
 
-    static func index(_ fiches: [[String: Any]], genere: Int = 100) throws -> Data {
-        try JSONSerialization.data(withJSONObject: ["schema": 1, "genere": genere, "plugins": fiches], options: [.sortedKeys])
+    static func index(_ fiches: [[String: Any]], genere: Int = 100, retraits: [[String: Any]] = []) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["schema": 2, "genere": genere, "plugins": fiches, "retraits": retraits] as [String: Any],
+                                   options: [.sortedKeys])
+    }
+
+    /// Sans `modules`, un retrait par le nom seul, dit comme tel.
+    static func retrait(_ id: String = "flux", versions: Any = "toutes", le: Int = 1, modules: [String] = []) -> [String: Any] {
+        ["id": id, "versions": versions, "modules": modules, "raison": ["fr": "Lisait un autre site.", "en": "Read another site."], "le": le]
+            .merging(modules.isEmpty ? ["modules_inconnus": true] : [:]) { a, _ in a }
     }
 
     static func signature(_ index: Data, _ cle: Curve25519.Signing.PrivateKey) throws -> Data {
@@ -120,7 +141,8 @@ struct CatalogueVecteursTests {
     static func texte(_ racine: [String: Any], _ cas: [String: Any]) throws -> Data {
         if let brut = cas["brut"] as? String { return Data(brut.utf8) }
         let base = try #require(racine["fiche_base"] as? [String: Any])
-        var r = try #require(cas["racine"] as? [String: Any])
+        // `retraits` : vide par défaut, null = le champ manque (comme le harnais du SDK).
+        var r = poser(["retraits": [Any]()], try #require(cas["racine"] as? [String: Any]))
         if let brut = cas["plugins_brut"] {
             r["plugins"] = brut
         } else {
@@ -140,8 +162,8 @@ struct CatalogueVecteursTests {
     func index() throws {
         let racine = try Self.racine()
         let cas = try #require(racine["index"] as? [[String: Any]])
-        #expect(cas.count >= 30)
-        var acceptes = 0, refuses = 0
+        #expect(cas.count >= 75)
+        var acceptes = 0, refuses = 0, ecartes = 0
         for c in cas {
             let nom = c["nom"] as? String ?? "?"
             let attendu = try #require(c["attendu"] as? [String: Any])
@@ -150,14 +172,37 @@ struct CatalogueVecteursTests {
                 guard case .success(let i) = resultat else { Issue.record("\(nom) : refusé à tort \(resultat)"); continue }
                 #expect(i.genere == ok["genere"] as? Int, "\(nom)")
                 #expect(i.fiches.map(\.id) == ok["ids"] as? [String], "\(nom)")
+                for v in ok["retires"] as? [[String]] ?? [] { #expect(i.retrait(v[0], version: v[1]) != nil, "\(nom) : \(v)") }
+                for v in ok["gardes"] as? [[String]] ?? [] { #expect(i.retrait(v[0], version: v[1]) == nil, "\(nom) : \(v)") }
+                #expect(i.ecartees.isEmpty, "\(nom)")
                 acceptes += 1
+            } else if attendu["portee"] as? String == "fiche" {
+                // Le SDK, qui publie, refuse l'index ; l'app n'écarte que la fiche, et reçoit les retraits.
+                guard case .success(let i) = resultat else { Issue.record("\(nom) : l'index entier est refusé \(resultat)"); continue }
+                #expect(!i.ecartees.isEmpty && i.ecartees.allSatisfy { $0.code.rawValue == attendu["erreur"] as? String }, "\(nom) : \(i.ecartees)")
+                #expect(i.fiches.map(\.id) == attendu["ids"] as? [String] ?? [], "\(nom)")
+                for v in attendu["retires"] as? [[String]] ?? [] { #expect(i.retrait(v[0], version: v[1]) != nil, "\(nom) : \(v)") }
+                ecartes += 1
             } else {
                 guard case .failure(let e) = resultat else { Issue.record("\(nom) : accepté à tort"); continue }
                 #expect(e.code.rawValue == attendu["erreur"] as? String, "\(nom) : \(e.phrase)")
                 refuses += 1
             }
         }
-        #expect(acceptes >= 4 && refuses >= 25)
+        #expect(acceptes >= 19 && refuses >= 20 && ecartes >= 85, "\(acceptes) \(refuses) \(ecartes)")
+    }
+
+    @Test("chaque lien muro://plugin est jugé comme par le SDK : l'identifiant, ou rien")
+    func liens() throws {
+        let d = try Data(contentsOf: VecteursPlugin.dossier.appendingPathComponent("liens.json"))
+        let cas = try #require((JSONSerialization.jsonObject(with: d) as? [String: Any])?["cas"] as? [[String: Any]])
+        #expect(cas.count >= 20)
+        for c in cas {
+            let lien = try #require(c["lien"] as? String)
+            let id = LienPlugin.id(lien)
+            #expect(id == c["attendu"] as? String, "\(c["nom"] ?? "?") : \(lien)")
+            if let id { #expect(LienPlugin.lien(id) == lien) }
+        }
     }
 
     @Test("chaque section est lue comme par le SDK")
@@ -214,7 +259,7 @@ struct CatalogueVecteursTests {
 @Suite("Catalogue : signature ed25519")
 struct CatalogueSignatureTests {
     let cle = Curve25519.Signing.PrivateKey()
-    let index = Data(#"{"schema":1,"genere":1,"plugins":[]}"#.utf8)
+    let index = Data(#"{"schema":2,"genere":1,"plugins":[],"retraits":[]}"#.utf8)
 
     @Test("une signature valide passe ; un octet altéré, non")
     func altere() throws {
@@ -270,17 +315,85 @@ struct CatalogueLectureTests {
         let (_, faux, cache, _) = try monde()
         for config in [ConfigurationCatalogue(nom: nil, adresse: adresse, cles: []),
                        ConfigurationCatalogue(nom: nil, adresse: nil, cles: [OutilsCatalogue.cle(cle)]),
-                       ConfigurationCatalogue(nom: nil, adresse: URL(string: "http://catalogue.invalid/index.json"), cles: [OutilsCatalogue.cle(cle)]),
-                       ConfigurationCatalogue.officielle] {
+                       ConfigurationCatalogue(nom: nil, adresse: URL(string: "http://catalogue.invalid/index.json"), cles: [OutilsCatalogue.cle(cle)])] {
             let r = await LecteurCatalogue(configuration: config, cache: cache, telecharger: faux.fonction).lire(.ouverture)
             #expect(r == .nonPublie)
         }
         #expect(faux.appels.isEmpty, "aucune requête quand le catalogue n'est pas publié")
-        #expect(ConfigurationCatalogue.officielle.estPublie == false, "aujourd'hui, l'app n'a ni adresse ni clé")
         // Contrôle positif : publié, il lit.
         let (lecteur, faux2, _, _) = try monde()
         if case .lu = await lecteur.lire(.ouverture).etat {} else { Issue.record("publié, il devait lire") }
         #expect(faux2.appels.count == 2)
+    }
+
+    @Test("les clés livrées sont de vraies clés ed25519, et aucune épreuve ne joint la vraie bibliothèque")
+    func officielle() async throws {
+        let cles = ConfigurationCatalogue.officielle.cles
+        #expect(cles.map(\.nom) == ["clé 2026"])
+        for c in cles { #expect(try Curve25519.Signing.PublicKey(rawRepresentation: #require(Data(base64Encoded: c.base64))).rawRepresentation.count == 32) }
+        #expect(await TelechargementCatalogue.reel(adresse, 10) == .failure(ErreurCatalogue(.reseau, "épreuve")))
+    }
+
+    @Test("jamais jointe : une phrase calme, et un nouvel essai dans l'heure au lieu du lendemain")
+    func injoignable() async throws {
+        let (lecteur, faux, cache, index) = try monde()
+        let sig = try OutilsCatalogue.signature(index, cle)
+        faux.enPanne = true
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let r = await lecteur.lire(.quotidienne, maintenant: t0)
+        #expect(r.etat == .indisponible && r.peremption == nil)
+        #expect(r.avertissement == LecteurCatalogue.phraseInjoignable)
+        #expect(await lecteur.lire(.quotidienne, maintenant: t0.addingTimeInterval(1800)).avertissement == LecteurCatalogue.phraseInjoignable)
+        #expect(faux.appels.count == 2, "une demi-heure après : pas encore")
+        faux.enPanne = false
+        // Une page de connexion (wifi d'hôtel) à la place de la signature : la même phrase calme.
+        faux.poser(adresse.absoluteString + ".sig", Data("<html>Bienvenue</html>".utf8))
+        #expect(await lecteur.lire(.quotidienne, maintenant: t0.addingTimeInterval(3600)).avertissement == LecteurCatalogue.phraseInjoignable)
+        faux.poser(adresse.absoluteString + ".sig", sig)
+        guard case .lu = await lecteur.lire(.quotidienne, maintenant: t0.addingTimeInterval(7200)).etat else { Issue.record("il devait lire"); return }
+        #expect(faux.appels.count == 6)
+        #expect(cache.carnet().dernierGenere == 100)
+    }
+
+    @Test("une copie effacée ne rouvre pas la porte à un index d'avant")
+    func rejeuSansCopie() async throws {
+        let (lecteur, faux, cache, _) = try monde(genere: 200)
+        _ = await lecteur.lire(.ouverture, maintenant: Date(timeIntervalSince1970: 1_000_000))
+        for f in ["index.json", "index.json.sig"] { try FileManager.default.removeItem(at: cache.dossier.appending(path: f)) }
+        let ancien = try OutilsCatalogue.index([], genere: 199)
+        let sig = try OutilsCatalogue.signature(ancien, cle)
+        faux.poser(adresse.absoluteString, ancien)
+        faux.poser(adresse.absoluteString + ".sig", sig)
+        let r = await lecteur.lire(.ouverture, maintenant: Date(timeIntervalSince1970: 1_001_000))
+        #expect(r.etat == .indisponible && r.avertissement?.contains("plus ancien") == true)
+        // Remis à la main dans le dossier : pas cru davantage.
+        try cache.garder(index: ancien, signature: sig)
+        faux.enPanne = true
+        #expect(await lecteur.lire(.ouverture, maintenant: Date(timeIntervalSince1970: 1_002_000)).etat == .indisponible)
+    }
+
+    @Test("trente jours sans index neuf : dit, même quand le réseau ressert le même index chaque jour")
+    func peremption() async throws {
+        let (lecteur, faux, _, _) = try monde(genere: 1_000_000)
+        let jour: TimeInterval = 86_400, t0 = Date(timeIntervalSince1970: 1_000_000)
+        #expect(await lecteur.lire(.ouverture, maintenant: t0.addingTimeInterval(30 * jour)).peremption == nil)
+        let gele = await lecteur.lire(.ouverture, maintenant: t0.addingTimeInterval(31 * jour))
+        #expect(!gele.depuisCopie && gele.peremption == .jours(31), "l'âge est celui de la signature, pas de la lecture")
+        #expect(gele.phrasePerimee?.contains("31") == true)
+        faux.enPanne = true
+        let bloque = await lecteur.lire(.ouverture, maintenant: t0.addingTimeInterval(40 * jour))
+        #expect(bloque.depuisCopie && bloque.peremption == .jours(40))
+    }
+
+    @Test("un index signé demain : l'heure de ce Mac est fausse, l'index vaut comme périmé, ses retraits arrivent")
+    func horloge() async throws {
+        let (lecteur, _, _, _) = try monde(genere: 10_000_000)
+        let signe = Date(timeIntervalSince1970: 10_000_000)
+        let fausse = await lecteur.lire(.ouverture, maintenant: signe.addingTimeInterval(-86_401))
+        #expect(fausse.peremption == .horlogeFausse)
+        #expect(fausse.phrasePerimee?.hasPrefix("L'heure de ce Mac semble fausse.") == true)
+        guard case .lu = fausse.etat else { Issue.record("l'index se lit quand même"); return }
+        #expect(await lecteur.lire(.ouverture, maintenant: signe.addingTimeInterval(-86_399)).peremption == nil, "un jour de tolérance")
     }
 
     @Test("une lecture de fond par jour au plus ; l'ouverture, toutes les 10 minutes au plus")
@@ -386,7 +499,7 @@ struct CatalogueInstallationTests {
         let trouves = DecouvertePlugins.decouvrir(dans: racine)
         #expect(trouves.map(\.id) == ["flux"])
         #expect(trouves.first?.manifeste == f.manifeste)
-        #expect(InstallationCatalogue.origine(dossier: racine.appending(path: "flux"))?.version == "1.0.0")
+        #expect(InstallationCatalogue.lireMarque(dossier: racine.appending(path: "flux")) == .lue(OutilsCatalogue.origine("1.0.0", f.sha256)))
         #expect(try Data(contentsOf: racine.appending(path: "flux/plugin.wasm")) == module)
     }
 
@@ -445,9 +558,35 @@ struct CatalogueInstallationTests {
         o["version"] = "1.1.0"
         let f2 = try #require(try IndexCatalogue.depuis(json: try OutilsCatalogue.index([o])).fiches.first)
         try InstallationCatalogue.installer(try InstallationCatalogue.verifier(module2, fiche: f2).get(), dans: racine)
-        #expect(InstallationCatalogue.origine(dossier: sien)?.version == "1.1.0")
+        #expect(InstallationCatalogue.lireMarque(dossier: sien).version == "1.1.0")
         let restes = try FileManager.default.contentsOfDirectory(atPath: racine.path).filter { $0.hasPrefix(".") }
         #expect(restes.isEmpty, "aucun dossier caché laissé : \(restes)")
+    }
+
+    @Test("une marque d'avant, abîmée ou illisible reste celle de la bibliothèque ; seule son absence dit que la personne l'a posé")
+    func marques() throws {
+        let m = OutilsCatalogue.manifeste()
+        let module = OutilsCatalogue.module(m)
+        let v = try InstallationCatalogue.verifier(module, fiche: fiche(module, manifeste: m)).get()
+        let racine = OutilsCatalogue.dossierJetable()
+        let dossier = try InstallationCatalogue.installer(v, dans: racine), marque = dossier.appending(path: InstallationCatalogue.marque)
+        // Celle d'avant le champ `nom` se lit ; celle d'avant le champ `auteur` ne dit plus de qui il vient.
+        let entiere = #"{"version":"1.0.0","sha256":"ab","source":"https://a.invalid","auteur":"alice","commit":"c"}"#
+        try Data(entiere.utf8).write(to: marque)
+        #expect(InstallationCatalogue.lireMarque(dossier: dossier).origine?.auteur == "alice")
+        for texte in [#"{"version":"0.9.0","sha256":"ab"}"#, "", "pas du JSON", String(repeating: " ", count: 5000) + entiere] {
+            try Data(texte.utf8).write(to: marque)
+            #expect(InstallationCatalogue.lireMarque(dossier: dossier) == .illisible(version: "1.0.0"), "la version vient du manifeste")
+        }
+        // Elle se remplace, comme toute marque de la bibliothèque.
+        try InstallationCatalogue.installer(v, dans: racine)
+        #expect(InstallationCatalogue.lireMarque(dossier: dossier).origine?.auteur == "Exemple")
+        try Data().write(to: marque)
+        try Data("{".utf8).write(to: dossier.appending(path: DecouvertePlugins.nomManifeste))
+        #expect(InstallationCatalogue.lireMarque(dossier: dossier) == .illisible(version: nil))
+        try FileManager.default.removeItem(at: marque)
+        #expect(InstallationCatalogue.lireMarque(dossier: dossier) == .absente)
+        #expect(InstallationCatalogue.lireMarque(dossier: racine.appending(path: "rien")) == .absente)
     }
 }
 
@@ -456,59 +595,143 @@ struct CatalogueInstallationTests {
 @Suite("Catalogue : ce que la galerie propose")
 struct PropositionCatalogueTests {
 
-    func fiche(version: String, hotes: [String]) throws -> FicheCatalogue {
-        let m = OutilsCatalogue.manifeste(version: version, hotes: hotes)
+    func fiche(version: String, hotes: [String], reglages: [String] = []) throws -> FicheCatalogue {
+        let m = OutilsCatalogue.manifeste(version: version, hotes: hotes, reglages: reglages)
         let o = try OutilsCatalogue.fiche(OutilsCatalogue.module(m), manifeste: m, version: version)
         return try #require(try IndexCatalogue.depuis(json: try OutilsCatalogue.index([o])).fiches.first)
     }
 
-    func accord(_ hotes: [String], actif: Bool = true, capacitesNotees: Bool = true) throws -> EnregistrementPlugin {
+    func accord(_ hotes: [String], actif: Bool = true, capacitesNotees: Bool = true, auteur: String = "Exemple",
+                source: String = "https://exemple.invalid/flux") throws -> EnregistrementPlugin {
         let m = try ManifestePlugin.depuis(json: Data(OutilsCatalogue.manifeste(hotes: hotes).utf8))
         return EnregistrementPlugin(decision: .approuve, empreinte: EmpreintePlugin(manifeste: "x"), leEpoch: 0, actif: actif,
-                                    version: "1.0.0", capacites: capacitesNotees ? CapacitesPlugin(manifeste: m).elements : nil)
+                                    version: "1.0.0", capacites: capacitesNotees ? CapacitesPlugin(manifeste: m).elements : nil,
+                                    publication: PublicationApprouvee(auteur: auteur, source: source, manifeste: m))
     }
 
     @Test("pas installé : installer ; même version et même module : à jour")
     func base() throws {
         let f = try fiche(version: "1.0.0", hotes: ["a.invalid"])
         #expect(PropositionCatalogue.proposer(f, installe: nil) == .installer)
-        let ici = PropositionCatalogue.Installe(origineCatalogue: ("1.0.0", f.sha256), accord: try accord(["a.invalid"]))
+        let ici = PropositionCatalogue.Installe(marque: .lue(OutilsCatalogue.origine("1.0.0", f.sha256)), accord: try accord(["a.invalid"]))
         #expect(PropositionCatalogue.proposer(f, installe: ici) == .aJour)
+    }
+
+    @Test("marque illisible : une version plus récente demande l'approbation complète, même à accord et capacités égaux")
+    func marqueIllisible() throws {
+        let f = try fiche(version: "1.1.0", hotes: ["a.invalid"])
+        func ici(_ version: String?) throws -> PropositionCatalogue.Installe {
+            .init(marque: .illisible(version: version), accord: try accord(["a.invalid"]))
+        }
+        #expect(PropositionCatalogue.proposer(f, installe: try ici("1.0.0"))
+            == .miseAJour(de: "1.0.0", a: "1.1.0", evolution: .egales, confirmation: .complete))
+        #expect(try ici("1.0.0").changements(vers: f) == [.origineInconnue])
+        #expect(PropositionCatalogue.proposer(f, installe: try ici("1.1.0")) == .aJour)
+        #expect(PropositionCatalogue.proposer(f, installe: try ici("2.0.0")) == .plusAncienne(installee: "2.0.0", catalogue: "1.1.0"))
+        guard case .miseAJour(_, _, _, .complete) = PropositionCatalogue.proposer(f, installe: try ici(nil)) else {
+            Issue.record("un manifeste illisible se remplace"); return
+        }
+    }
+
+    @Test("un jeton rebaptisé : approbation complète, dite ; un réglage de nombre de plus : nommé")
+    func jetonEtNombre() throws {
+        func manifeste(_ jeton: String, version: String = "1.0.0", reglage: String = "") -> String {
+            let jetons = #""formes":["small"],"secrets":[{"nom":"cle","libelle":"\#(jeton)","hotes":["exemple.invalid"]}]\#(reglage)"#
+            return OutilsCatalogue.manifeste(version: version).replacingOccurrences(of: #""formes":["small"]"#, with: jetons)
+        }
+        let avant = try ManifestePlugin.depuis(json: Data(manifeste("Clé météo").utf8))
+        let accord = EnregistrementPlugin(decision: .approuve, empreinte: EmpreintePlugin(manifeste: "x"), leEpoch: 0, version: "1.0.0",
+                                          capacites: CapacitesPlugin(manifeste: avant).elements,
+                                          publication: PublicationApprouvee(auteur: "Exemple", source: "https://exemple.invalid/flux", manifeste: avant))
+        func juge(_ m: String) throws -> (PropositionCatalogue.Confirmation?, [ChangementPublication]) {
+            let o = try OutilsCatalogue.fiche(OutilsCatalogue.module(m), manifeste: m, version: "1.0.1")
+            let f = try #require(try IndexCatalogue.depuis(json: try OutilsCatalogue.index([o])).fiches.first)
+            let i = PropositionCatalogue.Installe(marque: .lue(OutilsCatalogue.origine("1.0.0")), accord: accord)
+            guard case .miseAJour(_, _, let e, let c) = PropositionCatalogue.proposer(f, installe: i) else { return (nil, []) }
+            #expect(e == .egales, "les capacités ne disent rien du libellé")
+            return (c, i.changements(vers: f))
+        }
+        #expect(try juge(manifeste("Clé météo", version: "1.0.1")) == (.simple, []))
+        #expect(try juge(manifeste("Mot de passe Google", version: "1.0.1"))
+            == (.complete, [.jeton(de: "Clé météo", a: "Mot de passe Google")]))
+        let code = #","reglages":[{"cle":"code","type":"nombre","libelle":"Code de l'alarme"}]"#
+        #expect(try juge(manifeste("Clé météo", version: "1.0.1", reglage: code)) == (.simple, [.reglage("Code de l'alarme")]))
+        #expect(ChangementPublication.jeton(de: "Clé météo", a: "Mot de passe").phrase
+            == "Le jeton « Clé météo » s'appelle maintenant « Mot de passe ».")
+    }
+
+    @Test("le nom d'un plugin posé vient de sa fiche, seulement si c'est un nom de son manifeste")
+    func nomPose() throws {
+        let m = try ManifestePlugin.depuis(json: Data(OutilsCatalogue.manifeste().utf8))
+        func origine(_ nom: TextesPublies?) -> OrigineCatalogue {
+            OrigineCatalogue(version: "1.0.0", sha256: "", source: "", auteur: "", commit: "", nom: nom)
+        }
+        #expect(m.nom(pour: origine(TextesPublies(fr: "Feed", en: "Flux"))) == "Feed", "`nom` peut être l'anglais")
+        #expect(m.nom(pour: origine(TextesPublies(fr: "Banque", en: "Bank"))) == "Flux")
+        #expect(m.nom(pour: origine(nil)) == "Flux" && m.nom(pour: nil) == "Flux")
+    }
+
+    @Test("un autre auteur ou un autre dépôt depuis l'accord : approbation complète ; un réglage de texte de plus : nommé, un oui suffit")
+    func publication() throws {
+        let marque = MarqueCatalogue.lue(OutilsCatalogue.origine("1.0.1"))   // elle dit déjà le nouvel auteur : c'est l'ACCORD qui compte
+        let f = try fiche(version: "1.1.0", hotes: ["a.invalid"], reglages: ["Mot de passe"])
+        func juge(_ accord: EnregistrementPlugin) -> (PropositionCatalogue.Confirmation?, [ChangementPublication]) {
+            let i = PropositionCatalogue.Installe(marque: marque, accord: accord)
+            guard case .miseAJour(_, _, let e, let c) = PropositionCatalogue.proposer(f, installe: i) else { return (nil, []) }
+            #expect(e == .egales || accord.publication == nil)
+            return (c, i.changements(vers: f))
+        }
+        #expect(juge(try accord(["a.invalid"])) == (.simple, [.reglage("Mot de passe")]))
+        #expect(juge(try accord(["a.invalid"], auteur: "alice")) == (.complete, [.auteur(de: "alice", a: "Exemple"), .reglage("Mot de passe")]))
+        #expect(juge(try accord(["a.invalid"], source: "https://a.invalid/f")).0 == .complete)
+        var sansNote = try accord(["a.invalid"])
+        sansNote.publication = nil
+        #expect(juge(sansNote).0 == .complete, "un accord qui ne dit pas de qui il venait ne se compare pas")
+        #expect(ChangementPublication.auteur(de: "alice", a: "mallory").phrase == "Ce plugin a changé d'auteur : mallory, avant alice.")
+        #expect(ChangementPublication.reglage("Ville").phrase == "Demande un nouveau réglage : « Ville »")
     }
 
     @Test("capacités égales ou en baisse : confirmation simple ; en hausse : approbation complète, avec ce qui s'ajoute")
     func diff() throws {
-        let origine = (version: "1.0.0", sha256: String(repeating: "c", count: 64))
+        let marque = MarqueCatalogue.lue(OutilsCatalogue.origine("1.0.0"))
         let egale = PropositionCatalogue.proposer(try fiche(version: "1.1.0", hotes: ["a.invalid"]),
-                                                  installe: .init(origineCatalogue: origine, accord: try accord(["a.invalid"])))
+                                                  installe: .init(marque: marque, accord: try accord(["a.invalid"])))
         #expect(egale == .miseAJour(de: "1.0.0", a: "1.1.0", evolution: .egales, confirmation: .simple))
         let baisse = PropositionCatalogue.proposer(try fiche(version: "1.1.0", hotes: ["a.invalid"]),
-                                                   installe: .init(origineCatalogue: origine, accord: try accord(["a.invalid", "b.invalid"])))
+                                                   installe: .init(marque: marque, accord: try accord(["a.invalid", "b.invalid"])))
         #expect(baisse == .miseAJour(de: "1.0.0", a: "1.1.0", evolution: .enBaisse(retirees: ["lit:site:b.invalid"]), confirmation: .simple))
         let hausse = PropositionCatalogue.proposer(try fiche(version: "1.1.0", hotes: ["a.invalid", "b.invalid"]),
-                                                   installe: .init(origineCatalogue: origine, accord: try accord(["a.invalid"])))
+                                                   installe: .init(marque: marque, accord: try accord(["a.invalid"])))
         #expect(hausse == .miseAJour(de: "1.0.0", a: "1.1.0", evolution: .enHausse(ajouts: ["lit:site:b.invalid"]), confirmation: .complete))
         #expect(hausse.ajouts == ["lit:site:b.invalid"])
     }
 
     @Test("ce qu'on ne sait pas comparer passe par l'approbation complète")
     func doute() throws {
-        let origine = (version: "1.0.0", sha256: String(repeating: "c", count: 64))
+        let marque = MarqueCatalogue.lue(OutilsCatalogue.origine("1.0.0"))
         let f = try fiche(version: "1.1.0", hotes: ["a.invalid"])
         for accord in [nil, try accord(["a.invalid"], actif: false), try accord(["a.invalid"], capacitesNotees: false)] {
-            guard case .miseAJour(_, _, _, let c) = PropositionCatalogue.proposer(f, installe: .init(origineCatalogue: origine, accord: accord)) else {
+            guard case .miseAJour(_, _, _, let c) = PropositionCatalogue.proposer(f, installe: .init(marque: marque, accord: accord)) else {
                 Issue.record("mise à jour attendue"); continue
             }
             #expect(c == .complete)
         }
     }
 
+    @Test("après un retrait, la version suivante se relit en entier, même à capacités égales")
+    func apresRetrait() throws {
+        let p = PropositionCatalogue.proposer(try fiche(version: "1.1.0", hotes: ["a.invalid"]),
+                                              installe: .init(marque: .lue(OutilsCatalogue.origine("1.0.0")),
+                                                              accord: try accord(["a.invalid"]), retire: true))
+        #expect(p == .miseAJour(de: "1.0.0", a: "1.1.0", evolution: nil, confirmation: .complete))
+    }
+
     @Test("une version plus ancienne n'est pas proposée ; un plugin de la personne non plus")
     func refus() throws {
         let f = try fiche(version: "1.0.0", hotes: ["a.invalid"])
-        #expect(PropositionCatalogue.proposer(f, installe: .init(origineCatalogue: ("2.0.0", "x"), accord: nil))
+        #expect(PropositionCatalogue.proposer(f, installe: .init(marque: .lue(OutilsCatalogue.origine("2.0.0")), accord: nil))
             == .plusAncienne(installee: "2.0.0", catalogue: "1.0.0"))
-        #expect(PropositionCatalogue.proposer(f, installe: .init(origineCatalogue: nil, accord: nil)) == .pasDuCatalogue)
+        #expect(PropositionCatalogue.proposer(f, installe: .init(marque: .absente, accord: nil)) == .pasDuCatalogue)
     }
 }
 

@@ -21,22 +21,43 @@ extension JetonsPlugin {
     /// Le site de l'abonnement de CET exemplaire et l'adresse WebSocket qui en découle. Rien n'est lu au trousseau ici.
     public static func connexion(_ a: AbonnementPlugin, manifeste: ManifestePlugin,
                                  exemplaire: ExemplairePlugin) -> Result<ConnexionAbonnement, EchecJeton> {
-        let ecriture: String
+        let site: HoteAutorise
         switch a.hote {
         case .site(let s):
-            ecriture = s
+            guard case .success(let analyse) = AdresseReglage.normaliser(s) else { return .failure(.adresseIllisible) }
+            site = HoteAutorise(hote: analyse.hote, port: analyse.port)
         case .adresse(let cle):
-            // Le réglage que la personne a rempli : même lecture que pour une requête (`AdresseReglage`).
-            guard let r = manifeste.reglages.first(where: { $0.cle == cle && $0.type == .adresse }),
-                  case .texte(let saisie)? = exemplaire.valeur(de: r),
-                  case .success(let normale) = AdresseReglage.normaliser(saisie) else { return .failure(.adresseIllisible) }
-            ecriture = normale.ecriture
+            // Le réglage que la personne a rempli : même lecture que pour une requête (`ExemplairePlugin.adresse(choisiePour:)`).
+            guard let r = manifeste.reglages.first(where: { $0.cle == cle }),
+                  let choisie = exemplaire.adresse(choisiePour: r) else { return .failure(.adresseIllisible) }
+            site = HoteAutorise(hote: choisie.site.hote, port: choisie.site.port)
         }
-        guard case .success(let analyse) = AdresseReglage.normaliser(ecriture),
-              let url = HomeAssistantProtocole.adresse(hote: analyse.ecriture, securise: a.securise) else {
+        guard let url = HomeAssistantProtocole.adresse(hote: site.ecriture, securise: chiffree(a, manifeste: manifeste, exemplaire: exemplaire)) else {
             return .failure(.adresseIllisible)
         }
-        return .success(ConnexionAbonnement(url: url, site: HoteAutorise(hote: analyse.hote, port: analyse.port)))
+        return .success(ConnexionAbonnement(url: url, site: site))
+    }
+
+    /// La connexion s'ouvre-t-elle en `wss` ? Quand le manifeste le demande, ou quand le jeton a été accordé en `https` : l'écoute
+    /// porte le même jeton que les requêtes, elle ne peut pas redescendre en clair. Sans protocole connu (un manifeste d'avant
+    /// `{reglage.cle.origine}`), `securise` décide seul, comme avant.
+    private static func chiffree(_ a: AbonnementPlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin) -> Bool {
+        if a.securise { return true }
+        guard case .adresse = a.hote, let s = manifeste.secrets.first(where: { $0.nom == a.secret }) else { return false }
+        return sites(de: s, exemplaire: exemplaire, manifeste: manifeste).contains { $0.protocole == .https }
+    }
+
+    /// Le refus d'un jeton pour cette connexion : hors de ses sites, ou sous un autre protocole que le sien. `nil` : il peut partir.
+    private static func refus(du s: SecretPlugin, abonnement a: AbonnementPlugin, site: HoteAutorise, manifeste: ManifestePlugin,
+                              exemplaire: ExemplairePlugin) -> EchecJeton? {
+        guard let accorde = sites(de: s, exemplaire: exemplaire, manifeste: manifeste).first(where: { $0.hote == site }) else {
+            return .jetonHorsSite(s.libelle, site.ecriture)
+        }
+        let protocole: ProtocoleAdresse = chiffree(a, manifeste: manifeste, exemplaire: exemplaire) ? .https : .http
+        guard accorde.couvre(site, protocole: protocole) else {
+            return .jetonAutreProtocole(s.libelle, demande: protocole.rawValue, accorde: accorde.protocole?.rawValue ?? "")
+        }
+        return nil
     }
 
     /// Le jeton de l'abonnement, lu au trousseau APRÈS avoir vérifié que `site` est l'un des sites de ce jeton. Un jeton absent,
@@ -44,16 +65,10 @@ extension JetonsPlugin {
     public func jeton(abonnement a: AbonnementPlugin, site: HoteAutorise, manifeste: ManifestePlugin,
                       exemplaire: ExemplairePlugin) -> Result<String, EchecJeton> {
         guard let s = manifeste.secrets.first(where: { $0.nom == a.secret }) else { return .failure(.jetonAPoser(a.secret)) }
-        guard Self.sites(de: s, exemplaire: exemplaire, manifeste: manifeste).contains(site) else {
-            return .failure(.jetonHorsSite(s.libelle, site.ecriture))
-        }
+        if let refus = Self.refus(du: s, abonnement: a, site: site, manifeste: manifeste, exemplaire: exemplaire) { return .failure(refus) }
         // Une connexion OAuth (V2 §2.4f) n'est jamais lue brute : `jetonConnecte` la rafraîchit et rend son jeton d'accès.
         guard s.oauth2 == nil else { return .failure(.connexionAFaire(s.libelle)) }
-        guard let secret = lire(plugin: exemplaire.plugin, exemplaire: exemplaire.id, nom: s.nom), !secret.isEmpty else {
-            return .failure(.jetonAPoser(s.libelle))
-        }
-        guard Self.estUnJetonValable(secret) else { return .failure(.jetonIllisible(s.libelle)) }
-        return .success(secret)
+        return cle(de: s, exemplaire: exemplaire, manifeste: manifeste)
     }
 
     /// Le jeton de l'abonnement au moment d'OUVRIR la connexion : celui d'une connexion OAuth rafraîchi s'il le faut (site
@@ -63,9 +78,7 @@ extension JetonsPlugin {
         guard let s = manifeste.secrets.first(where: { $0.nom == a.secret }), s.oauth2 != nil else {
             return jeton(abonnement: a, site: site, manifeste: manifeste, exemplaire: exemplaire)
         }
-        guard Self.sites(de: s, exemplaire: exemplaire, manifeste: manifeste).contains(site) else {
-            return .failure(.jetonHorsSite(s.libelle, site.ecriture))
-        }
+        if let refus = Self.refus(du: s, abonnement: a, site: site, manifeste: manifeste, exemplaire: exemplaire) { return .failure(refus) }
         // Le jeton d'un compte ne part que chiffré (wss), comme en https (`JetonsPlugin.entetes`).
         guard a.securise else { return .failure(.connexionSansChiffrement(s.libelle)) }
         switch await connexions.jeton(service: service(plugin: exemplaire.plugin, exemplaire: exemplaire.id), secret: s) {

@@ -21,7 +21,9 @@ use crate::adresse;
 use crate::carte::{self, Carte, SchemaCarte};
 use crate::commande::Commande;
 use crate::contrat::{Composant, Statut, Tendance};
+use crate::equivalences;
 use crate::erreur::{CodeErreur, ErreurContrat, Resultat, VERSION_CONTRAT_MIN};
+use crate::manifeste::{Manifeste, Transport};
 use crate::reglage::cle_valide;
 use crate::riche::{self, ElementRiche, SchemaElementRiche};
 use crate::texte::{self, borne, extrait};
@@ -340,8 +342,9 @@ impl Entete {
     /// Le premier refus du contrat.
     pub fn depuis_json(octets: &[u8]) -> Resultat<Entete> {
         let o = accesseurs::racine(octets, TAILLE_MAX)?;
-        accesseurs::verifier_schema(&o)?;
-        let generated_at_epoch = lire_epoch(&o)?;
+        accesseurs::verifier_schema(&o, None)?;
+        let o = equivalences::en_francais(&o, equivalences::REPONSE)?;
+        let generated_at_epoch = lire_epoch(&o, None)?;
         let statut = lire_statut(&o)?;
         let message = objet(o.get("donnees")).and_then(|d| {
             ["message", "titre", "detail"].iter().find_map(|cle| {
@@ -352,9 +355,10 @@ impl Entete {
     }
 }
 
-fn lire_epoch(o: &Map<String, Value>) -> Resultat<i64> {
+/// `absent` : la date d'une réponse qui n'en porte pas (`None` : elle est obligatoire).
+fn lire_epoch(o: &Map<String, Value>, absent: Option<i64>) -> Resultat<i64> {
     let Some(brut) = o.get("generated_at_epoch") else {
-        return Err(ErreurContrat::nouvelle(CodeErreur::EpochManquant));
+        return absent.ok_or_else(|| ErreurContrat::nouvelle(CodeErreur::EpochManquant));
     };
     entier(Some(brut)).filter(|&e| e >= 0).ok_or_else(|| ErreurContrat::nouvelle(CodeErreur::EpochIllisible))
 }
@@ -471,9 +475,34 @@ impl Reponse {
     /// # Errors
     /// Le premier refus du contrat, avec son code stable.
     pub fn depuis_json(octets: &[u8], composant: Composant) -> Resultat<Reponse> {
-        let o = accesseurs::racine(octets, TAILLE_MAX)?;
-        let schema = accesseurs::verifier_schema(&o)?;
-        let generated_at_epoch = lire_epoch(&o)?;
+        Self::lire(octets, composant, None)
+    }
+
+    /// Lit la réponse d'un plugin à l'instant `lue_a` (secondes depuis 1970). Un programme (`exec`) vient d'être lancé : sa
+    /// réponse sans date est de maintenant. Un fichier ou une adresse peut servir une vieille réponse : sans date elle est
+    /// refusée, sinon une valeur d'hier passerait pour neuve.
+    ///
+    /// # Errors
+    /// Le premier refus du contrat, avec son code stable.
+    pub fn depuis_plugin(octets: &[u8], manifeste: &Manifeste, lue_a: i64) -> Resultat<Reponse> {
+        let absent = matches!(manifeste.transport, Transport::Exec { .. }).then_some(lue_a);
+        Self::lire(octets, manifeste.composant, absent)
+    }
+
+    /// La réponse d'exemple d'une fiche de la bibliothèque, déjà lue comme un objet : datée, comme le contrat le demande à
+    /// tout plugin qui n'est pas un programme.
+    pub(crate) fn depuis_objet(o: &Map<String, Value>, manifeste: &Manifeste) -> Resultat<Reponse> {
+        Self::lire_objet(o, manifeste.composant, None)
+    }
+
+    fn lire(octets: &[u8], composant: Composant, epoch_absent: Option<i64>) -> Resultat<Reponse> {
+        Self::lire_objet(&accesseurs::racine(octets, TAILLE_MAX)?, composant, epoch_absent)
+    }
+
+    fn lire_objet(o: &Map<String, Value>, composant: Composant, epoch_absent: Option<i64>) -> Resultat<Reponse> {
+        let schema = accesseurs::verifier_schema(o, None)?;
+        let o = equivalences::en_francais(o, equivalences::REPONSE)?;
+        let generated_at_epoch = lire_epoch(&o, epoch_absent)?;
         let statut = lire_statut(&o)?;
 
         let Some(brutes) = o.get("donnees") else {

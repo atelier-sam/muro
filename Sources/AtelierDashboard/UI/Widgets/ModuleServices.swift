@@ -21,6 +21,7 @@ struct ModuleServices: ModuleUnite {
     var kind: WidgetKind { .services }
     var idUnite: String { "services" }
     var titre: String { L("Services") }
+    var resume: String? { L("Tes sites et tes serveurs : ce qui marche, ce qui ne marche plus.") }
     var symbole: String { "checklist" }
     // `colonne` et `tall` (mur par priorité, 14/12) EN DERNIER : la forme préférée et le mur posé à la case ne changent pas.
     var formes: [Forme] { [.medium, .small, .large, .colonne, .tall] }
@@ -49,44 +50,21 @@ struct ModuleServices: ModuleUnite {
 
     /// Mur par priorité (14/12) : la carte vient quand un service est tombé ou chancelle (premier échec, pas encore alerté).
     /// Tout va bien : la pastille de l'en-tête le dit déjà.
+    var largeurMinimaleDeCarte: CGFloat { 640 }
+    var largeurMinimaleDeCarteDebout: CGFloat { 560 }
     var presenceParDefaut: PresenceCarte { .siADire }
     func aQuelqueChoseADire(_ d: DisplayState, now: Date) -> Bool { d.services.contains { $0.status != .ok } }
+    /// Des services, ou la phrase qui dit comment en ajouter un.
+    func aUnContenu(_ d: DisplayState) -> Bool { !d.services.isEmpty || d.servicesAConfigurer }
 
     @MainActor func tuile(forme: Forme, contexte c: ContexteWidget) -> AnyView {
-        forme == .small || forme == .colonne ? AnyView(PetiteFormeServices(p: c.p, services: c.d.services, aConfigurer: c.d.servicesAConfigurer))
+        forme == .small ? AnyView(PetiteFormeServices(p: c.p, services: c.d.services, aConfigurer: c.d.servicesAConfigurer))
                         : AnyView(ServicesView(p: c.p, services: c.d.services, aConfigurer: c.d.servicesAConfigurer,
-                                               deuxRangees: forme.cases.1 >= 2))
+                                               hauteurIdeale: forme.taille().height - 2 * forme.margeTuile))
     }
 
     @MainActor func carte(_ c: ContexteCarte) -> DetailUnite {
         .carte(titre: L("Services"), defilement: .defile,
                contenu: AnyView(ServicesDetail(p: c.p, services: c.d.services, flux: c.flux)))
-    }
-}
-
-/// Petite case : le décompte « 4/4 » et un mot (en service, en panne, à voir).
-private struct PetiteFormeServices: View {
-    let p: Palette
-    let services: [ServiceItem]
-    /// Rien à surveiller (P4b) : « aucun », pas « à lire ».
-    var aConfigurer = false
-
-    var body: some View {
-        FormePetite {
-            let s = services
-            let down = s.filter { $0.status == .down }.count
-            let warn = s.filter { $0.status == .warn }.count
-            TitrePetiteForme(L("Services"), p)
-            if s.isEmpty {
-                Text("—").font(Typo.number(44)).foregroundStyle(p.textDim)
-                MotPetiteForme(aConfigurer ? L("aucun") : L("à lire"), p.textDim)
-            } else {
-                Text("\(s.count - down)/\(s.count)").font(Typo.number(44))
-                    .foregroundStyle(down > 0 ? p.accent : (warn > 0 ? p.gold : p.moss))
-                if down > 0 { MotPetiteForme(down == 1 ? "1 en panne" : "\(down) en panne", p.accent) }
-                else if warn > 0 { MotPetiteForme(warn == 1 ? L("1 à voir") : L("\(warn) à voir"), p.gold) }
-                else { MotPetiteForme("en service", p.moss) }
-            }
-        }
     }
 }

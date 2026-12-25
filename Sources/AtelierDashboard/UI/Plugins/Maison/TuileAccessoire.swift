@@ -342,7 +342,7 @@ struct TuileAccessoireVive: View {
         self.element = element
         self.emplacement = emplacement
         self.taille = taille
-        _seance = State(initialValue: SeanceAccessoire(id: element.id, envoyeur: c.envoyeur))
+        _seance = State(initialValue: SeanceAccessoire(id: element.id, entite: element.entite, envoyeur: c.envoyeur))
     }
 
     var body: some View {

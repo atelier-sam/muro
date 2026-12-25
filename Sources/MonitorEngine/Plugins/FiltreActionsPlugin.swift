@@ -28,6 +28,8 @@ public enum CodeRefusAction: String, Sendable, CaseIterable {
     case appHorsManifeste = "app_hors_manifeste"
     /// Le manifeste ne déclare aucune commande de cet identifiant.
     case commandeHorsManifeste = "commande_hors_manifeste"
+    /// La commande pilote l'élément touché, et un simple bouton n'en montre aucun.
+    case commandeSurElement = "commande_sur_element"
     /// Propre à l'application (l'état d'approbation n'existe pas dans le SDK) : jamais dans les vecteurs d'or.
     case pluginNonApprouve = "plugin_non_approuve"
 }
@@ -55,6 +57,7 @@ public struct RefusAction: Error, Equatable, Sendable {
         case .appInvalide: return "L'identifiant d'application demandé n'est pas valable\(d)."
         case .appHorsManifeste: return "Le manifeste du plugin n'autorise pas cette application\(d)."
         case .commandeHorsManifeste: return "Le manifeste du plugin ne déclare pas cette commande\(d)."
+        case .commandeSurElement: return "Cette commande pilote l'appareil touché, et ce bouton n'en montre aucun\(d)."
         case .pluginNonApprouve: return "Ce plugin n'est pas approuvé : aucune de ses actions n'est ouverte."
         }
     }
@@ -110,8 +113,20 @@ public enum FiltreActionsPlugin {
 
     private static func evaluerCommande(_ id: String, commandes: [CommandePlugin]) throws(RefusAction) -> String {
         guard !commandes.isEmpty else { throw RefusAction(.actionNonDeclaree) }
-        guard commandes.contains(where: { $0.id == id }) else { throw RefusAction(.commandeHorsManifeste, extrait(id)) }
+        guard let commande = commandes.first(where: { $0.id == id }) else { throw RefusAction(.commandeHorsManifeste, extrait(id)) }
+        // Un bouton d'action n'est pas un élément affiché : il n'a pas d'entité à envoyer. Seuls les éléments riches pilotent.
+        guard !commande.surElement else { throw RefusAction(.commandeSurElement, extrait(id)) }
         return id
+    }
+
+    /// Le geste d'un élément RICHE affiché : même jugement qu'un bouton (approbation, commande du manifeste), sauf qu'il peut
+    /// citer une commande sur l'élément touché. L'entité elle-même se juge à l'envoi (`ExecutionCommandePlugin.preparer`).
+    public static func evaluerGeste(commande id: String, manifeste: ManifestePlugin,
+                                    etat: EtatApprobation) throws(RefusAction) -> CommandePlugin {
+        guard etat.lancable else { throw RefusAction(.pluginNonApprouve) }
+        guard !manifeste.commandes.isEmpty else { throw RefusAction(.actionNonDeclaree) }
+        guard let c = manifeste.commandes.first(where: { $0.id == id }) else { throw RefusAction(.commandeHorsManifeste, extrait(id)) }
+        return c
     }
 
     // MARK: Adresses

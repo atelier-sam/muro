@@ -29,11 +29,11 @@ struct ErreurRaccourci: Error, Equatable {
     var phrase: String {
         switch statut {
         case OSStatus(eventHotKeyExistsErr):
-            "Le raccourci \(combinaison) est déjà utilisé par une autre application : \(effet)."
+            L("Le raccourci \(combinaison) est déjà utilisé par une autre application : \(effet).")
         case OSStatus(eventHotKeyInvalidErr):
-            "Le raccourci \(combinaison) est refusé par macOS (combinaison invalide)."
+            L("Le raccourci \(combinaison) est refusé par macOS (combinaison invalide).")
         default:
-            "Le raccourci \(combinaison) n'a pas pu être enregistré (code macOS \(statut))."
+            L("Le raccourci \(combinaison) n'a pas pu être enregistré (code macOS \(statut)).")
         }
     }
 }

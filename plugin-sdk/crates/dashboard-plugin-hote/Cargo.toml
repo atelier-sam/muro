@@ -17,14 +17,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# wasmtime 51.0.0 (crates.io, 20/11/2026, dernière version stable ; ≥ 50.0.1 pour les correctifs du § 2.0).
+# wasmtime ≥ 51.0.2 : seize avis RUSTSEC de décembre 2026 visent la 51.0.0, dont une boîte figée par un plugin (0648) et une mémoire
+# abîmée par un composant (0633). Relire les avis à chaque version de l'app.
 # `cranelift` est le COMPILATEUR qui produit le code Pulley (des données interprétées) : aucune page exécutable n'est créée.
 # Ni `wat` (l'hôte ne lit jamais de texte), ni `cache` (rien sur disque), ni `async`, ni WASI.
-wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "cranelift", "pulley", "component-model", "std"] }
+wasmtime = { version = "51.0.2", default-features = false, features = ["runtime", "cranelift", "pulley", "component-model", "std"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Empreinte des modules (les octets compilés sont les octets approuvés) ; corps des réponses HTTP sur le fil.
-sha2 = "0.11.1"
+sha2 = { workspace = true }
 base64 = "0.22.1"
 
 [dev-dependencies]

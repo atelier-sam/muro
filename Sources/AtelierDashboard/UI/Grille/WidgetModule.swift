@@ -53,6 +53,9 @@ protocol WidgetModule {
     /// disposition vérifie : une pose dans une autre forme est corrigée en la première de cette liste.
     var formes: [Forme] { get }
 
+    /// La plus grande place où le widget reste beau (`ModuleUnite.plafond`).
+    var plafond: Etendue { get }
+
     /// Le widget dessiné dans la forme que la disposition lui a donnée.
     func vue(forme: Forme, contexte: ContexteWidget) -> AnyView
 
@@ -68,6 +71,7 @@ protocol WidgetModule {
 extension WidgetModule {
     func hauteur(pour forme: Forme) -> HauteurDeVue { forme.rendHeros ? .cadre : .naturelle }
     func extensible(pour forme: Forme) -> Bool { true }
+    var plafond: Etendue { .plafondParDefaut }
 }
 
 // MARK: - Un rendu PAR FORME (le mécanisme des widgets neufs : raccourcis, puis plugins)

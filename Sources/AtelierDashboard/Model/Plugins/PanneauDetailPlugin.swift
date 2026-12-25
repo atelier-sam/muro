@@ -76,10 +76,19 @@ enum BlocPanneau: Equatable, Sendable {
 enum ElementSynthetique {
     /// La colonne du pied (les barres).
     static let pied = "+pied"
+    /// Le pied entier, quand il est réduit à droite de la phrase.
+    static let piedEntier = ElementTouche(colonne: pied, piece: "+tout", element: "+tout")
     /// La pièce de la ligne des pièces cachées d'une colonne.
     static let cachees = "+cachees"
     /// « + N autres » d'une liste qui montre `visibles` lignes.
     static func autres(visibles: Int) -> String { "+autres:\(visibles)" }
+    /// Le cadre d'un élément ouvert. « + N autres » porte le nombre de lignes visibles, qui change quand une place se libère :
+    /// la liste ouverte suit alors la même ligne de la même pièce, au lieu de disparaître sous la souris.
+    static func cadre<Cadre>(de e: ElementTouche, dans cadres: [ElementTouche: Cadre]) -> Cadre? {
+        if let c = cadres[e] { return c }
+        guard e.element.hasPrefix("+autres:") else { return nil }
+        return cadres.first { $0.key.colonne == e.colonne && $0.key.piece == e.piece && $0.key.element.hasPrefix("+autres:") }?.value
+    }
     /// La phrase d'une colonne, coupée.
     static let phrase = "+phrase"
     /// La barre `i` d'une pièce `barres`.
@@ -262,6 +271,7 @@ enum PanneauDetailPlugin {
     /// Le contenu d'un élément dans la carte du moment ; `nil` quand il n'y est plus, ou n'a plus de détail (ou plus rien à
     /// montrer : une file revenue à toutes ses lignes visibles, une barre sans détail).
     static func resoudre(_ e: ElementTouche, dans carte: CartePlugin) -> ContenuPanneau? {
+        if e == ElementSynthetique.piedEntier { return contenuPied(carte.pied) }
         if e.colonne == ElementSynthetique.pied { return contenuBarre(e, pied: carte.pied) }
         guard let colonne = IdentiteCarte.colonnes(carte.colonnes).first(where: { $0.id == e.colonne }) else { return nil }
         if e.piece == ElementSynthetique.cachees {
@@ -324,12 +334,36 @@ enum PanneauDetailPlugin {
     static func contenuPhrase(_ ph: PhraseCarte, colonne: String) -> ContenuPanneau {
         let (mot, symbole): (String?, String?) = switch ph.statut {
         case .warn?: (L("à surveiller"), "exclamationmark.triangle.fill")
-        case .fail?: ("en panne", "exclamationmark.octagon.fill")
+        case .fail?: (L("en panne"), "exclamationmark.octagon.fill")
         case .unknown?: (L("je ne sais pas"), "questionmark")
         case .ok?, nil: (nil, nil)
         }
         return ContenuPanneau(titre: colonne, mot: mot, symbole: symbole, chaud: ph.statut == .warn || ph.statut == .fail,
                               details: [], blocs: [.texte(PlanCarteDetailPlugin.phraseComplete(ph))])
+    }
+
+    /// Tout le pied : ses chiffres, puis chaque rangée de barres sous sa légende, la plus récente d'abord.
+    static func contenuPied(_ pied: [PieceCarte]) -> ContenuPanneau? {
+        var details: [DetailCarte] = []
+        var b: [BlocPanneau] = []
+        for piece in pied {
+            switch piece {
+            case .chiffres(let c): details += c.map { DetailCarte(libelle: $0.libelle, valeur: $0.valeur) }
+            case .barres(let valeurs, let libelles, _, let legende, let d):
+                b.append(.intertitre(legende ?? L("Mesures")))
+                b += valeurs.indices.reversed().map { i in
+                    // La première paire redit le libellé (« jour : mardi 22/12 ») ; la suivante est la mesure.
+                    let paire = d[safe: i]?.dropFirst().first
+                    return .ligne(rang: nil, titre: d[safe: i]?.first?.valeur ?? libelles?[safe: i] ?? L("barre \(i + 1)"),
+                                  precision: valeurs[i] == nil ? L("non mesuré") : paire?.libelle,
+                                  duree: valeurs[i].flatMap { v in paire?.valeur ?? v.formatted(.number.precision(.fractionLength(0...1))) })
+                }
+            case .phrase(let ph): b.append(.texte(PlanCarteDetailPlugin.phraseComplete(ph)))
+            case .places, .liste: continue
+            }
+        }
+        guard !details.isEmpty || !b.isEmpty else { return nil }
+        return ContenuPanneau(titre: L("Statistiques"), mot: nil, symbole: nil, chaud: false, details: details, blocs: b)
     }
 
     /// Une barre du pied (`ElementSynthetique.barre`) : son libellé, « non mesuré » si elle l'est, ses paires. Sans détail :
@@ -340,7 +374,7 @@ enum PanneauDetailPlugin {
               let i = ElementSynthetique.entier(apres: "+barre:", dans: e.element),
               let d = details[safe: i], !d.isEmpty else { return nil }
         let nonMesure = valeurs[safe: i].map { $0 == nil } ?? false
-        return ContenuPanneau(titre: libelles?[safe: i] ?? "barre \(i + 1)", mot: nonMesure ? L("non mesuré") : nil,
+        return ContenuPanneau(titre: libelles?[safe: i] ?? L("barre \(i + 1)"), mot: nonMesure ? L("non mesuré") : nil,
                               symbole: nonMesure ? "circle.dashed" : nil, chaud: false, details: d)
     }
 
@@ -373,10 +407,10 @@ enum PanneauDetailPlugin {
         // Une ligne n'a pas d'état dans le contrat : son statut quand elle en porte un, sinon son rang.
         let (mot, symbole): (String?, String?) = switch ligne.statut {
         case .warn?: (L("à surveiller"), "exclamationmark.triangle.fill")
-        case .fail?: ("en panne", "exclamationmark.octagon.fill")
+        case .fail?: (L("en panne"), "exclamationmark.octagon.fill")
         case .unknown?: (L("je ne sais pas"), "questionmark")
         case .ok?: ("ok", "checkmark.circle.fill")
-        case nil: (ligne.rang.map { "rang \($0)" }, ligne.rang == nil ? nil : "number")
+        case nil: (ligne.rang.map { L("rang \($0)") },ligne.rang == nil ? nil : "number")
         }
         return ContenuPanneau(titre: ligne.titre, mot: mot, symbole: symbole,
                               chaud: ligne.statut == .warn || ligne.statut == .fail, details: ligne.details)

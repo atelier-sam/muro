@@ -28,6 +28,12 @@ private func manifeste(actions: [[String: Any]]) throws -> ManifestePlugin {
     return try ManifestePlugin.depuis(json: try JSONSerialization.data(withJSONObject: m))
 }
 
+/// Un morceau de vecteur, relu comme l'hôte lit un manifeste : ses clés se comparent en octets.
+private func lu(_ brut: Any) throws -> Any {
+    let d = try JSONSerialization.data(withJSONObject: brut, options: .fragmentsAllowed)
+    return try JSONLu.parser(d, tailleMax: d.count)
+}
+
 @Suite("Plugins : filtre d'actions")
 struct FiltreActionsPluginTests {
 
@@ -37,16 +43,19 @@ struct FiltreActionsPluginTests {
         #expect(cas.count >= 65)
         for c in cas {
             let nom = c["nom"] as? String ?? "?"
-            let autorisees = try ManifestePlugin.lireActionsAutorisees(c["autorisees"])
+            let autorisees = try ManifestePlugin.lireActionsAutorisees(try c["autorisees"].map(lu))
             // Le vecteur ne nomme que les IDENTIFIANTS des commandes que le manifeste déclarerait : le filtre ne regarde
-            // que cela (l'adresse et le corps d'une commande ne sont pas son affaire).
-            let commandes = (c["commandes"] as? [String] ?? []).map {
-                CommandePlugin(id: $0, libelle: "Bouton", methode: .post, url: "https://exemple.fr/")
+            // que cela (l'adresse et le corps d'une commande ne sont pas son affaire). Un objet `{id, domaines}` déclare une
+            // commande sur l'élément touché.
+            let commandes = (c["commandes"] as? [Any] ?? []).map { k in
+                let o = k as? [String: Any]
+                return CommandePlugin(id: k as? String ?? o?["id"] as? String ?? "", libelle: "Bouton", methode: .post, url: "https://exemple.fr/",
+                                      domaines: (o?["domaines"] as? [String] ?? []).compactMap(DomaineCommande.init(rawValue:)))
             }
             // Les points du manifeste (V2 §2.4) : seuls les noms, lus comme dans un manifeste de schéma 2 à transport wasm
             // (le seul où lire et commander sont permis tous deux).
             var points = PointsPlugin.aucun
-            if let brut = c["points"] { points = try PointsPlugin.lire(brut, transport: .wasm(module: "m.wasm", hotes: [])) }
+            if let brut = c["points"] { points = try PointsPlugin.lire(try lu(brut), transport: .wasm(module: "m.wasm", hotes: [])) }
             let action = try actionDemandee(try #require(c["action"] as? [String: Any]))
             let attendu = try #require(c["attendu"] as? [String: Any])
             do {

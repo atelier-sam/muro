@@ -1,6 +1,8 @@
 //! Outils des tests : un dossier jetable, des plugins faits à la main, la commande jouée en mémoire.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 
+pub mod depot;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -55,11 +57,16 @@ impl Drop for Jetable {
     }
 }
 
-/// Joue la commande en mémoire : (code, sortie standard, sortie d'erreur).
+/// Joue la commande en mémoire, messages en français : (code, sortie standard, sortie d'erreur).
 pub fn lancer(args: &[&str]) -> (i32, String, String) {
+    lancer_en("fr", args)
+}
+
+/// La même, dans une langue : jamais celle de la machine qui joue les épreuves.
+pub fn lancer_en(langue: &str, args: &[&str]) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let mut tout = vec!["dashboard-plugin"];
+    let mut tout = vec!["dashboard-plugin", "--lang", langue];
     tout.extend_from_slice(args);
     let code = dashboard_plugin_cli::cli::executer(tout, &mut out, &mut err);
     (code, String::from_utf8_lossy(&out).into_owned(), String::from_utf8_lossy(&err).into_owned())

@@ -2,15 +2,17 @@
   "schema": 2,
   "id": "flux-rss",
   "nom": "Flux RSS",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "composant": "list",
   "formes": ["medium", "tall", "wide", "large"],
   "transport": { "type": "wasm", "module": "flux-rss.wasm" },
   "relecture_s": 900,
   "actions_autorisees": [],
   "reglages": [
-    { "cle": "site", "type": "adresse", "libelle": "Site du flux", "requis": true },
-    { "cle": "chemin", "type": "texte", "libelle": "Chemin du flux", "defaut": "/feed.xml", "requis": true },
+    { "cle": "site", "type": "adresse", "libelle": "Site du flux", "requis": true,
+      "aide": "Le début de l'adresse du flux : pour https://exemple.fr/feed.xml, écris exemple.fr." },
+    { "cle": "chemin", "type": "texte", "libelle": "Chemin du flux", "defaut": "/feed.xml", "requis": true,
+      "aide": "La suite de l'adresse du flux : pour https://exemple.fr/feed.xml, écris /feed.xml." },
     { "cle": "https", "type": "booleen", "libelle": "HTTPS", "defaut": true },
     { "cle": "articles", "type": "nombre", "libelle": "Articles affichés", "defaut": 6 }
   ]

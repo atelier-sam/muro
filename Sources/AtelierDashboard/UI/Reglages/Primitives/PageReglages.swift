@@ -20,7 +20,8 @@ struct PageReglages<Actions: View, Contenu: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            EnteteReglage(titre: titre, sousTitre: sousTitre, actions: actions)
+            // Devant le corps, qui déborde sous lui : ses boutons gardent leurs clics.
+            EnteteReglage(titre: titre, sousTitre: sousTitre, actions: actions).zIndex(1)
             if defile {
                 DefilementReglages(ancre: ancre) { corps }
             } else {
@@ -32,7 +33,7 @@ struct PageReglages<Actions: View, Contenu: View>: View {
 
     private var corps: some View {
         contenu()
-            .padding(.top, 6).padding(.horizontal, 32).padding(.bottom, 24)
+            .padding(.top, 6).padding(.horizontal, 32).padding(.bottom, MargesPageReglages.bas)
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
@@ -43,15 +44,38 @@ extension PageReglages where Actions == EmptyView {
     }
 }
 
+enum MargesPageReglages {
+    /// Sous la page. Une zone qui défile la traverse et s'arrête au bord de la fenêtre, pas avant.
+    static let bas: CGFloat = 24
+}
+
 /// Un défilement vertical qui amène une ancre sous les yeux. UNE seule logique, pour la page entière comme pour une colonne qui
 /// défile seule (la liste des plugins, à côté de sa fiche).
+///
+/// Une zone qui défile coupe net ce qui dépasse, donc l'ombre des cartes. Elle déborde alors de sa place (le contenu, lui, ne
+/// bouge pas), et ce qui passe en haut s'estompe.
 struct DefilementReglages<Contenu: View>: View {
     var ancre: String? = nil
+    /// Une colonne à côté d'une autre déborde aussi sur les côtés, de l'écart entre deux colonnes.
+    var colonne = false
     @ViewBuilder var contenu: () -> Contenu
+
+    private static var haut: CGFloat { 20 }
+    private var cotes: CGFloat { colonne ? 18 : 0 }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) { contenu() }
+                .contentMargins(.top, Self.haut, for: .scrollContent)
+                .contentMargins(.bottom, MargesPageReglages.bas, for: .scrollContent)
+                .contentMargins(.horizontal, cotes, for: .scrollContent)
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.haut)
+                        Color.black
+                    }
+                }
+                .padding(.top, -Self.haut).padding(.bottom, -MargesPageReglages.bas).padding(.horizontal, -cotes)
                 // Sans animation (le défilement pose la page où elle doit être, ce n'est pas un mouvement de la fenêtre) et sans
                 // ancre : « défiler le MOINS possible pour la rendre visible ». Une ligne déjà visible que l'on touche ne bouge
                 // pas, seule une cible cachée sous la pliure fait défiler.

@@ -1,8 +1,8 @@
 // ConfigurationCatalogue.swift
 //
-// LE fichier du catalogue public des plugins (PLAN §5, V5). Deux valeurs, et rien d'autre à changer le jour où le nom du
-// projet est choisi : l'ADRESSE de l'index signé, et la ou les CLÉS PUBLIQUES qui ont le droit de le signer. Aujourd'hui
-// les deux sont vides : la galerie dit « Le catalogue n'est pas encore publié. » et rien n'est téléchargé, jamais.
+// LE fichier du catalogue public des plugins (PLAN §5, V5) : l'ADRESSE de l'index signé, que le produit déclare
+// (`CatalogueDuProduit`), et la ou les CLÉS PUBLIQUES qui ont le droit de le signer. Un produit sans adresse dit « Le catalogue
+// n'est pas encore publié. » et ne télécharge rien, jamais.
 //
 // Pourquoi des clés embarquées et pas lues d'un fichier ou d'une préférence : la clé EST la confiance. Une clé qu'un
 // fichier de l'utilisateur (ou un programme qui tourne avec ses droits) pourrait ajouter ferait accepter n'importe quel
@@ -57,8 +57,18 @@ public struct ConfigurationCatalogue: Equatable, Sendable {
         adresse.flatMap { URL(string: $0.absoluteString + ".sig") }
     }
 
-    /// ⚠ LES DEUX VALEURS À REMPLIR le jour du nom (PLAN §4/§5) : l'adresse de `index.json` publié (dépôt
-    /// `<nom>-plugins`) et la clé publique imprimée par `dashboard-plugin catalogue signer` (la clé PRIVÉE reste dans le gestionnaire de secrets,
-    /// jamais dans un dépôt). Jusque-là : vides, et la galerie le dit.
-    public static let officielle = ConfigurationCatalogue(nom: nil, adresse: nil, cles: [])
+    /// La bibliothèque du produit lié, ou aucune.
+    public static let officielle = ConfigurationCatalogue(
+        nom: nil,
+        adresse: ((ProduitMoteur.self as Any.Type) as? any CatalogueDuProduit.Type)?.adresseDuCatalogue.flatMap(URL.init(string:)),
+        cles: clesOfficielles)
+
+    /// Les clés publiques de la bibliothèque. La clé privée de chacune reste dans le gestionnaire de secrets, jamais dans un dépôt.
+    static let clesOfficielles = [CleCatalogue(nom: "clé 2026", base64: "8KQ+/S7QTUzwlN8b23QijZf8TDX5hDjyKzRVQuAbTdM=")]
+}
+
+/// Ce que l'exécutable fournit : l'adresse `https` de l'index signé de la bibliothèque. L'adresse porte le nom de l'éditeur, que
+/// le cœur ne connaît pas ; la clé, elle, est la même pour tous.
+public protocol CatalogueDuProduit {
+    static var adresseDuCatalogue: String? { get }
 }

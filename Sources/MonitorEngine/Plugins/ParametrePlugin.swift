@@ -165,7 +165,7 @@ public struct ParametrePlugin: Equatable, Sendable {
         guard let o = JSONLu.objet(brut) else { throw refus("parametres doit être un objet") }
         if o.count > maxParametres { throw refus("parametres : \(maxParametres) au plus (la valeur d'un seul geste)") }
         var sortie: [String: ParametrePlugin] = [:]
-        for (nom, valeur) in o {
+        for (nom, valeur) in o.map({ ($0.key.texte, $0.value) }) {
             guard ReglagePlugin.cleValide(nom) else { throw refus("parametres : nom : \(ReglagePlugin.extrait(nom, 40))") }
             do { sortie[nom] = try lire(nom: nom, valeur) }
             catch { throw ErreurContrat(error.code, "\(id) : \(error.detail ?? "")") }

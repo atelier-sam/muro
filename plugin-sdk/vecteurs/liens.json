@@ -1,0 +1,31 @@
+{
+  "schema_vecteurs": 1,
+  "description": "Le lien d'une fiche de la bibliothèque : exactement muro://plugin/<id>, comparé mot pour mot, jamais décodé. attendu = l'identifiant, ou null (lien refusé, rien ne s'ouvre). Lus par LienPlugin (Swift) et dashboard_plugin::publication (Rust).",
+  "cas": [
+    {"nom": "un plugin", "lien": "muro://plugin/flux-rss", "attendu": "flux-rss"},
+    {"nom": "un seul caractère", "lien": "muro://plugin/a", "attendu": "a"},
+    {"nom": "quarante caractères", "lien": "muro://plugin/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "attendu": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"nom": "quarante et un caractères", "lien": "muro://plugin/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "attendu": null},
+    {"nom": "sans identifiant", "lien": "muro://plugin/", "attendu": null},
+    {"nom": "sans barre", "lien": "muro://plugin", "attendu": null},
+    {"nom": "barre de trop à la fin", "lien": "muro://plugin/flux-rss/", "attendu": null},
+    {"nom": "un geste ajouté au chemin", "lien": "muro://plugin/flux-rss/installer", "attendu": null},
+    {"nom": "un geste ajouté en requête", "lien": "muro://plugin/flux-rss?approuver=1", "attendu": null},
+    {"nom": "un fragment", "lien": "muro://plugin/flux-rss#installer", "attendu": null},
+    {"nom": "une remontée de dossier", "lien": "muro://plugin/../flux-rss", "attendu": null},
+    {"nom": "une remontée échappée", "lien": "muro://plugin/%2e%2e%2fflux", "attendu": null},
+    {"nom": "un identifiant échappé", "lien": "muro://plugin/flux%2Drss", "attendu": null},
+    {"nom": "majuscules", "lien": "muro://plugin/Flux", "attendu": null},
+    {"nom": "accent", "lien": "muro://plugin/météo", "attendu": null},
+    {"nom": "tiret en tête", "lien": "muro://plugin/-flux", "attendu": null},
+    {"nom": "espace à la fin", "lien": "muro://plugin/flux ", "attendu": null},
+    {"nom": "saut de ligne à la fin", "lien": "muro://plugin/flux\n", "attendu": null},
+    {"nom": "identifiants devant le site", "lien": "muro://moi@plugin/flux", "attendu": null},
+    {"nom": "un port", "lien": "muro://plugin:80/flux", "attendu": null},
+    {"nom": "un lien de licence", "lien": "muro://licence?cle=X", "attendu": null},
+    {"nom": "un autre schéma", "lien": "https://plugin/flux", "attendu": null},
+    {"nom": "schéma en majuscules", "lien": "MURO://plugin/flux", "attendu": null},
+    {"nom": "du texte devant", "lien": "x muro://plugin/flux", "attendu": null},
+    {"nom": "rien", "lien": "", "attendu": null}
+  ]
+}

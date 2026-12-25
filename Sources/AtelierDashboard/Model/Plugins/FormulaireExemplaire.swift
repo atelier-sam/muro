@@ -21,18 +21,33 @@ struct BrouillonExemplaire: Equatable, Sendable {
     let modifie: String?
     var nom: String
     var saisies: [String: String]
+    /// Pour quels sites les clés déjà posées ont été données, lu une fois à l'ouverture.
+    let sites: SitesDesJetons
     /// Les refus du dernier essai d'enregistrement (rendus d'un coup, champ par champ).
-    var refus: [RefusSaisie] = []
+    var refus: [RefusSaisie] = [] {
+        didSet { if let cle = refus.first(where: { $0.phrase == SitesDesJetons.phraseRefus })?.cle { rappels[cle, default: 0] += 1 } }
+    }
+    /// Combien de fois un enregistrement refusé a redemandé chaque clé : son champ prend le focus quand le compte monte, jamais pendant
+    /// une frappe.
+    private(set) var rappels: [String: Int] = [:]
 
-    init(plugin: String, modifie: String? = nil, nom: String = "", saisies: [String: String] = [:]) {
-        self.plugin = plugin; self.modifie = modifie; self.nom = nom; self.saisies = saisies
+    init(plugin: String, modifie: String? = nil, nom: String = "", saisies: [String: String] = [:],
+         sites: SitesDesJetons = .aucun) {
+        self.plugin = plugin; self.modifie = modifie; self.nom = nom; self.saisies = saisies; self.sites = sites
     }
 
     /// Le brouillon d'un exemplaire existant : ses valeurs, écrites comme la personne les a tapées.
-    init(retouche e: ExemplairePlugin) {
+    init(retouche e: ExemplairePlugin, sites: SitesDesJetons) {
         self.init(plugin: e.plugin, modifie: e.id, nom: e.nom,
-                  saisies: e.valeurs.mapValues { $0.enTexte })
+                  saisies: e.valeurs.mapValues { $0.enTexte }, sites: sites)
     }
+}
+
+/// Un jeton tapé vit ici : écrit dans un journal ou le rapport d'une épreuve, le brouillon le donnerait. Seuls ses champs se disent.
+extension BrouillonExemplaire: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String { "BrouillonExemplaire(\(plugin), champs : \(saisies.keys.sorted().joined(separator: ", ")))" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: ["plugin": plugin, "champs": saisies.keys.sorted()]) }
 }
 
 /// Un champ du formulaire, prêt à dessiner.
@@ -51,6 +66,11 @@ struct ChampFormulaire: Equatable, Identifiable, Sendable {
     let refus: String?
     /// Pour une adresse seulement : ce que la saisie autoriserait, ou pourquoi elle ne vaut pas.
     let apercu: ApercuAdresseChamp?
+    /// L'aide de l'auteur (`ReglagePlugin.aide`).
+    var aide: String? = nil
+
+    /// Sous un champ, une erreur prend la place de l'aide.
+    var aideVisible: String? { refus == nil && apercu?.valide != false ? aide : nil }
 }
 
 struct ApercuAdresseChamp: Equatable, Sendable {
@@ -78,7 +98,28 @@ struct ChampJeton: Equatable, Identifiable, Sendable {
     let refus: String?
     /// Le secret est une connexion OAuth (`oauth2`, V2 §2.4f) : rien à coller, la personne se connecte. nil : un jeton à coller.
     var connexion: ConnexionChamp? = nil
+    /// Avec ce qui est tapé dans l'adresse, le jeton circulera en clair : la phrase qui le dit. nil : il part chiffré, ou aucune
+    /// adresse n'est encore tapée.
+    var enClair: String? = nil
+    /// L'adresse tapée n'est plus celle pour laquelle la clé posée a été donnée, et la personne n'en a pas tapé d'autre.
+    var aRedonner = false
+    /// L'adresse facultative dont dépend cette clé est vide : la clé est là et ne sert à rien, la phrase qui le dit.
+    var sansAdresse: String? = nil
+    /// Combien de fois l'enregistrement a redemandé cette clé (`BrouillonExemplaire.rappels`).
+    var rappels = 0
 
+    /// L'enregistrement vient d'être refusé parce que cette clé est à redonner : la ligne passe en couleur d'erreur.
+    var refusDAdresse: Bool { refus == SitesDesJetons.phraseRefus }
+    /// Le champ doit être rempli pour enregistrer.
+    var obligatoire: Bool { (requis && !pose) || aRedonner }
+    /// Ce que le champ vide montre : une clé qui ne vaut plus ne se « garde » pas.
+    var indication: String { pose && !aRedonner ? L("Posé : laisse vide pour le garder") : L("Colle le jeton") }
+    /// L'aide de l'auteur (`SecretPlugin.aide`) : ses mots, jamais une garantie de l'app.
+    var aide: String? = nil
+    /// Sous un champ, une erreur prend la place de l'aide.
+    var aideVisible: String? { refus == nil && demande == nil && !ambre ? aide : nil }
+    /// La demande, tant que l'enregistrement ne l'a pas déjà dite en refus.
+    var demande: String? { aRedonner && refus == nil ? SitesDesJetons.phrase : nil }
     /// La phrase sous le libellé : où en est la connexion, ou la destination du jeton à coller.
     var phrase: String { connexion?.phrase(destination: destination) ?? destination }
     /// En ambre : la dernière connexion a échoué.
@@ -125,19 +166,52 @@ enum PlanFormulaireExemplaire {
     static func champsJetons(manifeste: ManifestePlugin, brouillon: BrouillonExemplaire, poses: Set<String>,
                              connexions: [String: EtatAutorisationApp] = [:]) -> [ChampJeton] {
         let requis = Set(manifeste.secretsDeLecture.map(\.nom))
+        let changees = brouillon.sites.aRedonner(saisies: brouillon.saisies, manifeste: manifeste).intersection(poses)
         return manifeste.secrets.map { s in
             let cle = SecretPlugin.cleDeSaisie(s.nom)
             let pose = poses.contains(s.nom)
+            let saisi = s.oauth2 == nil && !(brouillon.saisies[cle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let dit = brouillon.refus.first { $0.cle == cle }?.phrase, refusDAdresse = dit == SitesDesJetons.phraseRefus
+            // Un exemplaire neuf ignore qu'une ancienne clé est restée au trousseau : c'est l'enregistrement qui l'apprend.
+            let aRedonner = !saisi && (changees.contains(s.nom) || (refusDAdresse && !brouillon.sites.connait(s.nom)))
             return ChampJeton(
                 nom: s.nom, cle: cle, libelle: s.libelle, pose: pose,
-                saisi: s.oauth2 == nil && !(brouillon.saisies[cle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                saisi: saisi,
                 requis: requis.contains(s.nom), destination: destination(de: s, manifeste: manifeste, brouillon: brouillon),
-                refus: brouillon.refus.first { $0.cle == cle }?.phrase,
+                // L'ancienne adresse est revenue, ou une clé est tapée : le refus qui la demandait n'a plus lieu d'être.
+                refus: refusDAdresse && !aRedonner ? nil : dit,
                 connexion: s.oauth2.map { o in
                     ConnexionChamp(chez: PlanApprobationPlugin.site(o.autorisation),
                                    etat: etatConnexion(neuf: brouillon.modifie == nil, pose: pose, autorisation: connexions[s.nom]))
-                })
+                },
+                enClair: partEnClair(s, manifeste: manifeste, brouillon: brouillon)
+                    ? L("Sans chiffrement : ton jeton sera lisible sur ton réseau. Écris https:// devant l'adresse si ton serveur le permet.") : nil,
+                aRedonner: aRedonner,
+                sansAdresse: pose || saisi ? sansAdresse(s, manifeste: manifeste, brouillon: brouillon) : nil,
+                rappels: brouillon.rappels[cle] ?? 0, aide: s.aide)
         }
+    }
+
+    /// Une adresse obligatoire vide est refusée sous son propre champ, une adresse illisible aussi : ici, la facultative laissée vide.
+    private static func sansAdresse(_ s: SecretPlugin, manifeste: ManifestePlugin, brouillon: BrouillonExemplaire) -> String? {
+        guard case .adresse(let cle) = s.hotes, let r = manifeste.reglages.first(where: { $0.cle == cle }), !r.requis,
+              (brouillon.saisies[cle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return L("Sans adresse dans « \(r.libelle) », cette clé ne part nulle part : ce qui en a besoin ne sera pas lu.")
+    }
+
+    /// Ce jeton partira-t-il sans chiffrement vers l'adresse tapée ? Oui quand son protocole est `http`, écrit ou choisi par défaut
+    /// (une adresse de la maison), et quand le manifeste écrit lui-même `http://` devant une adresse sans protocole. L'écoute
+    /// (`ws`) suit la même adresse.
+    static func partEnClair(_ s: SecretPlugin, manifeste m: ManifestePlugin, brouillon: BrouillonExemplaire) -> Bool {
+        guard case .adresse(let cle) = s.hotes,
+              case .success(let a) = AdresseReglee.lire((brouillon.saisies[cle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return false }
+        if let ecrit = a.ecrit { return ecrit == .http }
+        let urls = m.commandes.map(\.url) + m.lectures.map(\.url) + { if case .http(let u) = m.transport { [u] } else { [] } }()
+        let ecouteEnClair = m.abonnement.map { !$0.securise } ?? false
+        return (m.citeLOrigine(de: cle) && a.protocole == .http)
+            || urls.contains { $0.hasPrefix("http://\(ReglagePlugin.prefixeJeton)\(cle)}") }
+            || (ecouteEnClair && a.protocole == .http)
     }
 
     /// L'ordre où l'état prime : un exemplaire neuf n'a rien à connecter ; une autorisation en cours se dit avant les
@@ -155,14 +229,24 @@ enum PlanFormulaireExemplaire {
     static func destination(de s: SecretPlugin, manifeste: ManifestePlugin, brouillon: BrouillonExemplaire) -> String {
         switch s.hotes {
         case .liste(let sites):
-            return L("Ne part que vers « \(sites.joined(separator: " », « ")) » et nulle part ailleurs.")
+            let liste = sites.joined(separator: L(" », « "))
+            return L("Ne part que vers « \(liste) » et nulle part ailleurs.")
         case .adresse(let cle):
             let libelle = manifeste.reglages.first { $0.cle == cle }?.libelle ?? cle
-            if case .success(let a) = AdresseReglage.normaliser(brouillon.saisies[cle] ?? "") {
-                return L("Ne part que vers « \(a.ecriture) » (l'adresse de « \(libelle) ») et nulle part ailleurs.")
+            if let a = adresse(cle: cle, manifeste: manifeste, brouillon: brouillon) {
+                return L("Ne part que vers « \(a) » (l'adresse de « \(libelle) ») et nulle part ailleurs.")
             }
             return L("Ne partira que vers l'adresse que tu écris dans « \(libelle) », et nulle part ailleurs.")
         }
+    }
+
+    /// L'adresse tapée pour ce réglage, telle qu'elle sera jointe : avec son protocole dès qu'il est connu (écrit, ou choisi par
+    /// défaut quand le plugin lit l'origine). La personne voit AVANT d'enregistrer si son jeton partira en clair. `nil` : rien
+    /// de valable n'est tapé.
+    private static func adresse(cle: String, manifeste: ManifestePlugin, brouillon: BrouillonExemplaire) -> String? {
+        let saisie = (brouillon.saisies[cle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard case .success(let a) = AdresseReglee.lire(saisie) else { return nil }
+        return manifeste.citeLOrigine(de: cle) ? a.origine : a.ecriture
     }
 
     static func champs(manifeste: ManifestePlugin, brouillon: BrouillonExemplaire) -> [ChampFormulaire] {
@@ -173,7 +257,8 @@ enum PlanFormulaireExemplaire {
                 requis: r.requis, choix: r.choix.map { TextePlugin.assainir($0, max: ReglagePlugin.borneChoix) },
                 valeur: valeur, indication: indication(r),
                 refus: brouillon.refus.first { $0.cle == r.cle }?.phrase,
-                apercu: r.type == .adresse ? apercu(valeur: valeur) : nil)
+                apercu: r.type == .adresse ? apercu(valeur: valeur, origine: manifeste.citeLOrigine(de: r.cle)) : nil,
+                aide: r.aide)
         }
     }
 
@@ -192,12 +277,13 @@ enum PlanFormulaireExemplaire {
     }
 
     /// L'aperçu d'une adresse tapée : vide tant que rien n'est tapé, sinon ce qu'elle autoriserait ou pourquoi non.
-    static func apercu(valeur: String) -> ApercuAdresseChamp? {
+    /// `origine` : le plugin lit le protocole de ce réglage, l'aperçu le montre même s'il n'est pas écrit.
+    static func apercu(valeur: String, origine: Bool = false) -> ApercuAdresseChamp? {
         let t = valeur.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        switch AdresseReglage.normaliser(t) {
+        switch AdresseReglee.lire(t) {
         case .success(let a):
-            return ApercuAdresseChamp(phrase: L("Ce plugin pourra joindre « \(a.ecriture) » pour cet exemplaire, et rien d'autre."), valide: true)
+            return ApercuAdresseChamp(phrase: L("Ce plugin pourra joindre « \(origine ? a.origine : a.ecriture) » pour cet exemplaire, et rien d'autre."), valide: true)
         case .failure(let e):
             return ApercuAdresseChamp(phrase: e.phrase.prefix(1).uppercased() + e.phrase.dropFirst(), valide: false)
         }
@@ -205,10 +291,7 @@ enum PlanFormulaireExemplaire {
 
     /// Les sites que le plugin pourra joindre pour ce brouillon : ceux de ses réglages d'adresse déjà valables.
     static func sitesJoignables(manifeste: ManifestePlugin, brouillon: BrouillonExemplaire) -> [String] {
-        manifeste.reglages.filter { $0.type == .adresse }.compactMap { r in
-            guard case .success(let a) = AdresseReglage.normaliser(brouillon.saisies[r.cle] ?? "") else { return nil }
-            return a.ecriture
-        }
+        manifeste.reglages.filter { $0.type == .adresse }.compactMap { adresse(cle: $0.cle, manifeste: manifeste, brouillon: brouillon) }
     }
 
     /// Peut-on tenter l'enregistrement ? Le nom est donné ; les refus précis sont dits APRÈS l'essai, champ par champ.
@@ -230,7 +313,7 @@ final class FormulairesExemplaire {
     func estOuvert(_ plugin: String) -> Bool { brouillons[plugin] != nil }
 
     func ouvrir(plugin: String) { brouillons[plugin] = BrouillonExemplaire(plugin: plugin) }
-    func ouvrir(retouche e: ExemplairePlugin) { brouillons[e.plugin] = BrouillonExemplaire(retouche: e) }
+    func ouvrir(retouche e: ExemplairePlugin, sites: SitesDesJetons) { brouillons[e.plugin] = BrouillonExemplaire(retouche: e, sites: sites) }
     func fermer(plugin: String) { brouillons[plugin] = nil }
 
     func nommer(_ plugin: String, _ nom: String) { brouillons[plugin]?.nom = nom }

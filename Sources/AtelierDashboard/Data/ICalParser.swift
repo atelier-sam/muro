@@ -173,7 +173,7 @@ extension ICalParser {
 
     private static func makeEvent(_ f: [String: (params: String, value: String)],
                                   exdates: [Date], timeZone: TimeZone) -> ICalEvent {
-        let summary = unescape(f["SUMMARY"]?.value ?? "(sans titre)")
+        let summary = unescape(f["SUMMARY"]?.value ?? L("(sans titre)"))
         let location = f["LOCATION"].map { unescape($0.value) }
         let dt = f["DTSTART"]
         let allDay = (dt?.params.contains("VALUE=DATE") ?? false) || (dt?.value.count == 8)

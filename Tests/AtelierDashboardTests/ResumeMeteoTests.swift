@@ -57,4 +57,25 @@ final class ResumeMeteoTests: XCTestCase {
         let table = DispositionMur.table(declarees: declarees, declarations: declarations)
         XCTAssertEqual(Set(table.filter { $0.page == .premiere }.map(\.ref)), [.natif(.spotify), .natif(.weather), .natif(.rdv)])
     }
+
+    /// La courbe de la carte ouverte : 24 heures en 12 tranches, et une averse d'une heure impaire ne disparaît pas.
+    func testLesTranchesNeCachentPasUneAverse() {
+        var pluies = [Int](repeating: 0, count: 24)
+        pluies[5] = 90
+        let t = ResumeMeteo.tranches(meteo(pluies, icone: "cloud.fill"))
+        XCTAssertEqual(t.count, 12)
+        XCTAssertEqual(t[2].hour, "18h")
+        XCTAssertEqual(t[2].pluie, .probabilite(90))
+        XCTAssertEqual(ResumeMeteo.tranches(meteo([0, 0, 0])).count, 3, "moins de 12 heures : telles quelles")
+    }
+
+    func testLeConseilDeLHeureChoisie() {
+        func conseil(_ precip: Int, _ icone: String = "cloud.rain.fill") -> String {
+            ResumeMeteo.conseil(HourPoint(hour: "15h", temp: 10, icon: icone, precip: precip))
+        }
+        XCTAssertEqual(conseil(0), "Temps sec.")
+        XCTAssertEqual(conseil(16), "Quelques gouttes possibles.")
+        XCTAssertEqual(conseil(50), "Parapluie conseillé.")
+        XCTAssertEqual(conseil(80, "cloud.snow.fill"), "Neige probable.")
+    }
 }

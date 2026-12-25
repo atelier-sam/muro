@@ -34,7 +34,7 @@ final class MouvementTests: XCTestCase {
     // MARK: - Jetons
 
     func testChaqueJetonADeUneForme() {
-        XCTAssertEqual(Mouvement.Jeton.allCases.count, 17, "un jeton neuf se décide ici, dans la table ET dans AGENTS.md")
+        XCTAssertEqual(Mouvement.Jeton.allCases.count, 20, "un jeton neuf se décide ici, dans la table ET dans AGENTS.md")
         for jeton in Mouvement.Jeton.allCases {
             XCTAssertGreaterThan(jeton.duree, 0, "\(jeton) : une durée nulle serait un changement sec déguisé")
         }
@@ -59,6 +59,10 @@ final class MouvementTests: XCTestCase {
         XCTAssertEqual(Mouvement.Jeton.anneau.forme, .sortie(duree: 0.9))
         XCTAssertEqual(Mouvement.Jeton.balayage.forme, .entreSortie(duree: 1.1))
         XCTAssertEqual(Mouvement.Jeton.decor.forme, .entreSortie(duree: 0.9))
+        // 23/12 : l'heure qui roule et l'ouverture. Aucun rebond : il montrerait un morceau du chiffre suivant.
+        XCTAssertEqual(Mouvement.Jeton.chiffre.forme, .ressort(reponse: 0.5, amortissement: 1))
+        XCTAssertEqual(Mouvement.Jeton.compteur.forme, .ressort(reponse: 0.34, amortissement: 1))
+        XCTAssertEqual(Mouvement.Jeton.voyage.forme, .ressort(reponse: 0.6, amortissement: 1))
     }
 
     func testLeJetonBriefingSuitLeRessortDuBriefing() {

@@ -15,8 +15,8 @@ publish = false
 pulley = ["wasmtime/pulley"]
 
 [dependencies]
-# wasmtime 51.0.0 (crates.io, 20/11/2026, dernière version stable) : au moins la 50.0.1 pour les correctifs wasi-http.
-wasmtime = { version = "51.0.0", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+# Mesuré le 22/11 sous wasmtime 51.0.0 ; suit depuis la version de l'hôte livré (51.0.2, avis RUSTSEC de décembre).
+wasmtime = { version = "51.0.2", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
 wit-component = "0.263.0"
 
 [profile.release]

@@ -60,9 +60,8 @@ public struct Relecture: Equatable, Sendable {
 
     static let agenda = Relecture(periode: 5 * 60, reessai: 30, oubli: 30 * 60)
 
-    /// Les conditions « current » d’Open-Meteo sont au quart d’heure : 10 min suffisent (la météo
-    /// affichée n’expire pas, comme avant : un échec garde la dernière).
-    static let meteo = Relecture(periode: 10 * 60, reessai: 60, oubli: .infinity)
+    /// Au rythme du fournisseur du produit ; la météo affichée n'expire pas ici : un échec garde la dernière.
+    static func meteo(periode: TimeInterval) -> Relecture { Relecture(periode: periode, reessai: 60, oubli: .infinity) }
 
     /// Empreinte d'un secret pour `cle` : jamais le secret lui-même dans un champ de plus.
     /// `Hasher` est salé par processus : l'empreinte ne vaut que dans cette exécution, et c'est voulu.

@@ -105,6 +105,8 @@ struct EtatPresentation: Equatable, Sendable {
 
         case .ouverte:
             if Self.memeSource(detail, source) { return .aucune }
+            // Une carte du panneau de droite : elle part de SA place et glisse à gauche, comme une ouverture.
+            if source.origine.id.estDuPanneau { return demarrerOuverture(source, mesuree: mesuree) }
             // Carte → carte (un raccourci de la carte « … » mène à « Tout relancer ») : le contenu change, le cadre reste.
             detail = source
             affichee = source

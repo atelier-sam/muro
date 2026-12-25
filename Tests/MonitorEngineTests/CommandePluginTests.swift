@@ -77,7 +77,7 @@ struct PreparerCommandePluginTests {
         let e = exemplaire(port: 8123, entite: "light.salon & co", plus: ["niveau": .nombre(128), "actif": .booleen(true)])
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        #expect(j.poser(JETON, plugin: "maison", exemplaire: "salon", nom: "jeton"))
+        #expect(j.poser(JETON, nom: "jeton", de: e, manifeste: m))
 
         let c = try #require(m.commandes.first)
         guard case .success(let r) = ExecutionCommandePlugin.preparer(c, manifeste: m, exemplaire: e, jetons: j) else {
@@ -146,7 +146,7 @@ struct PreparerCommandePluginTests {
     func adresseCorrompue() throws {
         let m = try manifeste(commande: commande(entetes: nil))
         let c = try #require(m.commandes.first)
-        for mauvaise in ["pirate.fr@127.0.0.1", "127.0.0.1:99999", "", "http://127.0.0.1", "a b"] {
+        for mauvaise in ["pirate.fr@127.0.0.1", "127.0.0.1:99999", "", "ftp://127.0.0.1", "http://127.0.0.1/x", "http://http://127.0.0.1", "a b"] {
             let e = ExemplairePlugin(plugin: "maison", id: "salon", valeurs: ["serveur": .texte(mauvaise)])
             if case .success(let r) = ExecutionCommandePlugin.preparer(c, manifeste: m, exemplaire: e, jetons: trousseauDeTest()) {
                 Issue.record("« \(mauvaise) » a formé \(r)")
@@ -189,8 +189,8 @@ struct PreparerCommandePluginTests {
 @Suite("Commandes : l'envoi", .serialized)
 struct EnvoiCommandePluginTests {
 
-    private func poser(_ j: JetonsPlugin, exemplaire id: String = "salon", valeur: String = JETON) {
-        #expect(j.poser(valeur, plugin: "maison", exemplaire: id, nom: "jeton"), "le trousseau de test a refusé l'écriture")
+    private func poser(_ j: JetonsPlugin, _ m: ManifestePlugin, port: UInt16, exemplaire id: String = "salon", valeur: String = JETON) {
+        #expect(j.poser(valeur, nom: "jeton", de: exemplaire(id: id, port: port), manifeste: m), "le trousseau de test a refusé l'écriture")
     }
 
     @Test("UNE requête part : méthode, chemin, corps JSON et jeton exactement ceux du manifeste rempli")
@@ -200,7 +200,7 @@ struct EnvoiCommandePluginTests {
         let e = exemplaire(port: serveur.port)
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j)
+        poser(j, m, port: serveur.port)
 
         let r = await envoyer(try #require(m.commandes.first), m, e, j)
         guard case .success = r else { Issue.record("attendu un succès, obtenu \(r)"); return }
@@ -220,7 +220,7 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande(methode: "PUT", corps: ["etat": "marche"]))
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j)
+        poser(j, m, port: serveur.port)
         guard case .success = await envoyer(try #require(m.commandes.first), m, exemplaire(port: serveur.port), j) else {
             Issue.record("attendu un succès"); return
         }
@@ -258,7 +258,7 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande(corps: ["a": "b"]))
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j)
+        poser(j, m, port: serveur.port)
         let r = await envoyer(try #require(m.commandes.first), m, exemplaire(port: serveur.port), j)
         guard case .failure(let f) = r else { Issue.record("attendu un échec, obtenu \(r)"); return }
         #expect(f == .statut(307), "\(f)")
@@ -354,7 +354,7 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande(), hotesJeton: ["nas.local:8123"])
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j)
+        poser(j, m, port: serveur.port)
         let r = await envoyer(try #require(m.commandes.first), m, exemplaire(port: serveur.port), j)
         guard case .failure(let f) = r else { Issue.record("attendu un échec, obtenu \(r)"); return }
         guard case .jeton(.jetonHorsSite(let libelle, let site)) = f else { Issue.record("attendu jetonHorsSite, obtenu \(f)"); return }
@@ -370,7 +370,7 @@ struct EnvoiCommandePluginTests {
             let m = try manifeste(commande: commande(), hotesJeton: hotes)
             let j = trousseauDeTest()
             defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-            poser(j)
+            poser(j, m, port: serveur.port)
             guard case .failure = await envoyer(try #require(m.commandes.first), m, exemplaire(port: serveur.port), j) else {
                 Issue.record("\(hotes) : le jeton est parti"); continue
             }
@@ -384,7 +384,7 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande())
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j, valeur: "\(JETON)\r\nX-Injecte: oui")
+        poser(j, m, port: serveur.port, valeur: "\(JETON)\r\nX-Injecte: oui")
         let r = await envoyer(try #require(m.commandes.first), m, exemplaire(port: serveur.port), j)
         guard case .failure(let f) = r else { Issue.record("attendu un échec, obtenu \(r)"); return }
         #expect(!f.phrase.contains(JETON) && !f.phrase.contains("X-Injecte"), "\(f.phrase)")
@@ -397,8 +397,8 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande())
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton"); j.effacer(plugin: "maison", exemplaire: "cave", nom: "jeton") }
-        poser(j, exemplaire: "salon", valeur: "jeton-du-salon-fictif")
-        poser(j, exemplaire: "cave", valeur: "jeton-de-la-cave-fictif")
+        poser(j, m, port: serveur.port, exemplaire: "salon", valeur: "jeton-du-salon-fictif")
+        poser(j, m, port: serveur.port, exemplaire: "cave", valeur: "jeton-de-la-cave-fictif")
         let c = try #require(m.commandes.first)
         _ = await envoyer(c, m, exemplaire(id: "salon", port: serveur.port), j)
         _ = await envoyer(c, m, exemplaire(id: "cave", port: serveur.port), j)
@@ -412,7 +412,7 @@ struct EnvoiCommandePluginTests {
         let m = try manifeste(commande: commande())
         let j = trousseauDeTest()
         defer { j.effacer(plugin: "maison", exemplaire: "salon", nom: "jeton") }
-        poser(j, exemplaire: "salon")
+        poser(j, m, port: serveur.port, exemplaire: "salon")
         let r = await envoyer(try #require(m.commandes.first), m, exemplaire(id: "cave", port: serveur.port), j)
         guard case .failure(.jeton(.jetonAPoser)) = r else { Issue.record("attendu jetonAPoser, obtenu \(r)"); return }
         #expect(serveur.requetes == 0)

@@ -15,4 +15,4 @@ Open an issue first for anything larger than a fix, so we can agree on the appro
 
 ## Sign your commits
 
-Muro uses the [Developer Certificate of Origin](https://developercertificate.org). Add a sign-off line to each commit with `git commit -s`. It certifies that you have the right to contribute the code under the Apache License 2.0.
+Muro uses the [Developer Certificate of Origin](https://developercertificate.org). Add a sign-off line to each commit with `git commit -s`. It certifies that you have the right to contribute the code. You contribute it under the Apache License 2.0, and it may ship in the app, which is under the Elastic License 2.0.

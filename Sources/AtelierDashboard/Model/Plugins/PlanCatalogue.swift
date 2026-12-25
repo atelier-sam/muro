@@ -3,7 +3,7 @@ import MonitorEngine
 
 // MARK: - Ce que la galerie du catalogue montre (V5, PLAN §5 ; pur, testé)
 //
-// Réglages › Plugins › « Catalogue » : la liste des plugins publiés, et la fiche de celui qu'on choisit. Ce plan ne lit rien et
+// Réglages › Plugins › « Bibliothèque » : la liste des plugins publiés, et la fiche de celui qu'on choisit. Ce plan ne lit rien et
 // ne décide de rien de dangereux : il met en mots ce que `LecteurCatalogue` a lu (un index SIGNÉ, vérifié) et ce que
 // `PropositionCatalogue` propose pour chaque plugin (installer, mettre à jour, rien). La vue ne fait que le dessiner.
 //
@@ -57,6 +57,10 @@ struct PlanCatalogue: Equatable {
         /// Mise à jour : ce qui s'ajoute depuis l'accord (rouge), ce qui part (muet).
         let ajouts: [String]
         let retirees: [String]
+        /// Un autre auteur, un autre dépôt depuis l'accord (rouge, avant le reste).
+        var alertes: [String] = []
+        /// La question de la confirmation simple : elle nomme ce que la version demande de saisir en plus.
+        var question = ""
         /// Où en est ce plugin chez la personne (« Installé, à jour. », la version qu'elle a…).
         let etat: String?
         let bouton: Bouton?
@@ -69,10 +73,19 @@ struct PlanCatalogue: Equatable {
     let lignes: [Ligne]
     let fiches: [String: Fiche]
 
-    static let phraseNonPublie = L("Le catalogue n'est pas encore publié.")
-    static let phraseLecture = L("Lecture du catalogue…")
+    // Calculées : une phrase gardée dans un `let` resterait dans la langue du premier affichage.
+    static var phraseNonPublie: String { L("La bibliothèque n'est pas encore publiée.") }
+    static var phraseLecture: String { L("Lecture de la bibliothèque…") }
 
     func fiche(_ id: String) -> Fiche? { fiches[id] }
+
+    /// La fiche à montrer. Un plugin demandé par un lien, et qui n'a pas de fiche, n'en montre AUCUNE : celle d'un autre à sa place,
+    /// avec son bouton « Installer », ferait installer le mauvais.
+    func idMontre(demande: String?, choisi: String?) -> String? {
+        if let demande { return fiches[demande] == nil ? nil : demande }
+        if let choisi, fiches[choisi] != nil { return choisi }
+        return lignes.first?.id
+    }
 
     static func calculer(_ resultat: ResultatLectureCatalogue?, installes: [String: PropositionCatalogue.Installe]) -> PlanCatalogue {
         guard let resultat else { return PlanCatalogue(etat: .lecture, phrase: phraseLecture, lignes: [], fiches: [:]) }
@@ -80,45 +93,46 @@ struct PlanCatalogue: Equatable {
         case .nonPublie:
             return PlanCatalogue(etat: .nonPublie, phrase: phraseNonPublie, lignes: [], fiches: [:])
         case .indisponible:
-            let raison = resultat.avertissement.map { assainir($0) } ?? L("Le catalogue n'a pas pu être lu.")
+            let raison = resultat.avertissement.map { assainir($0) } ?? L("La bibliothèque n'a pas pu être lue.")
             return PlanCatalogue(etat: .indisponible, phrase: raison, lignes: [], fiches: [:])
         case .lu(let index):
             var lignes: [Ligne] = [], fiches: [String: Fiche] = [:]
+            // Une liste périmée passe avant « Hors ligne » : c'est la même panne, dite avec ce qu'elle coûte.
+            let avertissement = (resultat.phrasePerimee ?? resultat.avertissement).map { assainir($0) }
             // Rangés par nom (plié), puis par identifiant : l'ordre de l'index ne dit rien à la personne.
             let tries = index.fiches.sorted {
-                let (a, b) = ($0.manifeste.nom.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil),
-                              $1.manifeste.nom.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil))
+                let (a, b) = ($0.nom.enService.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil),
+                              $1.nom.enService.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil))
                 return a == b ? $0.id < $1.id : a < b
             }
             for f in tries {
                 let p = PropositionCatalogue.proposer(f, installe: installes[f.id])
-                let format = installes[f.id]?.accord?.formatCapacites ?? CapacitesPlugin.formatCourant
-                let fiche = fiche(f, proposition: p, formatAccord: format)
+                let fiche = fiche(f, proposition: p, accord: installes[f.id]?.accord, changements: installes[f.id]?.changements(vers: f) ?? [])
                 fiches[f.id] = fiche
                 lignes.append(Ligne(id: f.id, nom: fiche.nom, sous: "\(assainir(f.auteur, max: 80)) · \(fiche.version)",
-                                    droite: droite(p), demandePlus: !fiche.ajouts.isEmpty))
+                                    droite: droite(p), demandePlus: !fiche.ajouts.isEmpty || !fiche.alertes.isEmpty))
             }
             if lignes.isEmpty {
-                return PlanCatalogue(etat: .liste, phrase: resultat.avertissement.map { assainir($0) } ?? L("Le catalogue ne propose encore aucun plugin."),
+                return PlanCatalogue(etat: .liste, phrase: avertissement ?? L("La bibliothèque ne propose encore aucun plugin."),
                                      lignes: [], fiches: [:])
             }
-            return PlanCatalogue(etat: .liste, phrase: resultat.avertissement.map { assainir($0) }, lignes: lignes, fiches: fiches)
+            return PlanCatalogue(etat: .liste, phrase: avertissement, lignes: lignes, fiches: fiches)
         }
     }
 
     // MARK: Une fiche
 
-    /// `formatAccord` : le format des capacités de l'accord (1 avant la V5). Il ne change que ce qui est DIT en rouge, jamais le
+    /// `accord` : celui du plugin installé, pour ce que son format savait noter. Il ne change que ce qui est DIT en rouge, jamais le
     /// geste : la proposition (confirmation simple ou approbation complète) compare toujours toutes les capacités.
     static func fiche(_ f: FicheCatalogue, proposition p: PropositionCatalogue,
-                      formatAccord: Int = CapacitesPlugin.formatCourant) -> Fiche {
+                      accord: EnregistrementPlugin? = nil, changements: [ChangementPublication] = []) -> Fiche {
         let elements = CapacitesPlugin(manifeste: f.manifeste).elements
         // Un module publié a toujours au moins « tourner dans la boîte » (`boite:`) ; la phrase « rien » ne sert qu'à ne jamais
         // montrer une liste vide si le contrat venait à publier autre chose.
         let capacites = elements.isEmpty
             ? [L("Rien : il ne lit aucun site ni aucun fichier, et ne lance rien.")]
             : elements.map { assainir(CapacitesPlugin.phrase($0)) }
-        var ajouts: [String] = [], retirees: [String] = []
+        var ajouts: [String] = [], retirees: [String] = [], alertes: [String] = [], question = ""
         var etat: String?, bouton: Bouton?
         switch p {
         case .installer:
@@ -130,9 +144,11 @@ struct PlanCatalogue: Equatable {
             bouton = .mettreAJour(confirmationSimple: confirmation == .simple)
             switch evolution {
             case .enHausse(let liste)?:
-                ajouts = CapacitesPlugin.ajoutsDicibles(liste, formatAccord: formatAccord).map { assainir(CapacitesPlugin.phrase($0)) }
+                ajouts = CapacitesPlugin.ajoutsDicibles(
+                    liste, depuis: accord?.capacites ?? [], formatAccord: accord?.formatCapacites ?? CapacitesPlugin.formatCourant)
+                    .map { assainir(CapacitesPlugin.phrase($0)) }
                 etat = ajouts.isEmpty
-                    // Seules des sortes que l'accord (d'avant la V5) ne savait pas noter : rien à accuser, mais on relit tout.
+                    // Seulement ce que le format de l'accord ne savait pas noter : rien à accuser, mais on relit tout.
                     ? L("Tu as la version \(vDe). Ton accord ne notait pas tout ce qu'il peut faire : tu relis tout avant d'approuver la \(vA).")
                     : L("Tu as la version \(vDe). La \(vA) demande plus que ton accord : tu relis tout avant de l'approuver.")
             case .enBaisse(let liste)?:
@@ -146,19 +162,32 @@ struct PlanCatalogue: Equatable {
                 // Aucun accord comparable : jamais approuvé, refusé, éteint, ou d'avant la V1.9 (capacités non notées).
                 etat = L("Tu as la version \(vDe). Ton accord n'est pas en service ou ne notait pas ce qu'il pouvait faire : tu relis tout avant d'approuver la \(vA).")
             }
+            alertes = changements.filter(\.toutRelire).map { assainir($0.phrase) }
+            let saisies = changements.filter { !$0.toutRelire }.map { assainir($0.phrase) }
+            ajouts += saisies
+            question = saisies.isEmpty
+                ? L("Passer à la version \(vA) ? Il ne demande rien de plus que ce que tu as accepté.")
+                : L("Passer à la version \(vA) ?") + " " + saisies.map { $0 + "." }.joined(separator: " ")
+            if changements.contains(where: \.autreOrigine) {
+                etat = L("Tu as la version \(vDe). La \(vA) ne vient plus du même endroit : tu relis tout avant de l'approuver.")
+            } else if !alertes.isEmpty {
+                etat = L("Tu as la version \(vDe). Tu relis tout avant d'approuver la \(vA).")
+            } else if !saisies.isEmpty, confirmation == .simple {
+                etat = L("Tu as la version \(vDe). La \(vA) te demande de saisir quelque chose de plus : un oui suffit.")
+            }
         case .plusAncienne(let installee, let catalogue):
-            etat = L("Tu as la version \(assainir(installee, max: 64)), plus récente que celle du catalogue (\(assainir(catalogue, max: 64))).")
+            etat = L("Tu as la version \(assainir(installee, max: 64)), plus récente que celle de la bibliothèque (\(assainir(catalogue, max: 64))).")
         case .pasDuCatalogue:
-            etat = L("Un plugin « \(assainir(f.id, max: 64)) » que tu as posé toi-même est déjà dans ton dossier : le catalogue ne le remplace pas.")
+            etat = L("Un plugin « \(assainir(f.id, max: 64)) » que tu as posé toi-même est déjà dans ton dossier : la bibliothèque ne le remplace pas.")
         }
         let duo = [
             Paire(libelle: L("Source"), valeur: assainir(f.source, max: 200)),
             Paire(libelle: "Commit", valeur: String(f.commit.prefix(12))),
             Paire(libelle: "SHA-256", valeur: String(f.sha256.prefix(12))),
         ]
-        return Fiche(id: f.id, nom: assainir(f.manifeste.nom, max: 80), version: assainir(f.version, max: 64),
-                     origine: "par \(assainir(f.auteur, max: 80))", duo: duo, capacites: capacites, ajouts: ajouts,
-                     retirees: retirees, etat: etat, bouton: bouton)
+        return Fiche(id: f.id, nom: assainir(f.nom.enService, max: 80), version: assainir(f.version, max: 64),
+                     origine: L("par \(assainir(f.auteur, max: 80))"), duo: duo, capacites: capacites, ajouts: ajouts,
+                     retirees: retirees, alertes: alertes, question: question, etat: etat, bouton: bouton)
     }
 
     static func droite(_ p: PropositionCatalogue) -> String? {

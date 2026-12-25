@@ -37,10 +37,11 @@ pub(crate) fn nombre(v: Option<&Value>) -> Option<f64> {
 }
 
 /// Le champ « schema » : entier, présent, au plus la version que ce SDK comprend. Rend la version DÉCLARÉE : c'est
-/// elle qui ouvre (2) ou non (1) les champs de la version 2.
-pub(crate) fn verifier_schema(o: &Map<String, Value>) -> Resultat<i64> {
+/// elle qui ouvre (2) ou non (1) les champs de la version 2. `absent` : la version d'un document qui n'en dit aucune
+/// (`None` : elle est obligatoire).
+pub(crate) fn verifier_schema(o: &Map<String, Value>, absent: Option<i64>) -> Resultat<i64> {
     let Some(brut) = o.get("schema") else {
-        return Err(ErreurContrat::nouvelle(CodeErreur::SchemaManquant));
+        return absent.ok_or_else(|| ErreurContrat::nouvelle(CodeErreur::SchemaManquant));
     };
     let Some(n) = entier(Some(brut)).filter(|&n| n >= 1) else {
         return Err(ErreurContrat::nouvelle(CodeErreur::SchemaIllisible));

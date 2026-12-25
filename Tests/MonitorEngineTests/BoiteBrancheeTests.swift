@@ -564,9 +564,10 @@ struct MasqueDesJetonsTests {
     // De bout en bout : app → faux hôte → service qui répète le jeton → ce que l'app rend.
 
     /// `trace` : un fichier où le faux hôte écrit la ligne `http` que l'application lui a remise (cf `hoteQuiRecopie`).
-    private func rendre(corpsDuService: String, secretPose: String = JETON,
-                        trace: URL? = nil) async throws -> Result<Data, EchecLecturePlugin> {
-        let serveur = try await ServeurLoopback.demarrer(.init(corps: Data(corpsDuService.utf8))); defer { serveur.arreter() }
+    /// `essai` : le jeton n'est PAS posé, il est seulement tapé (`JetonsPlugin.pourUnEssai`), et le témoin note ce que l'app a obtenu.
+    private func rendre(corpsDuService: String, secretPose: String = JETON, trace: URL? = nil,
+                        statut: Int = 200, essai: (TemoinLectures, JetonsPlugin)? = nil) async throws -> Result<Data, EchecLecturePlugin> {
+        let serveur = try await ServeurLoopback.demarrer(.init(statut: statut, corps: Data(corpsDuService.utf8))); defer { serveur.arreter() }
         let site = "127.0.0.1:\(serveur.port)"
         let p = try PluginInstalle(id: "maison", transport: wasm(hotes: [site], entetes: ["Authorization": "Bearer {secret.jeton}"]),
                                    schema: 2, secrets: [["nom": "jeton", "libelle": "Jeton", "hotes": [site]]])
@@ -580,16 +581,26 @@ struct MasqueDesJetonsTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: faux.path)
         let hote = HoteBoite(executable: faux, arguments: [serveur.url] + (trace.map { [$0.path] } ?? []))
 
-        let j = trousseauDeTest()
         let e = ExemplairePlugin(plugin: "maison", id: "salon")
+        let j = try essai?.1.pourUnEssai(["jeton": secretPose], de: e, manifeste: #require(decouvert.manifeste)) ?? trousseauDeTest()
         defer { j.effacerTout(de: e, manifeste: decouvert.manifeste!) }
-        try #require(j.poser(secretPose, plugin: "maison", exemplaire: "salon", nom: "jeton"), "trousseau d'essai")
+        if essai == nil { try #require(j.poser(secretPose, plugin: "maison", exemplaire: "salon", nom: "jeton"), "trousseau d'essai") }
 
         let r = await LecteurPlugin.lire(boite: decouvert, exemplaire: e, config: "{}", approbations: p.registre,
                                          limiteur: LimiteurExecutions(maximum: 2), hote: hote, echeanceHttp: 5,
-                                         session: nil, jetons: j)
+                                         session: nil, jetons: j, temoin: essai?.0)
         await hote.arreter()
         return r
+    }
+
+    /// Une lecture sans jeton ne part pas (constat `.refusee`) : un statut prouve que le jeton TAPÉ est bien parti.
+    @Test("l'essai d'une clé lit avec elle, note ce que le serveur a répondu, et n'écrit rien au trousseau", arguments: [200, 401])
+    func essaiDUneCleTapee(statut: Int) async throws {
+        let memoire = TrousseauMemoire(), temoin = TemoinLectures()
+        _ = try await rendre(corpsDuService: "le service dort", statut: statut, essai: (temoin, memoire.jetons))
+        #expect(temoin.constats == [.statut(statut)])
+        #expect(!memoire.jetons.estPose(plugin: "maison", exemplaire: "salon", nom: "jeton"))
+        #expect(try !memoire.jetons.pourUnEssai([:], de: ExemplairePlugin(plugin: "maison", id: "salon"), manifeste: manifesteV2()).poser("x-0123456789", plugin: "maison", exemplaire: "salon", nom: "jeton"))
     }
 
     @Test("un service qui répète le jeton : l'erreur que le module en tire arrive masquée à l'écran")

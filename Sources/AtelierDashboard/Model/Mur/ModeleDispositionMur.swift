@@ -62,7 +62,11 @@ final class ModeleDispositionMur {
     /// Le mur se compose-t-il (version 3) ?
     var enModeRangement: Bool { rangement != nil }
     /// Les cartes qui ont quelque chose à dire, au dernier battement (`battre`).
-    @ObservationIgnored private(set) var aDire: Set<WidgetRef> = []
+    /// Observées : sur un écran plus grand que la référence, une présence peut changer la page sans rien changer à la composition
+    /// de référence (`affichage`). N'est écrit que quand l'ensemble change.
+    private(set) var aDire: Set<WidgetRef> = []
+    /// Les natifs sans rien à montrer au dernier battement (`ModuleUnite.aUnContenu`). Observés, écrits au changement seul.
+    private(set) var vides: Set<WidgetRef> = []
     @ObservationIgnored private let rangementActif: Bool
     @ObservationIgnored private let defautsRangement: DefautsRangement
 
@@ -99,6 +103,12 @@ final class ModeleDispositionMur {
         return disposition.pose(ref).map { $0.page != .masque } ?? false
     }
 
+    /// La personne lui a-t-elle donné une place, même si le mur ne le sert pas en ce moment (plugin suspendu, unité retirée) ?
+    func aSaPlace(_ ref: WidgetRef) -> Bool {
+        if let rangement { return rangement.contains { $0.ref == ref && $0.presence != .jamais } }
+        return (disposition.poses + posesReservees).contains { $0.ref == ref && $0.page != .masque }
+    }
+
     /// Le rangement réparé selon les déclarations d'aujourd'hui (`RangementMur.reparer`).
     private func reparerRangement(_ cartes: [CarteRangee]) -> [CarteRangee] {
         RangementMur.reparer(cartes, declarations: declarations, defauts: defautsRangement)
@@ -126,6 +136,8 @@ final class ModeleDispositionMur {
     /// propre glisser (`essai` seulement) : tout changement pendant ce temps vient d'ailleurs. Non observé : lu au départ et au
     /// lâcher seulement, jamais dans un `body`.
     @ObservationIgnored private(set) var generation = 0
+    /// Combien de fois ce modèle a réellement remplacé `mur.json`. `generation`, elle, avance à chaque changement en mémoire.
+    @ObservationIgnored private(set) var ecritures = 0
     /// Les alertes qui comptent à l'instant (actives ou tenues 60 s), de la plus forte à la plus faible.
     private(set) var alertesEffectives: [AlerteMur] = [] {
         didSet { if alertesEffectives != oldValue { recomposer() } }
@@ -175,6 +187,11 @@ final class ModeleDispositionMur {
     private(set) var plugins: FormesDeclarees = [:] {
         didSet { if plugins != oldValue { recomposer() } }
     }
+
+    /// Les plafonds d'étirement des plugins, donnés avec leurs formes. Ceux des natifs viennent de leurs modules.
+    @ObservationIgnored private var plafondsPlugins: [WidgetRef: Etendue] = [:]
+    @ObservationIgnored private let plafondsNatifs: [WidgetRef: Etendue]
+    var plafonds: [WidgetRef: Etendue] { plafondsNatifs.merging(plafondsPlugins) { natif, _ in natif } }
 
     /// Les unités du registre que la personne a retirées (Réglages > Plugins > « Retirer », `UnitesDuMur.retirees`). Leurs widgets
     /// natifs ne sont plus déclarés : ils quittent le mur et la grille des Réglages, mais leur pose est gardée de côté
@@ -226,6 +243,7 @@ final class ModeleDispositionMur {
          versionNative: @escaping (WidgetKind) -> String? = { VersionsWidgets.version($0) }) {
         let declarations = UnitesDuMur.servies(RegistreWidgets.declarations(modules), retirees: unitesRetirees)
         self.natifs = RegistreWidgets.declarations(modules)
+        self.plafondsNatifs = RegistreWidgets.plafonds(modules)
         self.unitesRetirees = unitesRetirees
         self.versionNative = versionNative
         self.murNeuf = murNeuf
@@ -296,8 +314,8 @@ final class ModeleDispositionMur {
                                + L("Sa place est lue telle quelle, et sa note de version n'est pas baissée."))
             case .illisible(let texte):
                 guard versionsDites.insert("\(cle)@illisible:\(texte)").inserted else { continue }
-                phrases.append("La place de « \(titre) » note une version posée qui n'est pas du SemVer (« \(TextePlugin.assainir(texte, max: 40)) ») : "
-                               + "elle est gardée telle quelle et ne compte pas.")
+                phrases.append(L("La place de « \(titre) » note une version posée qui n'est pas du SemVer (« \(TextePlugin.assainir(texte, max: 40)) ») : ")
+                               + L("elle est gardée telle quelle et ne compte pas."))
             case .absente, .installeeInconnue, .courante:
                 continue
             }
@@ -467,7 +485,8 @@ final class ModeleDispositionMur {
     ///
     /// `versions` (V1.9) : la version installée de chaque plugin, par dossier. Les places d'un plugin que le fichier dit rangées par
     /// une version plus récente que celle-ci sont dites (une fois), lues telles quelles. Sans `versions`, rien n'est comparé.
-    func declarer(plugins nouveaux: FormesDeclarees, versions: [String: String] = [:]) {
+    func declarer(plugins nouveaux: FormesDeclarees, versions: [String: String] = [:], plafonds: [WidgetRef: Etendue] = [:]) {
+        plafondsPlugins = plafonds
         let versionsChangees = versions != versionsDesPlugins
         versionsDesPlugins = versions
         let nouveaux = nouveaux.filter { $0.key.estPlugin && !$0.value.isEmpty }
@@ -479,6 +498,62 @@ final class ModeleDispositionMur {
         if adopterLeFichierDuDehors() { avertissement = ModificationExterne.ajouter(ModificationExterne.relu("mur.json"), a: avertissement) }
         plugins = nouveaux
         repartirApresDeclaration()
+    }
+
+    // MARK: Ajouter un plugin (« Terminer » du parcours, `ModeleAjoutPlugin`)
+
+    /// Ce que devient le plugin qu'on ajoute.
+    enum Accueil: Equatable, Sendable { case montrer, ranger }
+
+    enum IssueAccueil: Equatable, Sendable {
+        case ecrit
+        /// Le mur n'est plus celui sur lequel la place a été proposée : rien n'est écrit, la proposition est à refaire.
+        case murChange
+        case plein
+        case echec(String)
+    }
+
+    /// Déclare le plugin ET lui donne sa place, en UNE écriture : le déclarer d'abord (`declarer(plugins:)`) écrirait une première fois.
+    /// `attendue` : la génération du mur sur laquelle la place a été montrée ; `nil` quand rien n'a été montré (« ranger »).
+    func accueillir(_ ref: WidgetRef, formes: [Forme], plafond: Etendue, version: String?, _ accueil: Accueil, attendue: Int?) -> IssueAccueil {
+        if adopterLeFichierDuDehors() { avertissement = ModificationExterne.ajouter(ModificationExterne.relu("mur.json"), a: avertissement) }
+        if let attendue, attendue != generation { return .murChange }
+        guard case .plugin(let id, _) = ref, !formes.isEmpty else { return .echec(L("Ce plugin n'a rien à montrer sur le mur.")) }
+        let avant = (disposition: disposition, reservees: posesReservees, rangement: rangement, plugins: plugins, plafonds: plafondsPlugins,
+                     versions: versionsDesPlugins)
+        func rendre() {
+            plugins = avant.plugins; plafondsPlugins = avant.plafonds; versionsDesPlugins = avant.versions
+            posesReservees = avant.reservees; disposition = avant.disposition; rangement = avant.rangement
+        }
+        plugins[ref] = formes
+        plafondsPlugins[ref] = plafond
+        versionsDesPlugins[id] = version
+        // La place d'un ancien passage n'est pas reprise : la personne vient d'en voir une autre, ou de dire « pas sur le mur ».
+        let (servies, reservees) = partager((avant.disposition.poses + avant.reservees).filter { $0.ref != ref }, declarations: declarations)
+        var nouvelle = DispositionMur(poses: servies + [PoseWidget(ref: ref, page: .masque, colonne: 0, ligne: 0, forme: formes[0])])
+            .reparee(declarations).disposition
+        if accueil == .montrer, rangement == nil {
+            guard case .success(let posee) = PoseAcceptee.poser(nouvelle, ref, defaut: nil, declarations: declarations) else {
+                rendre()
+                return .plein
+            }
+            nouvelle = posee
+        }
+        posesReservees = reservees
+        disposition = nouvelle
+        rangement = avant.rangement.map {
+            reparerRangement(RangementMur.avec(ref, formes: formes, presence: accueil == .montrer ? .toujours : .jamais, dans: $0))
+        }
+        gestePerdu = false
+        if enregistrer(touchees: [ref.cle]) { return .ecrit }
+        guard gestePerdu else {
+            rendre()
+            return .echec(erreurEcriture ?? L("Écriture impossible."))
+        }
+        // Un autre écrivain est passé : `enregistrer` a déjà relu SON fichier, le plugin compris. On l'en retire en mémoire.
+        plugins = avant.plugins; plafondsPlugins = avant.plafonds; versionsDesPlugins = avant.versions
+        charger()
+        return .murChange
     }
 
     /// Dit au mur quelles unités du registre la personne a retirées (`UnitesDuMur.retirees`, lues de `SettingsStore.unitesAjoutees`).
@@ -542,6 +617,98 @@ final class ModeleDispositionMur {
         return Alertes.appliquer(alertesEffectives, a: disposition, declarations, table: table)
     }
 
+    // MARK: L'écran où le mur se montre
+
+    /// La forme du dernier écran où CE mur s'est dessiné, notée par la racine : l'aperçu des Réglages, dans une autre fenêtre, montre
+    /// le mur à cette forme. Rien ne s'en écrit.
+    var ecran: PlanCanevas = .reference
+
+    /// Ce que le mur montre sur `ecran` (`AdaptationMur`). Sur la référence : `resultat`, tel quel. `sansAlertes` : le rangement
+    /// posé à la case, pendant qu'on l'arrange.
+    func affichage(_ ecran: PlanCanevas, sansAlertes: Bool = false) -> AffichageMur {
+        var a = pageDuMur(ecran, sansAlertes: sansAlertes)
+        if ecran.doublePanneau { a.panneauMusique = panneau(ecran, sans: .natif(.spotify)) }
+        return a
+    }
+
+    /// Les cartes à droite d'une page plein cadre sur un écran très large : `gauche` est celle qui l'occupe.
+    func panneau(_ ecran: PlanCanevas, sans gauche: WidgetRef) -> AffichageMur.Page {
+        let montree = resultat.disposition
+        let cle = CleAffichage(ecran: ecran, disposition: montree, rangee: disposition, declarations: declarations,
+                               cartes: rangement == nil ? [] : cartesServies, aDire: aDire,
+                               urgentes: alertesEffectives.map(\.ref), vides: vides, gauche: gauche)
+        if let m = affichages.first(where: { $0.cle == cle }) { return m.valeur.premiere }
+        let cartes: [CarteRangee]
+        if rangement != nil {
+            cartes = cartesServies
+        } else {
+            // Mur posé à la case : la page 1 puis la 2, lues comme un texte, puis ce qui n'est pas au mur et n'a pas été retiré.
+            let lues = [PageMur.premiere, .seconde].flatMap { page in
+                montree.placements(page: page).sorted { ($0.ligne, $0.colonne) < ($1.ligne, $1.colonne) }.map(\.ref)
+            }
+            let defaut = DispositionMur.parDefaut(declarations)
+            let calmes = montree.poses.filter { $0.page == .masque }.map(\.ref)
+                .filter { !$0.estPlugin && defaut.pose($0)?.page == .masque }
+            cartes = (lues + calmes).map { AdaptationMur.carte($0, declarations: declarations, verrous: defautsRangement.verrou) }
+        }
+        let page = AdaptationMur.panneau(cartes, aDire: aDire, urgentes: alertesEffectives.map(\.ref), sans: gauche, ecran: ecran,
+                                         plafonds: plafonds, vides: vides)
+        return retenir(cle, AffichageMur(premiere: page, seconde: .init(placements: [], grille: page.grille),
+                                         composition: nil)).premiere
+    }
+
+    private func pageDuMur(_ ecran: PlanCanevas, sansAlertes: Bool) -> AffichageMur {
+        let montree = sansAlertes && !enModeRangement ? disposition : resultat.disposition
+        guard ecran.grille != .mur else { return .reference(montree, composition: composition) }
+        guard rangement == nil else { return affichage(ecran, aDire: aDire, urgentes: alertesEffectives.map(\.ref), vides: vides) }
+        let cle = CleAffichage(ecran: ecran, disposition: montree, rangee: disposition, declarations: declarations, vides: vides)
+        if let m = affichages.first(where: { $0.cle == cle }) { return m.valeur }
+        // « Retirée exprès » : hors du mur alors que le mur par défaut la montrait. Un plugin n'y vient que par la personne.
+        let defaut = DispositionMur.parDefaut(declarations)
+        let dehors = montree.poses.filter { $0.page == .masque }.map(\.ref)
+        // Une carte qu'une alerte a sortie faute de place revient la première : c'est la personne qui l'avait posée.
+        let sorties = dehors.filter { disposition.pose($0)?.page == .premiere }
+        let calmes = dehors.filter { !sorties.contains($0) && !$0.estPlugin && defaut.pose($0)?.page == .masque }
+        return retenir(cle, AdaptationMur.poser(montree, declarations: declarations, complements: sorties + calmes,
+                                                verrous: defautsRangement.verrou, ecran: ecran, plafonds: plafonds,
+                                                vides: vides))
+    }
+
+    /// Le mur par priorité dans une situation donnée (le mur lui-même, l'aperçu de l'arrangeur).
+    func affichage(_ ecran: PlanCanevas, aDire: Set<WidgetRef>, urgentes: [WidgetRef], vides: Set<WidgetRef> = [])
+        -> AffichageMur {
+        guard ecran.grille != .mur else {
+            let r = composer(aDire: aDire, urgentes: urgentes)
+            return .reference(RangementMur.disposition(r, servies: disposition.poses), composition: r)
+        }
+        let cartes = cartesServies
+        let cle = CleAffichage(ecran: ecran, cartes: cartes, aDire: aDire, urgentes: urgentes, vides: vides)
+        if let m = affichages.first(where: { $0.cle == cle }) { return m.valeur }
+        return retenir(cle, AdaptationMur.ranger(cartes, aDire: aDire, urgentes: urgentes, ecran: ecran, plafonds: plafonds,
+                                                 vides: vides))
+    }
+
+    /// La racine se redessine dix fois par seconde en musique : le même mur sur le même écran ne se recalcule pas.
+    private struct CleAffichage: Equatable {
+        var ecran: PlanCanevas
+        var disposition: DispositionMur?
+        var rangee: DispositionMur?
+        var declarations: FormesDeclarees = [:]
+        var cartes: [CarteRangee] = []
+        var aDire: Set<WidgetRef> = []
+        var urgentes: [WidgetRef] = []
+        var vides: Set<WidgetRef> = []
+        /// La carte à gauche : seuls les panneaux de droite la portent.
+        var gauche: WidgetRef? = nil
+    }
+    /// Les derniers calculs, le plus récent d'abord : le mur et l'aperçu des Réglages alternent.
+    @ObservationIgnored private var affichages: [(cle: CleAffichage, valeur: AffichageMur)] = []
+
+    private func retenir(_ cle: CleAffichage, _ valeur: AffichageMur) -> AffichageMur {
+        affichages = [(cle, valeur)] + affichages.prefix(5)
+        return valeur
+    }
+
     // MARK: Ranger (l'arrangeur du mur par priorité) : la même relecture du dehors et le même fichier que les autres gestes
 
     /// Joue un geste sur le rangement COURANT (relu d'abord s'il a changé dehors), l'écrit, et rend le mur composé. Sans
@@ -599,6 +766,9 @@ final class ModeleDispositionMur {
         let actives = Alertes.detecter(d, now: now, echecsAutorises: echecsAutorises)
         let effectives = table.trier(suivi.observer(actives, a: now))
         if effectives != alertesEffectives { alertesEffectives = effectives }
+        // Lu par les écrans autres que la référence seulement ; ne recompose rien, la vue qui le lit se redessine.
+        let sansContenu = SituationsMur.vides(d)
+        if sansContenu != vides { vides = sansContenu }
         if rangement != nil {
             let presents = Set(RegistreModules.tous.filter { $0.aQuelqueChoseADire(d, now: now) }.map { WidgetRef.natif($0.kind) })
                 .union(pluginsADire)
@@ -781,6 +951,7 @@ final class ModeleDispositionMur {
                                                     compose: composeEcrit ?? compose, rangement: rangement,
                                                     pages: pagesRangees, copierAvant: copie,
                                                     attendu: .signature(signatureLue))
+            ecritures += 1
             versionsPosees = notes
             if let copie {
                 avertissement = [avertissement, L("L'ancien fichier est gardé à côté : \(copie.lastPathComponent).")]

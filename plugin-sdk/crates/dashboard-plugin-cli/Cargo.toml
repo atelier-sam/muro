@@ -35,6 +35,9 @@ rustix.workspace = true
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
 # Les fiches sources du dépôt du catalogue (`plugins/<id>.toml`). toml 1.2.3 (crates.io, 25/11/2026, dernière stable).
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "std", "serde"] }
+# Comparer deux noms publiés sans leurs accents (`catalogue indexer`). La crate d'unicode-rs, déjà la référence de l'écosystème, sans
+# autre dépendance que tinyvec ; écartée : icu_normalizer, dont les tables pèsent plus que toute la commande pour une comparaison.
+unicode-normalization = "0.1.24"
 # Clé et signature écrites en base64 (déjà dans l'arbre, par l'hôte).
 base64 = "0.22.1"
 

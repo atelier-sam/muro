@@ -165,8 +165,12 @@ struct RepereCanevas: Equatable, Sendable {
 
     func versFenetre(_ longueur: CGFloat) -> CGFloat { longueur * echelle }
 
-    /// Le canevas plein, en repère canevas : l'arrivée du morph.
-    var plein: CGRect { CGRect(origin: .zero, size: canevas) }
+    /// La carte ouverte, en repère canevas : l'arrivée du morph. Tout le canevas, ou sa partie 16:9 de gauche sur un écran
+    /// très large (double panneau, `PlanCanevas.panneauGauche`).
+    var plein: CGRect {
+        canevas.width >= PlanCanevas.largeurDoublePanneau
+            ? CGRect(origin: .zero, size: RepereCanevas.mur) : CGRect(origin: .zero, size: canevas)
+    }
 }
 
 /// Un ressort Core Animation qui rend le même mouvement que `.spring(response:dampingFraction:)` de SwiftUI : le

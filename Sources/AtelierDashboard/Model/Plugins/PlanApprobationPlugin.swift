@@ -30,6 +30,8 @@ struct PlanApprobationPlugin: Equatable {
         case desactive
         /// `plugin.json` illisible : rien à approuver.
         case invalide
+        /// La bibliothèque a retiré cette version : arrêtée, et rien à approuver tant qu'elle n'a pas changé.
+        case retire
     }
 
     struct Fichier: Equatable {
@@ -69,8 +71,8 @@ struct PlanApprobationPlugin: Equatable {
     /// Ajouté par… »), soit deux fois le même texte sur la même fiche.
     let utilise: [String]
     /// Les commandes que le plugin déclare (V1 §1.3) : ce que le Dashboard enverra, sur ton toucher, à un serveur. Une
-    /// phrase d'en-tête, puis UNE ligne par commande (bouton, méthode, adresse telle que le manifeste l'écrit). Vide : aucune.
-    let commandes: [String]
+    /// phrase d'en-tête, puis UNE entrée par commande (bouton, requête telle que le manifeste l'écrit, corps). Vide : aucune.
+    let commandes: [RequeteMontree]
     /// Ce que le plugin fait d'un point d'extension (V2 §2.4c-e : la musique), une phrase par rôle. Vide : aucun.
     let points: [String]
     let changements: [String]
@@ -85,6 +87,39 @@ struct PlanApprobationPlugin: Equatable {
     /// pas ses capacités (d'avant la V1.9), ou le plugin n'attend pas d'accord. Une mise à jour du catalogue dont les capacités
     /// montent passe par ici (décision 5 de la V5) : la personne relit TOUT, et ce qui est nouveau saute aux yeux.
     var ajouts: [String] = []
+    /// Le plugin a changé de main depuis l'accord (auteur, dépôt) : dit en rouge, avant tout le reste.
+    var alertes: [String] = []
+    /// Les lectures que le manifeste écrit d'avance (`lectures`) : elles partent SANS toucher, et un `POST` peut agir sur le
+    /// serveur. La personne lit donc la phrase et le contenu EXACT de chacune.
+    var lectures: [RequeteMontree] = []
+
+    /// Une requête du manifeste, telle que la personne la lit : la phrase, puis la requête elle-même, ENTIÈRE. Rien n'y est coupé
+    /// (`visible`) : ce qu'on ne voit pas ne s'approuve pas.
+    struct RequeteMontree: Equatable {
+        let phrase: String
+        /// La méthode et l'adresse, puis un en-tête par ligne, jetons cités par leur nom. `nil` : la phrase d'ouverture.
+        var requete: String?
+        /// Le corps, sous sa forme canonique (celle dont la capacité porte l'empreinte). `nil` : pas de corps.
+        var contenu: String?
+        /// Ce qui part à la place d'un réglage laissé vide, une ligne par réglage que la requête cite.
+        var defauts: [String] = []
+        /// Pour une commande : l'app demandera-t-elle avant de l'envoyer ? C'est ici que la personne le découvre, pas devant sa porte.
+        var depart: String?
+    }
+
+    static func depart(_ c: CommandePlugin) -> String {
+        switch CibleSensible.depart(de: c) {
+        case .demande: L("L'app te demandera d'abord.")
+        case .direct: L("Part dès que tu touches, sans autre question.")
+        case .directPeutEtreUnePorte: L("Part dès que tu touches, sans autre question, même si l'appareil commande une porte.")
+        }
+    }
+
+    static func defauts(_ m: ManifestePlugin, url: String, corps: CorpsCommande? = nil, entetes: [String: String]) -> [String] {
+        CapacitesPlugin.reglagesAuDefautCites(url: url, corps: corps, entetes: entetes, m).map {
+            L("Si tu laisses « \(assainir($0.libelle, max: 60)) » vide, c'est \(visible($0.valeur)) qui part.")
+        }
+    }
 
     struct Descente: Equatable {
         let de: String
@@ -119,6 +154,7 @@ struct PlanApprobationPlugin: Equatable {
         case .desactive: etat = .desactive
         case .refuse: etat = .refuse
         case .suspendu(let liste): etat = .suspendu; changements = liste.map { assainir($0.phrase) }
+        case .retire(let arret): etat = .retire; changements = [assainir(arret.phrase)]
         }
         var descente: Descente?
         if case .suspendu(let liste) = e.approbation {
@@ -135,17 +171,22 @@ struct PlanApprobationPlugin: Equatable {
         // comme le fait le lecteur et comme l'empreinte le suppose.
         let transport = m.transportResolu(dossier: e.decouvert.dossier.path)
         var plan = PlanApprobationPlugin(
-            id: e.pluginId, nom: assainir(m.nom), version: assainir(m.version), etat: etat, titreEtat: titre(etat),
+            id: e.pluginId, nom: assainir(e.nom), version: assainir(m.version), etat: etat, titreEtat: titre(etat),
             affichage: affichage(m), place: placePhrase(m), alerteEchec: alerteEchecPhrase,
             alerteEchecPermise: e.alerteEchec,
             lancement: lancement(transport, relecture: m.relectureSecondes,
-                                 sitesChoisis: m.reglages.filter { $0.type == .adresse }.map(\.libelle)),
+                                 sitesChoisis: m.reglages.filter { $0.type == .adresse }.map(\.libelle),
+                                 lecturesDeclarees: !m.lectures.isEmpty) + entetesDuTransport(m),
             commande: commande(transport),
-            fichiers: fichiers, empreinteManifeste: e.empreinte.map { String($0.manifeste.prefix(12)) },
+            fichiers: fichiers, empreinteManifeste: e.empreinte.flatMap { $0.manifeste.isEmpty ? nil : String($0.manifeste.prefix(12)) },
             actions: actions(m), jetons: jetons(m), utilise: utilise(m), commandes: commandes(m), points: points(m), changements: changements,
             problemes: problemes, descente: descente)
+        plan.lectures = lectures(m)
         if plan.demandeAccord {
+            let changements = e.changementsPublication
+            plan.alertes = changements.filter(\.toutRelire).map { assainir($0.phrase) }
             plan.ajouts = ajouts(m, depuis: e.capacitesApprouvees, formatAccord: e.formatCapacitesApprouvees)
+                + changements.filter { !$0.toutRelire }.map { assainir($0.phrase) }
         }
         return plan
     }
@@ -157,7 +198,7 @@ struct PlanApprobationPlugin: Equatable {
         guard case .enHausse(let ajouts) = CapacitesPlugin(manifeste: m).evolution(depuis: CapacitesPlugin(elements: notees)) else {
             return []
         }
-        return CapacitesPlugin.ajoutsDicibles(ajouts, formatAccord: formatAccord).map { assainir(CapacitesPlugin.phrase($0)) }
+        return CapacitesPlugin.ajoutsDicibles(ajouts, depuis: notees, formatAccord: formatAccord).map { assainir(CapacitesPlugin.phrase($0)) }
     }
 
     static func titre(_ e: Etat) -> String {
@@ -168,6 +209,7 @@ struct PlanApprobationPlugin: Equatable {
         case .approuve: L("Approuvé")
         case .desactive: L("Approuvé, coupé")
         case .invalide: L("Manifeste invalide")
+        case .retire: L("Retiré de la bibliothèque")
         }
     }
 
@@ -197,9 +239,10 @@ struct PlanApprobationPlugin: Equatable {
             + L("Il ne choisit ni sa place ni son importance, et ne passe jamais en page 1 sans ton geste.")
     }
 
-    static let alerteEchecPhrase =
+    static var alerteEchecPhrase: String {
         L("Autoriser ce plugin à passer devant le reste du mur quand il répond « en panne ». Éteint par défaut : ")
-        + L("sans ton accord, un échec se lit sur sa carte et nulle part ailleurs.")
+            + L("sans ton accord, un échec se lit sur sa carte et nulle part ailleurs.")
+    }
 
     static func cadence(_ s: Int) -> String {
         if s % 3600 == 0 { return L("toutes les \(s / 3600) h") }
@@ -209,19 +252,20 @@ struct PlanApprobationPlugin: Equatable {
 
     /// `sitesChoisis` : les libellés des réglages d'adresse (un plugin `wasm` peut aussi lire le site que la personne y
     /// écrit, et c'est ce qu'elle approuve en plus des sites déclarés).
-    static func lancement(_ transport: TransportPlugin, relecture: Int, sitesChoisis: [String] = []) -> [String] {
+    static func lancement(_ transport: TransportPlugin, relecture: Int, sitesChoisis: [String] = [],
+                          lecturesDeclarees: Bool = false) -> [String] {
         let cad = cadence(relecture)
         switch transport {
         case .exec(let argv):
             let programme = assainir(argv.first ?? "?", max: 200)
             let n = argv.count - 1
-            let args = n == 0 ? "sans argument" : (n == 1 ? L("avec 1 argument") : L("avec \(n) arguments"))
+            let args = n == 0 ? L("sans argument") : (n == 1 ? L("avec 1 argument") : L("avec \(n) arguments"))
             return [L("Lance le programme \(programme) \(args), \(cad)."),
                     L("Jamais par un shell. Il n'a pour environnement que PATH et HOME, son entrée est fermée, ")
                         + L("il a 10 s pour répondre et 256 Ko de sortie au plus, puis il est arrêté."),
                     L("Il tourne avec tes droits : rien ne le met dans un bac à sable.")]
         case .http(let url):
-            return [L("Interroge \(assainir(url, max: 300)) (GET, sans suivre de redirection), \(cad)."),
+            return [L("Interroge \(assainir(url, max: TextePlugin.Borne.url)) (GET, sans suivre de redirection), \(cad)."),
                     L("La réponse est lue jusqu'à 256 Ko, puis refusée au-delà.")]
         case .file(let chemin):
             return [L("Lit le fichier \(assainir(chemin, max: 300)), \(cad)."),
@@ -232,12 +276,32 @@ struct PlanApprobationPlugin: Equatable {
             let lit = sites.isEmpty
                 ? L("Il ne lit aucun site : il ne voit que ses réglages.")
                 : L("Il ne peut lire que ") + sites.joined(separator: ", ")
-                    + L(", par l'app (GET, sans suivre de redirection, 16 lectures au plus par passage).")
+                    + (lecturesDeclarees
+                        ? L(", par l'app (sans suivre de redirection, 16 lectures au plus par passage) : les adresses qu'il choisit en GET, et les lectures écrites plus bas.")
+                        : L(", par l'app (GET, sans suivre de redirection, 16 lectures au plus par passage)."))
             return [L("Fait tourner le module \(assainir((module as NSString).lastPathComponent, max: 80)) dans la boîte de l'app, \(cad)."),
                     L("Aucun programme lancé, aucun fichier ouvert : 2 s de calcul, 32 Mo de mémoire et 30 s en tout par passage, ")
                         + L("puis il est arrêté."),
-                    lit]
+                    lit] + (sites.isEmpty ? [] : [L("Une lecture peut agir si ton serveur a un webhook ouvert au GET.")])
         }
+    }
+
+    /// Ce que le transport envoie en plus de son adresse : le défaut des réglages qu'il cite, et TOUS les en-têtes qu'il ajoute, pas seulement ceux qui portent un jeton : `X-HTTP-Method-Override: DELETE` change
+    /// ce que fait une lecture.
+    static func entetesDuTransport(_ m: ManifestePlugin) -> [String] {
+        let url = if case .http(let url) = m.transport { url } else { "" }
+        return (m.entetes.isEmpty ? [] : [L("Avec ces en-têtes : ") + lignesDEntetes(m.entetes).joined(separator: " ; ")])
+            + defauts(m, url: url, entetes: m.entetes)
+    }
+
+    /// `Nom: valeur`, comme le manifeste l'écrit : un jeton y est cité par son nom, sa valeur n'y est pas.
+    static func lignesDEntetes(_ entetes: [String: String]) -> [String] {
+        entetes.keys.sorted().map { visible("\($0): \(entetes[$0] ?? "")") }
+    }
+
+    /// La requête entière : `POST adresse`, puis ses en-têtes.
+    static func requete(_ methode: String, _ url: String, _ entetes: [String: String]) -> String {
+        (["\(methode) \(visible(url))"] + lignesDEntetes(entetes)).joined(separator: "\n")
     }
 
     static func commande(_ transport: TransportPlugin) -> String? {
@@ -252,7 +316,7 @@ struct PlanApprobationPlugin: Equatable {
         return m.actionsAutorisees.map { a in
             switch a {
             case .url(let schemas, let hotes):
-                return L("Ouvrir des adresses \(schemas.joined(separator: " ou ")) des sites : ")
+                return L("Ouvrir des adresses \(schemas.joined(separator: L(" ou "))) des sites : ")
                     + hotes.map { assainir($0, max: 100) }.joined(separator: ", ") + "."
             case .app(let ids):
                 return L("Ouvrir les applications : ") + ids.map { assainir($0, max: 100) }.joined(separator: ", ") + "."
@@ -270,7 +334,7 @@ struct PlanApprobationPlugin: Equatable {
             let ou: String
             switch s.hotes {
             case .liste(let sites):
-                ou = "uniquement vers " + sites.map { L("« \(assainir($0, max: 100)) »") }.joined(separator: ", ")
+                ou = L("uniquement vers ") + sites.map { L("« \(assainir($0, max: 100)) »") }.joined(separator: ", ")
             case .adresse(let cle):
                 let libelle = m.reglages.first { $0.cle == cle }?.libelle ?? cle
                 ou = L("uniquement vers le site que tu écriras pour chaque exemplaire (« \(assainir(libelle, max: 60)) »)")
@@ -293,6 +357,23 @@ struct PlanApprobationPlugin: Equatable {
             // Le module choisit ses adresses : rien ne dit d'avance s'il lira en https. Un jeton en http n'est pas refusé
             // (un Home Assistant du réseau local n'a souvent que http) : la personne le sait avant d'approuver.
             lignes.append(L("Attention : si le module lit l'un de ces sites en http, sans chiffrement, le jeton circulerait en clair sur ton réseau."))
+        }
+        return lignes + sansChiffrement(m)
+    }
+
+    /// Le jeton partira-t-il en clair, quand l'adresse vient de la personne ? Une adresse en `{reglage.x.origine}` ne dit pas son
+    /// protocole : il est celui qu'elle écrira, et `http` par défaut à la maison. L'écoute suit la même règle (`ws`).
+    static func sansChiffrement(_ m: ManifestePlugin) -> [String] {
+        var lignes: [String] = []
+        let requetes = m.commandes.map { ($0.url, $0.entetes) } + m.lectures.map { ($0.url, $0.entetes) }
+            + { if case .http(let url) = m.transport { [(url, m.entetes)] } else { [] } }()
+        let origine = requetes.contains { url, entetes in
+            GabaritPlugin.commenceParUneOrigine(url) && !SecretPlugin.nomsCites(dansEntetes: entetes).isEmpty
+        }
+        if origine {
+            lignes.append(L("Attention : sans https:// devant ton adresse, un serveur de la maison (192.168…, .local) est joint sans chiffrement. Ton jeton est alors lisible sur ton réseau."))
+        } else if let a = m.abonnement, !a.securise {
+            lignes.append(L("Attention : l'écoute du serveur se fait sans chiffrement. Ton jeton est lisible sur ton réseau."))
         }
         return lignes
     }
@@ -351,24 +432,77 @@ struct PlanApprobationPlugin: Equatable {
         return lignes
     }
 
-    /// Les commandes : d'abord ce qu'est une commande (envoyée sur ton toucher, jamais seule, jamais en boucle, jamais
-    /// rien de la réponse du plugin dedans), puis une ligne par commande : le texte du bouton, la méthode, l'adresse
-    /// TELLE QUE LE MANIFESTE L'ÉCRIT (les `{reglage.…}` sont les valeurs que tu saisis par exemplaire), si elle porte un
-    /// corps, quel en-tête porte un jeton, et, pour une commande à VALEUR (V1.7), que la valeur vient de TON geste, bornée
-    /// et arrondie par le Dashboard : jamais de la réponse du plugin.
-    static func commandes(_ m: ManifestePlugin) -> [String] {
+    // MARK: Lectures déclarées
+
+    static func lectures(_ m: ManifestePlugin) -> [RequeteMontree] {
+        m.lectures.map { l in
+            let ou = siteEcrit(l.url, m)
+            var phrase = switch (l.methode, l.corps) {
+            case (.get, _): L("Lit \(ou) (demande GET).")
+            case (.post, .some): L("Lit \(ou) (demande POST, contenu fixe).")
+            case (.post, nil): L("Lit \(ou) (demande POST, sans contenu).")
+            }
+            if l.methode == .post {
+                phrase += " " + L("Elle part toute seule, une fois par relecture, et une demande POST peut aussi agir sur le serveur : lis son contenu.")
+            }
+            let porteurs = l.entetes.keys.sorted().filter { !SecretPlugin.nomsCites(dansEntetes: [$0: l.entetes[$0] ?? ""]).isEmpty }
+            if !porteurs.isEmpty {
+                phrase += L(" Un jeton part dans l'en-tête ") + porteurs.map { assainir($0, max: 64) }.joined(separator: ", ") + "."
+                if l.url.lowercased().hasPrefix("http://") {
+                    phrase += L(" Attention : cette adresse est en http, sans chiffrement : le jeton circulerait en clair sur ton réseau.")
+                }
+            }
+            return RequeteMontree(phrase: phrase, requete: requete(l.methode.rawValue, l.url, l.entetes), contenu: l.corpsEnvoye.map(visible),
+                                  defauts: defauts(m, url: l.url, entetes: l.entetes))
+        }
+    }
+
+    /// Le site d'une adresse du manifeste, en mots : celui qui y est écrit, ou celui que la personne écrira.
+    static func siteEcrit(_ url: String, _ m: ManifestePlugin) -> String {
+        if let r = m.reglages.first(where: { r in
+            r.type == .adresse && [r.cle, r.cle + ReglagePlugin.suffixeOrigine].contains { url.contains("\(ReglagePlugin.prefixeJeton)\($0)}") }
+        }) {
+            return L("le site que tu écriras (« \(assainir(r.libelle, max: 60)) »)")
+        }
+        // Les gabarits du chemin ne sont pas des caractères d'adresse : seul le début se lit.
+        return L("« \(site(String(url.prefix { $0 != "{" }))) »")
+    }
+
+    /// Un contenu montré TEL QU'IL PART : rien n'est coupé ni retiré, mais un caractère invisible ou qui retourne le sens de
+    /// lecture se voit (`\u{202e}`), pour que l'écran ne puisse pas montrer autre chose que ce qui sera envoyé.
+    static func visible(_ s: String) -> String {
+        s.unicodeScalars.reduce(into: "") { sortie, u in
+            switch u.properties.generalCategory {
+            case .format, .control, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned: sortie += "\\u{\(String(u.value, radix: 16))}"
+            default: sortie.unicodeScalars.append(u)
+            }
+        }
+    }
+
+    /// Les commandes : d'abord ce qu'est une commande (envoyée sur ton toucher, jamais seule, jamais en boucle), puis une entrée
+    /// par commande : le texte du bouton, la requête et le corps TELS QUE LE MANIFESTE LES ÉCRIT (les `{reglage.…}` sont les
+    /// valeurs que tu saisis par exemplaire, `{element.entite}` l'appareil que tu touches), quel en-tête porte un jeton, et, pour
+    /// une commande à VALEUR (V1.7), que la valeur vient de TON geste, bornée et arrondie par le Dashboard : jamais de la réponse du plugin. Une commande sur l'élément touché (`domaines`) dit QUELLES
+    /// familles d'appareils elle peut piloter : c'est la seule donnée de la réponse qui entre dans une commande.
+    static func commandes(_ m: ManifestePlugin) -> [RequeteMontree] {
         guard !m.commandes.isEmpty else { return [] }
-        var lignes = [L("Une commande est une requête que l'app envoie depuis ce Mac, seulement quand tu touches son bouton : ")
+        var lignes = [RequeteMontree(phrase: L("Une commande est une requête que l'app envoie depuis ce Mac, seulement quand tu touches son bouton : ")
                       + L("jamais seule, jamais en boucle. Le plugin ne l'écrit pas à chaque lecture, il ne fait que la citer par son nom ; ")
-                      + L("elle a 10 s pour aboutir, et les redirections ne sont pas suivies.")]
+                      + L("elle a 10 s pour aboutir, et les redirections ne sont pas suivies."))]
         for c in m.commandes {
-            var ligne = L("Bouton « \(assainir(c.libelle, max: 60)) » : \(c.methode.rawValue) \(assainir(c.url, max: 300))")
-            if c.corps != nil { ligne += L(", avec un corps JSON") }
+            // Pour une commande sur l'élément touché, le site est dit plus loin, avec ce qu'elle pilote.
+            var ligne = c.surElement ? L("Bouton « \(assainir(c.libelle, max: 60)) »")
+                : L("Bouton « \(assainir(c.libelle, max: 60)) », envoyé vers \(siteEcrit(c.url, m))")
             if let (nom, forme) = c.parametre {
                 ligne += L(", qui porte une valeur « \(assainir(nom, max: 32)) » que tu règles au geste (\(forme.phrase)) : ")
                     + L("c'est l'app qui la borne, jamais le plugin")
             }
             ligne += "."
+            if c.surElement {
+                ligne += " " + L("Pilote n'importe quel appareil de ces familles sur \(siteEcrit(c.url, m)) : ")
+                    + c.domaines.map(\.famille).joined(separator: ", ") + ". "
+                    + L("L'app n'y met que l'appareil que tu touches.")
+            }
             let porteurs = c.entetesPortantUnJeton
             if !porteurs.isEmpty {
                 ligne += L(" Un jeton part dans l'en-tête ") + porteurs.map { assainir($0, max: 64) }.joined(separator: ", ") + "."
@@ -376,7 +510,8 @@ struct PlanApprobationPlugin: Equatable {
                     ligne += L(" Attention : cette adresse est en http, sans chiffrement : le jeton circulerait en clair sur ton réseau.")
                 }
             }
-            lignes.append(ligne)
+            lignes.append(RequeteMontree(phrase: ligne, requete: requete(c.methode.rawValue, c.url, c.entetes), contenu: c.corpsEcrit.map(visible),
+                                         defauts: defauts(m, url: c.url, corps: c.corps, entetes: c.entetes), depart: depart(c)))
         }
         return lignes
     }

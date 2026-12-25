@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::dit;
 use crate::erreur::{ErreurCli, Resultat};
+use crate::langue::programme;
 
 /// Un plugin sur le disque.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,9 +26,11 @@ pub fn localiser(arg: &Path) -> Resultat<Plugin> {
     if meta.is_dir() {
         let manifeste = absolu.join("plugin.json");
         if !manifeste.is_file() {
-            return Err(ErreurCli::appel(format!(
-                "Pas de plugin.json dans « {} » : `dashboard-plugin init` en crée un.",
-                absolu.display()
+            return Err(ErreurCli::appel(dit!(
+                "Pas de plugin.json dans « {} » : `{} init` en crée un.",
+                "No plugin.json in \"{}\": `{} init` creates one.",
+                absolu.display(),
+                programme()
             )));
         }
         return Ok(Plugin { manifeste, dossier: absolu });
@@ -41,8 +45,8 @@ pub fn localiser(arg: &Path) -> Resultat<Plugin> {
 /// Le chemin n'est pas de l'UTF-8 : un manifeste ne peut pas le nommer.
 pub fn dossier_en_texte(plugin: &Plugin) -> Resultat<String> {
     plugin.dossier.to_str().map(str::to_owned).ok_or_else(|| {
-        ErreurCli::appel(format!(
-            "Le dossier « {} » n'est pas de l'UTF-8 : un plugin ne peut pas y vivre.",
+        ErreurCli::appel(dit!(
+            "Le dossier « {} » n'est pas de l'UTF-8 : un plugin ne peut pas y vivre.", "The folder \"{}\" isn't UTF-8: a plugin can't live there.",
             plugin.dossier.display()
         ))
     })

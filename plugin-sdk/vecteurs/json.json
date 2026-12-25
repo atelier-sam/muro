@@ -624,6 +624,15 @@
       }
     },
     {
+      "nom": "deux cl\u00e9s que seul l'accent distingue",
+      "texte": "{\"\\u00e9\":1,\"e\\u0301\":2}",
+      "attendu": {
+        "ok": {
+          "genre": "objet"
+        }
+      }
+    },
+    {
       "nom": "m\u00eame cl\u00e9 \u00e0 deux niveaux",
       "texte": "{\"a\":{\"a\":1}}",
       "attendu": {

@@ -54,7 +54,9 @@ struct WeatherView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(w.place).font(Typo.sans(16, weight: .semibold)).foregroundStyle(p.text).lineLimit(1)
                 if !phrase.isEmpty {
-                    Text(phrase).font(Typo.sans(14)).foregroundStyle(p.textMuted).lineLimit(1).minimumScaleFactor(0.85)
+                    // L'heure d'une météo qui date est ce qui compte : elle passe à la ligne au lieu d'être coupée.
+                    Text(phrase).font(Typo.sans(14)).foregroundStyle(p.textMuted).lineLimit(w.avis.isEmpty ? 1 : 2)
+                        .minimumScaleFactor(0.85).multilineTextAlignment(.trailing)
                 }
             }
         }
@@ -127,21 +129,35 @@ struct WeatherView: View {
     // MARK: Briques
 
     private func temperature(_ corps: CGFloat) -> some View {
-        Text(w.temp).font(Typo.number(corps)).foregroundStyle(p.text).lineLimit(1).chiffreAnime(w.temp)
+        ChiffresRuban(w.temp, police: Typo.number(corps)).foregroundStyle(p.text)
     }
 
-    /// Le soleil et l'orage gardent la couleur dorée du thème, les nuages un gris, l'eau un bleu : les couleurs du système
-    /// (`.multicolor`) dessinent un nuage blanc, invisible sur la carte claire.
-    private func icone(_ nom: String, corps: CGFloat) -> some View {
-        let (premiere, seconde) = teintes(nom)
-        return Image(systemName: nom).font(.system(size: corps)).symbolRenderingMode(.palette)
-            .foregroundStyle(premiere, seconde)
+    private func icone(_ nom: String, corps: CGFloat) -> some View { IconeMeteo(p: p, nom: nom, corps: corps) }
+}
+
+/// Le ciel en une icône. Le soleil et l'orage gardent la couleur dorée du thème, les nuages un gris, l'eau un bleu : les
+/// couleurs du système (`.multicolor`) dessinent un nuage blanc, invisible sur la carte claire.
+struct IconeMeteo: View {
+    let p: Palette
+    let nom: String
+    let corps: CGFloat
+
+    static let eau = Color(red: 0.36, green: 0.58, blue: 0.80)
+
+    var body: some View {
+        if nom.contains("sun.rain") || nom.contains("moon.rain") {
+            // Trois couches : le nuage, l'astre, l'eau.
+            Image(systemName: nom).font(.system(size: corps)).symbolRenderingMode(.palette).foregroundStyle(p.textDim, p.gold, Self.eau)
+        } else {
+            let (premiere, seconde) = teintes
+            Image(systemName: nom).font(.system(size: corps)).symbolRenderingMode(.palette).foregroundStyle(premiere, seconde)
+        }
     }
 
-    private func teintes(_ nom: String) -> (Color, Color) {
-        let nuage = p.textDim, eau = Color(red: 0.36, green: 0.58, blue: 0.80)
-        if nom.contains("rain") || nom.contains("snow") { return (nuage, eau) }
-        if nom.contains("cloud.sun") || nom.contains("bolt") { return (nuage, p.gold) }
+    private var teintes: (Color, Color) {
+        let nuage = p.textDim
+        if ["rain", "snow", "sleet", "drizzle"].contains(where: nom.contains) { return (nuage, Self.eau) }
+        if nom.contains("cloud.sun") || nom.contains("cloud.moon") || nom.contains("bolt") { return (nuage, p.gold) }
         if nom.contains("cloud") { return (nuage, nuage) }
         return (p.gold, p.gold)
     }

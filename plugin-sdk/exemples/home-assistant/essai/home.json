@@ -1,0 +1,18 @@
+{"rooms": ["Living room", "Kitchen", "Hallway", "Bedroom", "Garage"], "entities": [
+  {"entity_id": "light.kitchen_counter", "area": "Kitchen", "state": "on", "attributes": {"friendly_name": "Counter", "brightness": 204, "rgb_color": [255, 167, 87], "color_temp_kelvin": 2700, "supported_color_modes": ["color_temp"]}},
+  {"entity_id": "light.living_room_ceiling", "area": "Living room", "state": "off", "attributes": {"friendly_name": "Ceiling", "supported_color_modes": ["brightness"]}},
+  {"entity_id": "light.living_room_lamp", "area": "Living room", "state": "on", "attributes": {"friendly_name": "Floor lamp", "brightness": 161, "rgb_color": [255, 180, 80], "supported_color_modes": ["color_temp", "rgb"]}},
+  {"entity_id": "switch.coffee_machine", "area": "Kitchen", "state": "off", "attributes": {"friendly_name": "Coffee machine"}},
+  {"entity_id": "input_boolean.guests", "area": null, "state": "off", "attributes": {"friendly_name": "Guests"}},
+  {"entity_id": "fan.bedroom", "area": "Bedroom", "state": "off", "attributes": {"friendly_name": "Fan"}},
+  {"entity_id": "cover.garage_door", "area": "Garage", "state": "closed", "attributes": {"friendly_name": "Garage door", "device_class": "garage"}},
+  {"entity_id": "cover.living_room_blind", "area": "Living room", "state": "open", "attributes": {"friendly_name": "Blind", "current_position": 60, "device_class": "blind"}},
+  {"entity_id": "climate.living_room", "area": "Living room", "state": "heat", "attributes": {"friendly_name": "Heating", "temperature": 20.5, "current_temperature": 19.8}},
+  {"entity_id": "lock.back_door", "area": "Kitchen", "state": "unlocked", "attributes": {"friendly_name": "Back door"}},
+  {"entity_id": "lock.front_door", "area": "Hallway", "state": "locked", "attributes": {"friendly_name": "Front door"}},
+  {"entity_id": "media_player.bedroom_tv", "area": "Bedroom", "state": "off", "attributes": {"friendly_name": "TV", "device_class": "tv"}},
+  {"entity_id": "media_player.living_room", "area": "Living room", "state": "playing", "attributes": {"friendly_name": "Speaker", "device_class": "speaker"}},
+  {"entity_id": "scene.movie_night", "area": "Living room", "state": "2026-12-20T20:00:00+00:00", "attributes": {"friendly_name": "Movie night"}},
+  {"entity_id": "sensor.living_room_humidity", "area": "Living room", "state": "48", "attributes": {"friendly_name": "Humidity", "device_class": "humidity", "unit_of_measurement": "%"}},
+  {"entity_id": "sensor.living_room_temperature", "area": "Living room", "state": "21.5", "attributes": {"friendly_name": "Temperature", "device_class": "temperature", "unit_of_measurement": "°C"}}
+]}

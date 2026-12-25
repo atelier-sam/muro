@@ -62,7 +62,13 @@ public struct SuggestionsLieu: Equatable, Sendable {
     /// Échap a fermé la liste (le texte et les lieux restent ; ↓ la rouvre, une frappe aussi).
     public private(set) var fermee = false
 
-    public init() {}
+    /// Les lieux montrés au plus, et la phrase quand aucun ne porte ce nom (nil = celle d'ici) : la recherche du produit les dit.
+    private let nombre: Int
+    private let phraseAucun: String?
+
+    public init(nombre: Int = GeocodageMeteo.nombreMaximal, phraseAucun: String? = nil) {
+        self.nombre = nombre; self.phraseAucun = phraseAucun
+    }
 
     /// Une frappe. Rend la demande à envoyer après l'attente, nil s'il n'y a rien à chercher.
     public mutating func saisir(_ texte: String) -> Demande? {
@@ -83,7 +89,7 @@ public struct SuggestionsLieu: Equatable, Sendable {
         guard demande.jeton == jeton, case .enCours = etat else { return false }
         designee = nil
         etat = switch reponse {
-        case .lieux(let l): .lieux(demande.texte, Array(l.prefix(GeocodageMeteo.nombreMaximal)))
+        case .lieux(let l): .lieux(demande.texte, Array(l.prefix(nombre)))
         case .aucun: .aucun(demande.texte)
         case .echec(let phrase): .echec(phrase)
         }
@@ -140,7 +146,7 @@ public struct SuggestionsLieu: Equatable, Sendable {
         case .lieux(_, let l): fermee ? l.count > 1 ? L("\(l.count) lieux trouvés : ↓ pour revoir la liste.") : L("1 lieu trouvé : ↓ pour revoir la liste.") : nil
         case .tropCourt: L("Encore une lettre : la recherche commence à 2 caractères.")
         case .enCours(let t): L("Recherche de « \(t) »…")
-        case .aucun(let t): L("Aucun lieu ne s'appelle « \(t) ».")
+        case .aucun(let t): phraseAucun ?? L("Aucun lieu ne s'appelle « \(t) ».")
         case .echec(let p): p
         }
     }

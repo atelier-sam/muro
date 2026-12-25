@@ -14,8 +14,8 @@ private struct CleRoleMusique: LayoutValueKey {
 extension View {
     /// Range la vue dans la disposition de l'Ambient musique, sous `role`, rendue à l'avancement `p` (la cible : SwiftUI
     /// interpole l'avancement de la mise en page et celui de ce rendu dans la même transaction).
-    func roleMusique(_ role: RoleMusique, p: Double) -> some View {
-        modifier(EffetRoleMusique(role: role, p: p)).layoutValue(key: CleRoleMusique.self, value: role)
+    func roleMusique(_ role: RoleMusique, p: Double, debout: Bool = false) -> some View {
+        modifier(EffetRoleMusique(role: role, p: p, debout: debout)).layoutValue(key: CleRoleMusique.self, value: role)
     }
 }
 
@@ -24,13 +24,14 @@ extension View {
 private struct EffetRoleMusique: ViewModifier, @preconcurrency Animatable {
     let role: RoleMusique
     var p: Double
+    let debout: Bool
     var animatableData: Double {
         get { p }
         set { p = newValue }
     }
 
     func body(content: Content) -> some View {
-        let rendu = PlanDispositionMusique.rendu(role, p: p)
+        let rendu = PlanDispositionMusique.rendu(role, p: p, debout: debout)
         content
             .scaleEffect(rendu.echelle, anchor: .topLeading)
             .offset(y: rendu.decalage)
@@ -42,6 +43,7 @@ private struct EffetRoleMusique: ViewModifier, @preconcurrency Animatable {
 
 struct DispositionMusique: Layout {
     var p: Double
+    var debout = false
     var animatableData: Double {
         get { p }
         set { p = newValue }
@@ -52,7 +54,7 @@ struct DispositionMusique: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let plan = Self.plan(taille: bounds.size, subviews: subviews)
+        let plan = Self.plan(taille: bounds.size, subviews: subviews, debout: debout)
         for vue in subviews {
             guard let role = vue[CleRoleMusique.self] else { continue }
             let placement = plan.placement(role, p: p)
@@ -75,25 +77,25 @@ struct DispositionMusique: Layout {
 
     /// Mesure chaque texte à la largeur de SA disposition, puis rend le plan. Le titre du lecteur est mesuré en dernier :
     /// la hauteur qu'on lui laisse dépend de tout le reste de la colonne (`hauteurMaxTitreLecteur`).
-    private static func plan(taille: CGSize, subviews: Subviews) -> PlanDispositionMusique {
+    private static func plan(taille: CGSize, subviews: Subviews, debout: Bool) -> PlanDispositionMusique {
         var vues: [RoleMusique: LayoutSubview] = [:]
         for vue in subviews { if let role = vue[CleRoleMusique.self] { vues[role] = vue } }
-        let largeurs = PlanDispositionMusique(taille: taille)
+        let largeurs = PlanDispositionMusique(taille: taille, debout: debout)
         func mesure(_ role: RoleMusique, largeur: CGFloat?, hauteur: CGFloat? = nil) -> CGSize {
             vues[role]?.sizeThatFits(ProposedViewSize(width: largeur, height: hauteur)) ?? .zero
         }
         var m = PlanDispositionMusique.Mesures()
         m.badge = mesure(.badge, largeur: nil)
-        m.titreParoles = mesure(.titreParoles, largeur: PlanDispositionMusique.colonneIdentite)
+        m.titreParoles = mesure(.titreParoles, largeur: largeurs.largeurIdentite)
         m.artisteLecteur = mesure(.artisteLecteur, largeur: largeurs.largeurColonneLecteur)
-        m.artisteParoles = mesure(.artisteParoles, largeur: PlanDispositionMusique.colonneIdentite)
+        m.artisteParoles = mesure(.artisteParoles, largeur: largeurs.largeurIdentite)
         m.progression = mesure(.progression, largeur: largeurs.largeurColonneLecteur).height
         m.playlist = vues[.playlist] == nil ? nil : mesure(.playlist, largeur: largeurs.largeurColonneLecteur).height
         m.commandes = mesure(.commandes, largeur: largeurs.largeurColonneLecteur).height
-        m.reserveTitre = mesure(.reserveTitre, largeur: PlanDispositionMusique.colonneIdentite).height
-        let sansTitre = PlanDispositionMusique(taille: taille, mesures: m)
+        m.reserveTitre = mesure(.reserveTitre, largeur: largeurs.largeurIdentite).height
+        let sansTitre = PlanDispositionMusique(taille: taille, mesures: m, debout: debout)
         m.titreLecteur = mesure(.titreLecteur, largeur: largeurs.largeurColonneLecteur,
                                 hauteur: sansTitre.hauteurMaxTitreLecteur)
-        return PlanDispositionMusique(taille: taille, mesures: m)
+        return PlanDispositionMusique(taille: taille, mesures: m, debout: debout)
     }
 }

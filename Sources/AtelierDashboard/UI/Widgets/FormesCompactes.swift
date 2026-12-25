@@ -90,6 +90,10 @@ struct MusiqueBandeau: View {
 
     private typealias Plan = PlanMusiqueCompacte
     private var moyen: Bool { forme == .medium }
+    /// Dans le panneau de droite d'un écran très large, la moyenne tient sur UNE colonne : pochette et écarts resserrés,
+    /// sans quoi la carte déborde de l'écran.
+    @Environment(\.carteDuPanneau) private var duPanneau
+    private var serre: Bool { moyen && duPanneau }
 
     var body: some View {
         let e = fond.encre(p, pour: now.artURL)
@@ -109,8 +113,8 @@ struct MusiqueBandeau: View {
     /// Une disposition complète à ce niveau : la pochette nette, puis la colonne face à elle.
     private func disposition(_ niveau: NiveauCompact, _ e: EncreTuile, _ sur: Bool) -> some View {
         let m = Plan.mesures(forme)
-        return HStack(spacing: m.ecart) {
-            if let cote = m.pochette, niveau.garde(.pochette) { pochette(cote, sur) }
+        return HStack(spacing: serre ? 12 : m.ecart) {
+            if let cote = m.pochette, niveau.garde(.pochette) { pochette(serre ? min(cote, 80) : cote, sur) }
             colonne(niveau, e, sur, m)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,7 +167,7 @@ struct MusiqueBandeau: View {
     /// Les commandes natives communes de la musique (`CommandesLecture.swift`) : un geste que la source ne permet pas n'est
     /// pas dessiné. Lecture/pause ne part jamais.
     private func commandes(_ niveau: NiveauCompact, _ e: EncreTuile, _ sur: Bool, _ m: PlanMusiqueCompacte.Mesures) -> some View {
-        HStack(spacing: 22) {
+        HStack(spacing: serre ? 12 : 22) {
             if niveau.garde(.precedentSuivant) {
                 GlypheTransport(sens: .precedent, encre: e.icone, corps: m.corpsGlyphe) { onControl(.previous) }
                     .seulementSi(now.peut(.precedent))

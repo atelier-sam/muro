@@ -18,6 +18,7 @@
         "connexion:jeton:jeton:https://connexion.exemple.fr/api/token",
         "connexion:jeton:portee:lecture-en-cours",
         "connexion:jeton:portee:user:read",
+        "entete:transport Authorization: Bearer {secret.jeton}",
         "jeton:jeton->api.exemple.fr",
         "lit:adresse:serveur",
         "lit:site:api.exemple.fr",
@@ -46,10 +47,13 @@
           "corps": {"entity_id": "{reglage.lampe}"}, "entetes": {"Authorization": "Bearer {secret.jeton}"}}],
         "abonnement": {"type": "homeassistant", "hote": "adresse:serveur", "secret": "jeton"}},
       "elements": [
-        "commande:basculer POST http://{reglage.serveur}/api/services/light/toggle",
+        "commande:basculer POST http://{reglage.serveur}/api/services/light/toggle sha256:7d440fee73701ea135cc4588303276babc8c7c36f11f0ad052a3daa861ff978c",
+        "defaut:lampe \"light.salon\"",
         "ecoute:homeassistant:adresse:serveur:ws",
+        "entete:commande:basculer Authorization: Bearer {secret.jeton}",
         "jeton:jeton->adresse:serveur",
-        "lance:/usr/local/bin/maison"
+        "lance:/usr/local/bin/maison",
+        "libelle:basculer Basculer"
       ]
     },
     {
@@ -64,13 +68,20 @@
       "manifeste": {"schema": 1, "id": "disque", "nom": "Disque", "version": "1.0.0", "composant": "stat", "formes": ["small"],
         "transport": {"type": "file", "chemin": "{dossier}/etat.json"}},
       "elements": ["lit:fichier:{dossier}/etat.json"]
-    }
+    },
+    {"nom": "lecture déclarée (adresse et contenu) et familles pilotées : chacune est une capacité", "manifeste": {"schema": 2, "id": "maison", "nom": "Maison", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "wasm", "module": "plugin.wasm", "hotes": ["nas.local:8123"]}, "reglages": [{"cle": "serveur", "type": "adresse", "libelle": "Serveur", "requis": true}, {"cle": "lampe", "type": "texte", "libelle": "Lampe"}], "secrets": [{"nom": "jeton", "libelle": "Jeton", "hotes": "adresse:serveur"}], "lectures": [{"id": "etats", "methode": "POST", "url": "{reglage.serveur.origine}/api/template", "corps": {"template": "{{ states | list }}"}, "entetes": {"Authorization": "Bearer {secret.jeton}"}}, {"id": "etat", "methode": "GET", "url": "http://nas.local:8123/etat"}], "commandes": [{"id": "basculer", "libelle": "Basculer", "methode": "POST", "url": "{reglage.serveur.origine}/api/services/light/toggle", "domaines": ["light", "switch"], "corps": {"entity_id": "{element.entite}"}, "entetes": {"Authorization": "Bearer {secret.jeton}"}}]}, "elements": ["boite:plugin.wasm", "commande:basculer POST {reglage.serveur.origine}/api/services/light/toggle sha256:96f41659c724614f1505887aec4ec5e02f037b42f691c3df159f6c958becb549", "entete:commande:basculer Authorization: Bearer {secret.jeton}", "entete:lecture:etats Authorization: Bearer {secret.jeton}", "jeton:jeton->adresse:serveur", "lecture:etat GET http://nas.local:8123/etat", "lecture:etats POST {reglage.serveur.origine}/api/template sha256:0cd557b402ad26c81e2d43ade9d9c55457561e46075d4ccf84f8c4872515a9d5", "libelle:basculer Basculer", "lit:adresse:serveur", "lit:site:nas.local:8123", "pilote:basculer:light", "pilote:basculer:switch"]},
+    {"nom": "commande : l’empreinte de son corps canonique, rien sans corps", "manifeste": {"schema": 2, "id": "relais", "nom": "Relais", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/x"]}, "commandes": [{"id": "nu", "libelle": "Nu", "methode": "PUT", "url": "http://nas.local/x"}, {"id": "plein", "libelle": "Plein", "methode": "POST", "url": "http://nas.local/x", "corps": {"b": [1, null, true], "a": "{valeur.v}é"}, "parametres": {"v": {"type": "entier", "min": 0, "max": 9, "pas": 1}}}]}, "elements": ["borne:plein:v entier 0 9 1", "commande:nu PUT http://nas.local/x", "commande:plein POST http://nas.local/x sha256:0a799560412ee5e85b45d0a8eb412349c7e530823dae063c109ba859d575a049", "lance:/usr/local/bin/x", "libelle:nu Nu", "libelle:plein Plein"]},
+    {"nom": "libellé : le texte du bouton, assaini comme le bouton le montre", "manifeste": {"schema": 2, "id": "relais", "nom": "Relais", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/x"]}, "commandes": [{"id": "portail", "libelle": " Lampe\ndu \u202esalon é ", "methode": "POST", "url": "http://nas.local/x"}]}, "elements": ["commande:portail POST http://nas.local/x", "lance:/usr/local/bin/x", "libelle:portail Lampe du salon é"]},
+    {"nom": "défauts : celui de chaque réglage cité (adresse, corps, en-tête), nombres sans exposant ; ni un réglage que rien ne cite, ni un réglage sans défaut", "manifeste": {"schema": 2, "id": "relais", "nom": "Relais", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/x"]}, "reglages": [{"cle": "appareil", "type": "texte", "libelle": "Appareil", "defaut": "switch.portail"}, {"cle": "tous", "type": "booleen", "libelle": "Tous", "defaut": false}, {"cle": "seuil", "type": "nombre", "libelle": "Seuil", "defaut": 1e-07}, {"cle": "grand", "type": "nombre", "libelle": "Grand", "defaut": 1e+21}, {"cle": "rond", "type": "nombre", "libelle": "Rond", "defaut": 2.0}, {"cle": "moins", "type": "nombre", "libelle": "Moins", "defaut": -20.5}, {"cle": "mode", "type": "choix", "libelle": "Mode", "choix": ["a", "b\"é"], "defaut": "b\"é"}, {"cle": "muet", "type": "texte", "libelle": "Muet", "defaut": "jamais cité"}, {"cle": "libre", "type": "texte", "libelle": "Libre"}], "commandes": [{"id": "agir", "libelle": "Agir", "methode": "POST", "url": "http://nas.local/x/{reglage.mode}?s={reglage.seuil}", "corps": {"entity_id": "{reglage.appareil}", "l": ["{reglage.tous}", {"g": "{reglage.grand}", "m": "à {reglage.moins}", "libre": "{reglage.libre}"}]}, "entetes": {"X-Rond": "n{reglage.rond}"}}]}, "elements": ["commande:agir POST http://nas.local/x/{reglage.mode}?s={reglage.seuil} sha256:4b5573b8305c4b8724ced14b30c65937509d96b1c645bf37d7d70ce54bd95dc9", "defaut:appareil \"switch.portail\"", "defaut:grand 1000000000000000000000", "defaut:mode \"b\\\"é\"", "defaut:moins -20.5", "defaut:rond 2", "defaut:seuil 0.0000001", "defaut:tous false", "entete:commande:agir X-Rond: n{reglage.rond}", "lance:/usr/local/bin/x", "libelle:agir Agir"]},
+    {"nom": "transport http : ses en-têtes et le défaut du réglage que son adresse cite", "manifeste": {"schema": 2, "id": "relais", "nom": "Relais", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "http", "url": "http://nas.local/x/{reglage.ville}", "entetes": {"X-HTTP-Method-Override": "DELETE"}}, "reglages": [{"cle": "ville", "type": "texte", "libelle": "Ville", "defaut": "Paris"}]}, "elements": ["defaut:ville \"Paris\"", "entete:transport X-HTTP-Method-Override: DELETE", "lit:http://nas.local/x/{reglage.ville}"]},
+    {"nom": "bornes d'un nombre à virgule : au millième, sans zéro inutile", "manifeste": {"schema": 2, "id": "relais", "nom": "Relais", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": {"type": "exec", "argv": ["/usr/local/bin/x"]}, "commandes": [{"id": "chauffer", "libelle": "Chauffer", "methode": "PUT", "url": "http://nas.local/x", "corps": {"t": "{valeur.t}"}, "parametres": {"t": {"type": "decimal", "min": -5, "max": 35.25, "pas": 0.5}}}]}, "elements": ["borne:chauffer:t decimal -5 35.25 0.5", "commande:chauffer PUT http://nas.local/x sha256:73e6bb3beafd5138374bb0079f276fdb9cd9b5368bb460d5eda85b9a76cd6a81", "lance:/usr/local/bin/x", "libelle:chauffer Chauffer"]}
   ],
   "evolutions": [
     {"nom": "mêmes capacités, autre ordre", "avant": ["b", "a"], "apres": ["a", "b"], "attendu": "egales"},
     {"nom": "une de plus, une de moins : en hausse (ce qui s'ajoute se relit)", "avant": ["a", "b"], "apres": ["a", "c"],
      "attendu": "en_hausse", "ajouts": ["c"], "retirees": ["b"]},
     {"nom": "une de plus", "avant": ["a"], "apres": ["a", "b", "c"], "attendu": "en_hausse", "ajouts": ["b", "c"], "retirees": []},
-    {"nom": "une de moins : en baisse", "avant": ["a", "b"], "apres": ["a"], "attendu": "en_baisse", "ajouts": [], "retirees": ["b"]}
+    {"nom": "une de moins : en baisse", "avant": ["a", "b"], "apres": ["a"], "attendu": "en_baisse", "ajouts": [], "retirees": ["b"]},
+    {"nom": "un accent écrit autrement est un autre texte : en hausse", "avant": ["libelle:a \u00e9"], "apres": ["libelle:a e\u0301"], "attendu": "en_hausse", "ajouts": ["libelle:a e\u0301"], "retirees": ["libelle:a \u00e9"]}
   ]
 }

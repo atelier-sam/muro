@@ -68,12 +68,18 @@ public enum InstallationCatalogue {
         return .success(ModuleVerifie(fiche: fiche, module: octets, manifeste: section))
     }
 
-    /// Ce que la marque d'un dossier dit (la fiche posée), ou nil : le dossier n'est pas du catalogue.
-    public static func origine(dossier: URL) -> (version: String, sha256: String)? {
-        guard let d = try? Data(contentsOf: dossier.appending(path: marque)), d.count < 4096,
-              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let v = o["version"] as? String, let s = o["sha256"] as? String else { return nil }
-        return (v, s)
+    /// Ce que la marque d'un dossier dit. Seul un fichier qui n'existe pas vaut « pas de marque ».
+    public static func lireMarque(dossier: URL) -> MarqueCatalogue {
+        let fichier = dossier.appending(path: marque)
+        var infos = stat()
+        if lstat(fichier.path, &infos) != 0, errno == ENOENT || errno == ENOTDIR { return .absente }
+        if let d = try? Data(contentsOf: fichier), d.count < 4096, let o = try? JSONDecoder().decode(OrigineCatalogue.self, from: d) {
+            return .lue(o)
+        }
+        guard case .valide(let m, _) = DecouvertePlugins.lireManifeste(dossier: dossier, id: dossier.lastPathComponent) else {
+            return .illisible(version: nil)
+        }
+        return .illisible(version: m.version)
     }
 
     /// Étape 5 : pose le module dans `racine/<id>/`. Lève si un plugin de même identifiant, qui n'est pas du catalogue, y est.
@@ -83,7 +89,7 @@ public enum InstallationCatalogue {
         let id = m.fiche.id
         guard case .wasm(let nomModule, _) = m.fiche.manifeste.transport else { throw ErreurCatalogue(.transportNonWasm, id) }
         let cible = racine.appending(path: id, directoryHint: .isDirectory)
-        if fm.fileExists(atPath: cible.path), origine(dossier: cible) == nil {
+        if fm.fileExists(atPath: cible.path), lireMarque(dossier: cible) == .absente {
             throw ErreurCatalogue(.pasDuCatalogue, id)
         }
         let jeton = UUID().uuidString.prefix(8)
@@ -93,10 +99,7 @@ public enum InstallationCatalogue {
             try fm.createDirectory(at: neuf, withIntermediateDirectories: true)
             try m.manifeste.write(to: neuf.appending(path: DecouvertePlugins.nomManifeste), options: .atomic)
             try m.module.write(to: neuf.appending(path: nomModule), options: .atomic)
-            let marque = try JSONSerialization.data(withJSONObject: [
-                "version": m.fiche.version, "sha256": m.fiche.sha256, "source": m.fiche.source, "commit": m.fiche.commit,
-            ], options: [.sortedKeys])
-            try marque.write(to: neuf.appending(path: Self.marque), options: .atomic)
+            try JSONEncoder().encode(OrigineCatalogue(m.fiche)).write(to: neuf.appending(path: Self.marque), options: .atomic)
             if fm.fileExists(atPath: cible.path) {
                 try fm.moveItem(at: cible, to: ancien)
                 do { try fm.moveItem(at: neuf, to: cible) } catch {

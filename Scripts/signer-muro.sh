@@ -26,6 +26,7 @@ M="$APP/Contents/Resources/mediaremote-adapter"
 signer "$M/MediaRemoteAdapter.framework"
 signer "$M/MediaRemoteAdapterTestClient"
 signer "$APP/Contents/Helpers/dashboard-plugin-hote"
+signer "$APP/Contents/Helpers/muro-plugin"
 signer --entitlements "$ICI/muro.entitlements" "$APP"
 
 codesign --verify --deep --strict "$APP"

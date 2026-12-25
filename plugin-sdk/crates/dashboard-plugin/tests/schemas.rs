@@ -36,6 +36,26 @@ fn le_schema_de_la_reponse_est_a_jour() {
     verifier("reponse.schema.json", &schema_reponse());
 }
 
+/// Un éditeur qui valide `plugin.json` contre le schéma ne doit pas souligner une clé anglaise que le contrat accepte.
+#[test]
+fn les_schemas_connaissent_aussi_les_cles_anglaises() {
+    let m = schema_manifeste();
+    for cle in ["lectures", "reads", "commandes", "commands", "reglages", "settings"] {
+        assert!(m["properties"].get(cle).is_some(), "« {cle} » absent du schéma du manifeste");
+    }
+    let definitions = m["$defs"].as_object().expect("$defs");
+    for (type_, francais, anglais) in [
+        ("Commande", "domaines", "domains"),
+        ("LectureDeclaree", "methode", "method"),
+        ("LectureDeclaree", "corps", "body"),
+    ] {
+        let p = &definitions[type_]["properties"];
+        assert!(p.get(francais).is_some() && p.get(anglais).is_some(), "{type_} : {francais} / {anglais}");
+    }
+    // Les deux écritures à la fois restent refusées, comme par le contrat (`cle_en_double`).
+    assert!(m.to_string().contains("\"not\""), "deux noms du même champ devraient être refusés");
+}
+
 /// Le schéma dit ce que D7 a retiré : ni importance, ni composant `shortcuts`, et les cinq composants.
 #[test]
 fn les_schemas_ne_connaissent_ni_importance_ni_raccourcis() {

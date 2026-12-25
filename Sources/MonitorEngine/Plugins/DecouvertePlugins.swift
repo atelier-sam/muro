@@ -24,6 +24,10 @@ public struct PluginDecouvert: Sendable, Equatable {
         if case .valide(let m, _) = lecture { return m }
         return nil
     }
+
+    public init(id: String, dossier: URL, lecture: LectureManifeste) {
+        self.id = id; self.dossier = dossier; self.lecture = lecture
+    }
 }
 
 public enum DecouvertePlugins {

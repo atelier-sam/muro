@@ -36,7 +36,8 @@ struct ChoregraphieMusiqueTests {
             let nom = try #require(c["nom"] as? String)
             let source = try #require((c["source"] as? String).flatMap(SourceChoregraphie.init(rawValue:)), "« \(nom) » : source")
             let attendu = try #require(c["attendu"] as? [String: Any])
-            let brut: Any? = (c["absente"] as? Bool) == true ? nil : (c["entree"] ?? NSNull())
+            let ecrit = try JSONSerialization.data(withJSONObject: c["entree"] ?? NSNull(), options: .fragmentsAllowed)
+            let brut: Any? = (c["absente"] as? Bool) == true ? nil : try JSONLu.parser(ecrit, tailleMax: ecrit.count)
             let lue = ChoregraphieDeclaree.lire(brut, source: source)
             let effets = Dictionary(uniqueKeysWithValues: lue.effets.map { ($0.key.rawValue, $0.value.rawValue) })
             #expect(effets == (attendu["effets"] as? [String: String]), "« \(nom) » : effets \(effets)")
@@ -65,7 +66,7 @@ struct ChoregraphieMusiqueTests {
 
     @Test("un plugin ne peut pas imposer l'arrêt ni l'apparition, même par la résolution")
     func pluginBorne() {
-        let plugin = ChoregraphieDeclaree.lire(["arret": "aucun", "apparition": "aucun", "lecture": "aucun"], source: .plugin)
+        let plugin = ChoregraphieDeclaree.lire(["arret": "aucun", "apparition": "aucun", "lecture": "aucun"] as ObjetJSON, source: .plugin)
         let r = ChoregraphieMusique.resoudre(plugin: plugin)
         #expect(r.arret == .descente && r.apparition == .balayage && r.lecture == .aucun)
         #expect(plugin.raisons.count == 2)

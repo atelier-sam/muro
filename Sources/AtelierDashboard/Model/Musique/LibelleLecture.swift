@@ -60,7 +60,7 @@ enum LibelleLecture {
         let lieu = lieu(now)
         guard now.isPlaying else { return lieu.isEmpty ? L("En pause") : L("En pause sur \(lieu)") }
         var ligne = lieu.isEmpty ? L("En lecture") : L("Sur \(lieu)")
-        if let pl = now.playlist?.trimmingCharacters(in: .whitespacesAndNewlines), !pl.isEmpty { ligne += ", depuis \(pl)" }
+        if let pl = now.playlist?.trimmingCharacters(in: .whitespacesAndNewlines), !pl.isEmpty { ligne += L(", depuis \(pl)") }
         return ligne
     }
 

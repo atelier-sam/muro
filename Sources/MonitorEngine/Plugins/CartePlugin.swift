@@ -301,25 +301,25 @@ public struct CartePlugin: Equatable, Sendable {
     // Les petits lecteurs suivent la convention de `RichePlugin` : `.some(nil)` = absent (ou vide une fois assaini),
     // `nil` = mal écrit (la pièce est écartée).
 
-    private static func texteFacultatif(_ o: [String: Any], _ cle: String, _ max: Int) -> String?? {
+    private static func texteFacultatif(_ o: ObjetJSON, _ cle: String, _ max: Int) -> String?? {
         guard let brut = o[cle], !(brut is NSNull) else { return .some(nil) }
         guard let s = JSONLu.chaine(brut) else { return nil }
         let propre = TextePlugin.assainir(s, max: max)
         return .some(propre.isEmpty ? nil : propre)
     }
 
-    private static func texteRequis(_ o: [String: Any], _ cle: String, _ max: Int) -> String? {
+    private static func texteRequis(_ o: ObjetJSON, _ cle: String, _ max: Int) -> String? {
         guard let t = texteFacultatif(o, cle, max) else { return nil }
         return t
     }
 
-    private static func ferme<T: RawRepresentable>(_ o: [String: Any], _ cle: String, _: T.Type) -> T?? where T.RawValue == String {
+    private static func ferme<T: RawRepresentable>(_ o: ObjetJSON, _ cle: String, _: T.Type) -> T?? where T.RawValue == String {
         guard let brut = o[cle], !(brut is NSNull) else { return .some(nil) }
         guard let s = JSONLu.chaine(brut), let v = T(rawValue: s) else { return nil }
         return .some(v)
     }
 
-    private static func lireIcone(_ o: [String: Any]) -> String?? {
+    private static func lireIcone(_ o: ObjetJSON) -> String?? {
         guard let brut = o["icone"], !(brut is NSNull) else { return .some(nil) }
         guard let s = JSONLu.chaine(brut) else { return nil }
         return .some(icones.contains(s) ? s : nil)
@@ -328,7 +328,7 @@ public struct CartePlugin: Equatable, Sendable {
     /// La clé d'une place ou d'une ligne : une chaîne de 64 caractères au plus (assainie). Absente, mal typée, vide ou
     /// TROP LONGUE, elle est écartée SEULE : la pièce reste, l'hôte calcule une identité de repli. Jamais tronquée : deux
     /// clés longues qui ne diffèrent qu'après la borne se confondraient. Jumeau de `cle` du SDK Rust.
-    private static func lireCle(_ o: [String: Any]) -> String? {
+    private static func lireCle(_ o: ObjetJSON) -> String? {
         guard let s = JSONLu.chaine(o["cle"]), s.unicodeScalars.count <= Borne.cle else { return nil }
         let propre = TextePlugin.assainir(s, max: Borne.cle)
         return propre.isEmpty ? nil : propre
@@ -337,17 +337,17 @@ public struct CartePlugin: Equatable, Sendable {
     /// Une même clé deux fois dans une pièce : les suivantes perdent la leur (jamais deux éléments de même identité, qui
     /// feraient glisser l'un pour l'autre ou planter l'identité de SwiftUI).
     private static func sansDoublons(_ cles: [String?]) -> [String?] {
-        var vues = Set<String>()
+        var vues = Set<TexteExact>()
         return cles.map { c in
             guard let c else { return nil }
-            return vues.insert(c).inserted ? c : nil
+            return vues.insert(TexteExact(c)).inserted ? c : nil
         }
     }
 
     /// Le détail d'une place ou d'une ligne, lu comme `cle` : absent, `null` ou d'un autre type que la liste = aucun ; une
     /// paire mal écrite (pas un objet, libellé ou valeur absent, mal typé ou vide une fois assaini) tombe SEULE ; six paires
     /// au plus. Jamais un refus de la pièce : un détail est un supplément. Jumeau de `details` du SDK Rust.
-    private static func lireDetails(_ o: [String: Any]) -> [DetailCarte] { lirePaires(o["details"]) }
+    private static func lireDetails(_ o: ObjetJSON) -> [DetailCarte] { lirePaires(o["details"]) }
 
     /// Une liste de paires de détail (voir `lireDetails`) : autre chose qu'une liste = aucune paire.
     private static func lirePaires(_ brut: Any?) -> [DetailCarte] {
@@ -361,7 +361,7 @@ public struct CartePlugin: Equatable, Sendable {
         return lus
     }
 
-    private static func booleen(_ o: [String: Any], _ cle: String) -> Bool? {
+    private static func booleen(_ o: ObjetJSON, _ cle: String) -> Bool? {
         guard let brut = o[cle], !(brut is NSNull) else { return false }
         return brut as? Bool
     }
@@ -372,7 +372,7 @@ public struct CartePlugin: Equatable, Sendable {
         return n
     }
 
-    private static func lirePhrase(_ o: [String: Any], avecStatut: Bool) -> PhraseCarte? {
+    private static func lirePhrase(_ o: ObjetJSON, avecStatut: Bool) -> PhraseCarte? {
         var statut: StatutPlugin?
         if avecStatut {
             guard let s = ferme(o, "statut", StatutPlugin.self) else { return nil }
@@ -384,7 +384,7 @@ public struct CartePlugin: Equatable, Sendable {
         return PhraseCarte(texte: texte, accent: accent, suite: suite, statut: statut)
     }
 
-    private static func lireFrise(_ o: [String: Any]) -> FriseCarte? {
+    private static func lireFrise(_ o: ObjetJSON) -> FriseCarte? {
         guard let debut = instant(o["debut"]), let fin = instant(o["fin"]), fin > debut,
               fin - debut <= Borne.friseSecondes else { return nil }
         var maintenant: Int?
@@ -470,7 +470,7 @@ public struct CartePlugin: Equatable, Sendable {
         return lue.map(Lue.piece) ?? .malEcrite(type)
     }
 
-    private static func lirePlaces(_ o: [String: Any]) -> PieceCarte? {
+    private static func lirePlaces(_ o: ObjetJSON) -> PieceCarte? {
         guard let liste = JSONLu.tableau(o["places"]), !liste.isEmpty,
               let titre = texteFacultatif(o, "titre", Borne.titre) else { return nil }
         var places: [PlaceCarte] = []
@@ -483,7 +483,7 @@ public struct CartePlugin: Equatable, Sendable {
         return .places(titre: titre, places: places)
     }
 
-    private static func lireListe(_ o: [String: Any]) -> PieceCarte? {
+    private static func lireListe(_ o: ObjetJSON) -> PieceCarte? {
         guard let liste = JSONLu.tableau(o["lignes"]) else { return nil }
         var lignes: [LigneCarte] = []
         for l in liste.prefix(Borne.lignes) {
@@ -504,7 +504,7 @@ public struct CartePlugin: Equatable, Sendable {
         return .liste(titre: titre, lignes: lignes, autres: min(autresEcrits + auDela, Borne.autresMax), pied: pied)
     }
 
-    private static func lireBarres(_ o: [String: Any]) -> PieceCarte? {
+    private static func lireBarres(_ o: ObjetJSON) -> PieceCarte? {
         guard let liste = JSONLu.tableau(o["valeurs"]), (1...Borne.barres).contains(liste.count) else { return nil }
         var valeurs: [Double?] = []
         for v in liste {
@@ -543,7 +543,7 @@ public struct CartePlugin: Equatable, Sendable {
         return lus
     }
 
-    private static func lireChiffres(_ o: [String: Any]) -> PieceCarte? {
+    private static func lireChiffres(_ o: ObjetJSON) -> PieceCarte? {
         guard let liste = JSONLu.tableau(o["chiffres"]), (1...Borne.chiffres).contains(liste.count) else { return nil }
         var chiffres: [ChiffreCarte] = []
         for brut in liste {

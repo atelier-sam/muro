@@ -29,9 +29,11 @@ use serde_json::Value;
 
 use crate::accesseurs::{chaine, objet, tableau};
 use crate::adresse;
+use crate::cible;
+use crate::domaine::{Domaine, GABARIT_ELEMENT};
 use crate::erreur::{CodeErreur, ErreurContrat, Resultat};
 use crate::parametre::{PREFIXE_VALEUR, Parametre};
-use crate::reglage::{Reglage, TypeReglage, cle_valide};
+use crate::reglage::{Reglage, TypeReglage, cle_valide, lire_aide};
 use crate::texte::{self, borne, extrait};
 
 /// Jetons permis dans un manifeste.
@@ -114,6 +116,9 @@ pub struct Secret {
     /// un champ. Le plugin ne voit ni le jeton ni son rafraîchissement : il le cite comme les autres (`{secret.nom}`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth2: Option<OAuth2>,
+    /// Une phrase montrée sous le champ : où trouver ce jeton. Texte nu, une ligne, 200 caractères au plus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aide: Option<String>,
 }
 
 /// Une autorisation OAuth 2 déclarée (V2 §2.4). PKCE est obligatoire et il n'y a pas de secret client : l'identifiant
@@ -162,7 +167,7 @@ fn caractere_d_adresse_oauth(c: char) -> bool {
 }
 
 /// Une adresse d'OAuth 2 : `https`, analyseur strict, alphabet de RFC 3986, chaque « % » suivi de deux chiffres
-/// hexadécimaux. `autorisation` : aucun paramètre réservé ni nom de paramètre encodé.
+/// hexadécimaux, jamais « .. ». `autorisation` : aucun paramètre réservé ni nom de paramètre encodé.
 fn adresse_oauth_valide(brut: &str, autorisation: bool) -> bool {
     if !brut.chars().all(caractere_d_adresse_oauth) {
         return false;
@@ -176,7 +181,7 @@ fn adresse_oauth_valide(brut: &str, autorisation: bool) -> bool {
             }
         }
     }
-    if !adresse::analyser(brut).is_some_and(|a| a.schema == "https") {
+    if !adresse::analyser(brut).is_some_and(|a| a.schema == "https") || cible::contient_une_remontee(brut) {
         return false;
     }
     if autorisation && let Some((_, requete)) = brut.split_once('?') {
@@ -310,7 +315,8 @@ fn lire_secret(element: &Value, reglages: &[Reglage]) -> Resultat<Secret> {
             Some(lire_oauth2(brut, nom)?)
         }
     };
-    Ok(Secret { nom: nom.to_owned(), libelle, hotes, oauth2 })
+    let aide = lire_aide(o.get("aide")).ok_or_else(|| refus(format!("{nom} : aide")))?;
+    Ok(Secret { nom: nom.to_owned(), libelle, hotes, oauth2, aide })
 }
 
 // MARK: - Les en-têtes
@@ -371,19 +377,22 @@ fn verifier_modele(nom: &str, modele: &str, reglages: &[Reglage], secrets: &[Sec
     if !modele.chars().all(|c| (' '..='~').contains(&c)) {
         return Err(mauvais("la valeur ne porte que de l'ASCII imprimable"));
     }
-    verifier_gabarits(modele, reglages, Some(secrets), None, "un en-tête", &mauvais)
+    verifier_gabarits(modele, reglages, Some(secrets), None, None, "un en-tête", &mauvais)
 }
 
 /// Les gabarits d'un texte : une valeur d'en-tête, ou une chaîne du corps d'une commande (un seul parcours pour les
 /// deux, jamais deux lectures qui s'écartent). Les seules accolades permises sont `{reglage.cle}` (un réglage déclaré
 /// qui n'est pas une adresse), SI `secrets` est donné `{secret.nom}` (un jeton déclaré) et SI `valeurs` est donné
 /// `{valeur.nom}` (un paramètre déclaré de la commande, V1.7) : un jeton ne se cite que dans un en-tête, une valeur
-/// que dans le corps. `lieu` ne sert qu'à la phrase (« un en-tête », « le corps »).
+/// que dans le corps. `domaines` est donné pour le corps d'une commande : `{element.entite}` n'y est permis que si la
+/// commande en déclare, et seulement comme TOUT le texte (« {element.entite}_2 » désignerait une autre entité que celle
+/// que la personne touche). `lieu` ne sert qu'à la phrase (« un en-tête », « le corps »).
 pub(crate) fn verifier_gabarits(
     texte: &str,
     reglages: &[Reglage],
     secrets: Option<&[Secret]>,
     valeurs: Option<&BTreeMap<String, Parametre>>,
+    domaines: Option<&[Domaine]>,
     lieu: &str,
     mauvais: &dyn Fn(&str) -> ErreurContrat,
 ) -> Resultat<()> {
@@ -414,6 +423,19 @@ pub(crate) fn verifier_gabarits(
                     return Err(mauvais(&format!("« {} » n'est pas un paramètre déclaré", extrait(cle, 40))));
                 }
             }
+            Ok(Morceau::Element) => {
+                let Some(domaines) = domaines else {
+                    return Err(mauvais(&format!(
+                        "l'élément touché ne se cite que dans le corps d'une commande, jamais dans {lieu}"
+                    )));
+                };
+                if domaines.is_empty() {
+                    return Err(mauvais("« {element.entite} » demande que la commande déclare « domaines »"));
+                }
+                if texte != GABARIT_ELEMENT {
+                    return Err(mauvais("« {element.entite} » est tout le texte, rien devant ni derrière"));
+                }
+            }
             Ok(Morceau::Reglage(cle)) => match reglages.iter().find(|r| r.cle == cle) {
                 None => return Err(mauvais(&format!("« {} » n'est pas un réglage déclaré", extrait(cle, 40)))),
                 Some(r) if r.type_ == TypeReglage::Adresse => {
@@ -438,6 +460,8 @@ pub enum Morceau<'a> {
     Reglage(&'a str),
     /// `{valeur.nom}` : la valeur d'un paramètre de commande.
     Valeur(&'a str),
+    /// `{element.entite}` : l'entité de l'élément que la personne touche.
+    Element,
 }
 
 /// Pourquoi un texte à gabarits ne se découpe pas.
@@ -501,6 +525,8 @@ impl<'a> Iterator for Morceaux<'a> {
             Morceau::Valeur(cle)
         } else if let Some(cle) = cle_de(jeton, crate::reglage::PREFIXE_JETON) {
             Morceau::Reglage(cle)
+        } else if jeton == GABARIT_ELEMENT {
+            Morceau::Element
         } else {
             return Some(Err(FauteGabarit::Inconnu(jeton)));
         };
@@ -546,7 +572,7 @@ mod tests {
     #[test]
     fn le_jugement_dit_la_premiere_faute_du_texte() {
         let mauvais = |raison: &str| refus_entete(raison);
-        let detail = |texte: &str| match verifier_gabarits(texte, &[], None, None, "le corps", &mauvais) {
+        let detail = |texte: &str| match verifier_gabarits(texte, &[], None, None, None, "le corps", &mauvais) {
             Err(e) => e.detail.unwrap_or_default(),
             Ok(()) => unreachable!("« {texte} » devait être refusé"),
         };

@@ -24,4 +24,11 @@ public final class EngineRuntime {
     public func start() async { await backend.start() }
 
     public func stop() { backend.stop() }
+
+    /// Un dernier mot là où partent les alertes. Vrai s'il est arrivé, ou si la personne n'y reçoit pas d'alertes.
+    public static func direSurTelegram(_ texte: String) async -> Bool {
+        let (jeton, chat) = (await TelegramSettings.lireBotToken(), await TelegramSettings.lireChatId())
+        guard !jeton.isEmpty, !chat.isEmpty, TelegramSettings.isEnabledStatic(.down) else { return true }
+        return await TelegramClient.postRaw(text: TelegramClient.echapper(texte))
+    }
 }

@@ -23,7 +23,7 @@ struct MusiquePlan: Equatable {
     /// Pourquoi le Mac ne peut pas marcher, en quelques mots ; nil quand il le peut.
     static func raisonMac(adaptateurLivre: Bool, santeMac: SanteSource, macOS: String) -> String? {
         if !adaptateurLivre { return L("non livrée dans cette version de l'app") }
-        if santeMac.estIndisponible { return "en panne sous macOS \(macOS)" }
+        if santeMac.estIndisponible { return L("en panne sous macOS \(macOS)") }
         return nil
     }
 

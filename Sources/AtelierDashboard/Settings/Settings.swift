@@ -21,6 +21,15 @@ enum Notifier {
         let req = UNNotificationRequest(identifier: "incident-\(name)", content: c, trigger: nil)
         UNUserNotificationCenter.current().add(req)
     }
+
+    /// La dernière alerte d'un essai terminé.
+    static func pause(_ phrase: String) {
+        let c = UNMutableNotificationContent()
+        c.title = IdentiteProduit.courante.nomAffiche
+        c.body = phrase
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "alertes-en-pause", content: c, trigger: nil))
+    }
 }
 
 @MainActor
@@ -46,9 +55,20 @@ public final class SettingsStore {
     /// migration de l'ancien choix exclusif (`ChoixSourceMusique.relire`) ; écrit sous la clé de M3 seulement.
     var choixMusique: ChoixSourceMusique { didSet { ud.set(choixMusique.valeurStockee, forKey: ChoixSourceMusique.cle) } }
     /// Chercher les paroles de chaque morceau chez LRCLIB et AMLL (GitHub) : le titre et l'artiste partent d'ici. Coupé, rien ne part.
-    var chercherLesParoles: Bool { didSet { ud.set(chercherLesParoles, forKey: Self.cleParoles) } }
+    var chercherLesParoles: Bool {
+        didSet { ud.set(chercherLesParoles, forKey: Self.cleParoles); parolesAChoisir = false }
+    }
     static let cleParoles = "chercherLesParoles"
-    static func parolesPermises(_ ud: UserDefaults = .standard) -> Bool { ud.object(forKey: cleParoles) as? Bool ?? true }
+    /// Sans réponse de la personne : éteintes dans un produit qui les propose sur choix, cherchées ailleurs.
+    static func parolesPermises(_ ud: UserDefaults = .standard, surChoix: Bool = ProduitDashboard.parolesSurChoix) -> Bool {
+        ud.object(forKey: cleParoles) as? Bool ?? !surChoix
+    }
+    /// La question « Afficher les paroles ? » reste à poser. Toute réponse, ici ou dans les Réglages, la ferme pour de bon.
+    private(set) var parolesAChoisir: Bool
+    func repondreAuxParoles(_ oui: Bool) {
+        chercherLesParoles = oui
+        if oui { showLyrics = true }
+    }
     /// Le gabarit de musique choisi (V1.7 étape 4) : le nom d'un fichier du dossier des gabarits, sans « .gabarit.json » ;
     /// VIDE = le gabarit du Dashboard (jamais un fichier : il marche même si le dossier est vide, illisible ou absent).
     var gabaritMusique: String { didSet { ud.set(gabaritMusique, forKey: "gabaritMusique"); resoudreGabarit() } }
@@ -92,12 +112,13 @@ public final class SettingsStore {
 
     init(dossierThemes: URL = DossierThemes.dossierParDefaut(),
          dossierGabarits: URL = DossierGabarits.dossierParDefaut(),
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, parolesSurChoix: Bool = ProduitDashboard.parolesSurChoix) {
         self.dossierThemes = dossierThemes
         self.dossierGabarits = dossierGabarits
         ud = defaults
         gabaritMusique = ud.string(forKey: "gabaritMusique") ?? ""
-        chercherLesParoles = Self.parolesPermises(defaults)
+        chercherLesParoles = Self.parolesPermises(defaults, surChoix: parolesSurChoix)
+        parolesAChoisir = parolesSurChoix && ud.object(forKey: Self.cleParoles) == nil
         themeMode = ThemeMode(rawValue: ud.string(forKey: "themeMode") ?? "") ?? .auto
         themeId = ud.string(forKey: "themeId") ?? ""
         choixMusique = ChoixSourceMusique.relire(nouvelle: ud.string(forKey: ChoixSourceMusique.cle),
@@ -160,10 +181,10 @@ public final class SettingsStore {
         case .theme(let t)?:
             ThemeActif.activer(t)
         case .refuse(let phrase)?:
-            refusThemeChoisi = "Le thème « \(themeId) » ne peut pas servir : \(phrase) L'Atelier est utilisé en attendant."
+            refusThemeChoisi = L("Le thème « \(themeId) » ne peut pas servir : \(phrase) L'Atelier est utilisé en attendant.")
             ThemeActif.reinitialiser()
         case nil:
-            refusThemeChoisi = "Le fichier du thème « \(themeId) » n'est plus dans le dossier des thèmes. L'Atelier est utilisé en attendant."
+            refusThemeChoisi = L("Le fichier du thème « \(themeId) » n'est plus dans le dossier des thèmes. L'Atelier est utilisé en attendant.")
             ThemeActif.reinitialiser()
         }
     }

@@ -31,7 +31,15 @@ import Foundation
 // Alternatives écartées (stack pre-flight) : programmation dynamique par colonnes (le critère 3 dépend de l'ordre de toute
 // la liste, pas d'une colonne) ; glouton (ne garantit pas le même résultat que la règle).
 
+//
+// Une AUTRE grille que la référence (un écran plus large, plus haut, en hauteur, `PlanCanevas`) suit la même règle, avec deux
+// différences : la recherche part d'une solution gloutonne et s'arrête après `noeudsMaximum` essais (douze colonnes ont trop de
+// combinaisons pour toutes les voir), et une grille de plus de deux lignes se remplit case par case (`disposerEnLignes`).
+
 enum CompositionMur {
+
+    /// Combien d'essais la recherche se permet hors de la référence. Au-delà, elle garde la meilleure trouvée.
+    static let noeudsMaximum = 3000
 
     /// Les formes de la plus grande à la plus petite ; à aire égale (moyenne 2 × 1 et colonne 1 × 2), la plate d'abord, comme
     /// la maquette (`ORDRE_FORMES`, `M` avant `N`). C'est l'ordre d'essai, donc celui qui départage deux égalités.
@@ -111,6 +119,9 @@ enum CompositionMur {
         guard libre >= 0 else { return nil }
         let k = plates.count
         var rangees: [[Int]]?
+        // Sur une grille large, essayer toutes les répartitions de douze plates coûterait des milliers de tours : la première
+        // rangée se remplit dans l'ordre, puis la seconde. Sur cinq colonnes, plus de dix plates ne tiennent jamais.
+        if k > 10 { return disposerPlates(plates, ordre, formes, colonnes: colonnes, libre: libre) }
         // Le masque le plus grand d'abord : la carte plate la plus haute dans la liste en rangée du haut quand c'est possible.
         var m = (1 << k) - 1
         while m >= 0 && rangees == nil {
@@ -146,6 +157,53 @@ enum CompositionMur {
             }
         }
         return poses
+    }
+
+    /// `disposer` quand les plates sont nombreuses : les hautes d'abord, puis les plates, rangée du haut puis du bas.
+    private static func disposerPlates(_ plates: [Int], _ ordre: [WidgetRef], _ formes: [Forme?], colonnes: Int, libre: Int) -> [Pose]? {
+        var poses: [Pose] = []
+        var x = 0
+        for (i, f) in formes.enumerated() {
+            guard let f, f.cases.lignes >= 2 else { continue }
+            poses.append(Pose(ref: ordre[i], forme: f, colonne: x, ligne: 0))
+            x += f.cases.colonnes
+        }
+        var prises = [0, 0]
+        for i in plates {
+            let w = formes[i]!.cases.colonnes
+            guard let y = prises.firstIndex(where: { $0 + w <= libre }) else { return nil }
+            poses.append(Pose(ref: ordre[i], forme: formes[i]!, colonne: x + prises[y], ligne: y))
+            prises[y] += w
+        }
+        return poses
+    }
+
+    /// Une grille de plus de deux lignes : chaque carte prend la première place libre, lue ligne par ligne. Essayé dans l'ordre de
+    /// la liste, puis les plus grandes d'abord (elles ne trouvent plus de place quand les petites ont semé la grille).
+    static func disposerEnLignes(_ ordre: [WidgetRef], formes: [Forme?], geometrie: GeometrieGrille) -> [Pose]? {
+        let montrees = formes.indices.filter { formes[$0] != nil }
+        let parTaille = montrees.sorted { (-formes[$0]!.aire, $0) < (-formes[$1]!.aire, $1) }
+        essai: for suite in [montrees, parTaille] {
+            var prises = [Bool](repeating: false, count: geometrie.colonnes * geometrie.lignes)
+            var poses: [Pose?] = Array(repeating: nil, count: formes.count)
+            for i in suite {
+                let f = formes[i]!, (w, h) = f.cases
+                guard w <= geometrie.colonnes, h <= geometrie.lignes else { return nil }
+                var place: (Int, Int)?
+                recherche: for y in 0...(geometrie.lignes - h) {
+                    for x in 0...(geometrie.colonnes - w)
+                    where (y..<(y + h)).allSatisfy({ l in (x..<(x + w)).allSatisfy { !prises[l * geometrie.colonnes + $0] } }) {
+                        place = (x, y)
+                        break recherche
+                    }
+                }
+                guard let (x, y) = place else { continue essai }
+                for l in y..<(y + h) { for c in x..<(x + w) { prises[l * geometrie.colonnes + c] = true } }
+                poses[i] = Pose(ref: ordre[i], forme: f, colonne: x, ligne: y)
+            }
+            return poses.compactMap { $0 }
+        }
+        return nil
     }
 
     // MARK: Le score (lexicographique, le plus grand gagne)
@@ -196,6 +254,15 @@ enum CompositionMur {
             var choix = [Forme?](repeating: nil, count: n)
             var meilleur: (score: [Int], poses: [Pose])?
             var feuillesVues = 0
+            // La référence garde sa recherche complète, à l'identique.
+            let reference = geometrie.colonnes == GeometrieGrille.mur.colonnes && geometrie.lignes == GeometrieGrille.mur.lignes
+            let grille = geometrie
+            var noeuds = 0
+
+            func disposer(_ choix: [Forme?]) -> [Pose]? {
+                grille.lignes == 2 ? CompositionMur.disposer(refs, formes: choix, colonnes: colonnes)
+                                   : CompositionMur.disposerEnLignes(refs, formes: choix, geometrie: grille)
+            }
 
             /// Le score si les cartes `0..<i` sont choisies et les autres à leur meilleur possible (`i == n` : le score exact).
             func score(jusqua i: Int) -> [Int] {
@@ -253,14 +320,16 @@ enum CompositionMur {
             }
 
             func descendre(_ i: Int, largeurHautes: Int, aire: Int) {
-                if largeurHautes > colonnes { return }
+                if grille.lignes == 2, largeurHautes > colonnes { return }
+                noeuds += 1
+                if !reference, noeuds > CompositionMur.noeudsMaximum { return }
                 if elaguer {
                     if aire > cases { return }
                     if let m = meilleur, i < n, !CompositionMur.mieux(score(jusqua: i), m.score) { return }
                 }
                 if i == n {
                     feuillesVues += 1
-                    guard let poses = CompositionMur.disposer(refs, formes: choix, colonnes: colonnes) else { return }
+                    guard let poses = disposer(choix) else { return }
                     let s = score(jusqua: n)
                     if meilleur == nil || CompositionMur.mieux(s, meilleur!.score) { meilleur = (s, poses) }
                     return
@@ -273,6 +342,36 @@ enum CompositionMur {
                 choix[i] = nil
                 descendre(i + 1, largeurHautes: largeurHautes, aire: aire)
             }
+            /// La solution gloutonne d'où part la recherche hors de la référence : chaque carte se montre à sa plus petite taille
+            /// (alertes et verrouillées d'abord), puis elles grandissent (verrouillées, alertes, puis toutes à tour de rôle).
+            func amorcer() {
+                func essayer(_ i: Int, _ f: Forme) -> Bool {
+                    let avant = choix[i]
+                    choix[i] = f
+                    if disposer(choix) != nil { return true }
+                    choix[i] = avant
+                    return false
+                }
+                let tete = Array(0..<nbUrgentes) + verrous
+                for i in tete + (0..<n).filter({ !tete.contains($0) }) {
+                    for f in ordre[i].formes.sorted(by: { $0.aire < $1.aire }) where choix[i] == nil { _ = essayer(i, f) }
+                }
+                for i in verrous + Array(0..<nbUrgentes) where choix[i] != nil {
+                    for f in ordre[i].formes where f.aire > choix[i]!.aire { if essayer(i, f) { break } }
+                }
+                var grandi = true
+                while grandi {
+                    grandi = false
+                    for i in 0..<n where choix[i] != nil {
+                        for f in ordre[i].formes.sorted(by: { $0.aire < $1.aire }) where f.aire > choix[i]!.aire {
+                            if essayer(i, f) { grandi = true; break }
+                        }
+                    }
+                }
+                if let poses = disposer(choix) { meilleur = (score(jusqua: n), poses) }
+                choix = [Forme?](repeating: nil, count: n)
+            }
+            if !reference { amorcer() }
             descendre(0, largeurHautes: 0, aire: 0)
             feuilles = feuillesVues
             return meilleur?.poses

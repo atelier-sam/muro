@@ -2,10 +2,9 @@ import Foundation
 
 // MARK: - Le lieu de la météo : un RÉGLAGE, plus une ville en dur (P3, décision « unités en modules » du 30/11)
 //
-// Jusqu'à P3, `WeatherClient` portait les coordonnées de la ville de l'atelier en dur : une build publique aurait montré la
-// météo de l'atelier à tout le monde. Le lieu est désormais un réglage de l'unité météo (Réglages › Plugins › Météo › Lieu),
-// choisi par le géocodage d'Open-Meteo (`GeocodageMeteo`, même fournisseur que les prévisions, sans clé), rangé dans le
-// magasin des réglages existant (`SettingsStore`, préférences de l'app, clé `lieuMeteo`).
+// Jusqu'à P3, les coordonnées de la ville de l'atelier étaient en dur : une build publique aurait montré la météo de l'atelier à
+// tout le monde. Le lieu est désormais un réglage de l'unité météo (Réglages › Plugins › Météo › Lieu), choisi par la recherche
+// du produit (`GeocodageMeteo`), rangé dans le magasin des réglages existant (`SettingsStore`, préférences de l'app, clé `lieuMeteo`).
 //
 // On garde ce dont les prévisions ont besoin, et rien d'autre : le NOM affiché, la latitude et la longitude, le FUSEAU (la
 // bande horaire « prochaines 24 h » part de l'heure du lieu, pas de celle du Mac).
@@ -39,7 +38,7 @@ public struct LieuMeteo: Codable, Equatable, Hashable, Sendable {
     static let cle = "lieuMeteo"
 
     /// Le fuseau du lieu, nil = inconnu (on retombe alors sur celui du Mac).
-    var fuseauHoraire: TimeZone? { fuseau.isEmpty ? nil : TimeZone(identifier: fuseau) }
+    public var fuseauHoraire: TimeZone? { fuseau.isEmpty ? nil : TimeZone(identifier: fuseau) }
 
     /// L'empreinte qui désigne la source des prévisions (`Relecture.cle`) : un autre lieu se relit aussitôt.
     var empreinte: Int? {
@@ -47,7 +46,7 @@ public struct LieuMeteo: Codable, Equatable, Hashable, Sendable {
     }
 
     /// Des coordonnées qui veulent dire quelque chose (un fichier de préférences retouché à la main peut mentir).
-    var estValable: Bool {
+    public var estValable: Bool {
         !nom.trimmingCharacters(in: .whitespaces).isEmpty && latitude.isFinite && longitude.isFinite
             && (-90...90).contains(latitude) && (-180...180).contains(longitude)
     }

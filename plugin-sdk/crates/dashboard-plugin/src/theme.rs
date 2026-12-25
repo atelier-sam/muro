@@ -351,7 +351,7 @@ impl ErreurTheme {
                 format!("La couleur « {chemin} » n'est pas valable : {raison}.")
             }
             ErreurTheme::PoliceRefusee { role, nom } => format!(
-                "La police « {nom} » (« {role} ») n'est pas embarquée dans le Dashboard : {}.",
+                "La police « {nom} » (« {role} ») n'est pas embarquée dans l'app : {}.",
                 POLICES.join(", ")
             ),
             ErreurTheme::Contraste { mode, jeton, sur, ratio, requis } => format!(
@@ -427,7 +427,7 @@ fn verifier_extension(racine: &Map<String, Value>) -> Resultat<(Option<String>, 
             Ok((version, choregraphie::lire(porte.get("choregraphie"), choregraphie::Source::Theme)))
         }
         Some(v) if v > VERSION_THEME => Err(invalide(format!(
-            "ce thème est d'une version plus récente (v{v}) que celle de ce Dashboard (v{VERSION_THEME})"
+            "ce thème est d'une version plus récente (v{v}) que celle de cette app (v{VERSION_THEME})"
         ))),
         _ => Err(invalide(format!("« theme » doit être l'entier {VERSION_THEME}"))),
     }

@@ -116,7 +116,7 @@ struct RaccourcisCarte: View {
                 Text(erreur).font(Typo.sans(RaccourcisCartePlan.policeBarre, weight: .medium)).foregroundStyle(p.gold)
                     .lineLimit(1).minimumScaleFactor(0.8).apparition(.fondu)
             } else if total > 0 {
-                Text(total == 1 ? "1 raccourci" : "\(total) raccourcis")
+                Text(total == 1 ? L("1 raccourci") : L("\(total) raccourcis"))
                     .font(Typo.sans(RaccourcisCartePlan.policeBarre)).foregroundStyle(p.textMuted)
             }
             Spacer(minLength: 8)

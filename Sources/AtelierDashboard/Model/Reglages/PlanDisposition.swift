@@ -20,7 +20,7 @@ enum PlanDisposition {
     /// inconnue : l'écran n'invente pas un numéro.
     static func sourceNative(portee: PorteeUnite, version: String?) -> String? {
         guard let version, !version.isEmpty else { return nil }
-        return "\(portee == .atelier ? "Plugin de l'atelier" : "Plugin officiel"), version \(version)"
+        return portee == .atelier ? L("Plugin de l'atelier, version \(version)") : L("Plugin officiel, version \(version)")
     }
 
     /// Une case de la grille (colonne, ligne), à partir de 0.

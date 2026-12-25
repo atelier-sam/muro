@@ -348,7 +348,7 @@ struct CapacitesPluginTests {
             abonnement: AbonnementPlugin(hote: .site("nas:8123"), secret: "jeton", securise: true)))
         #expect(c.elements == [
             "commande:allume POST http://nas/api", "ecoute:homeassistant:nas:8123:wss", "jeton:autre->adresse:serveur",
-            "jeton:jeton->autre:80", "jeton:jeton->nas:8123", "lance:{dossier}/run.sh", "ouvre:app:com.apple.Music", "ouvre:https://a.fr", "ouvre:https://b.fr",
+            "jeton:jeton->autre:80", "jeton:jeton->nas:8123", "lance:{dossier}/run.sh", "libelle:allume Allumer", "ouvre:app:com.apple.Music", "ouvre:https://a.fr", "ouvre:https://b.fr",
         ])
     }
 

@@ -145,7 +145,7 @@
     {
       "nom": "schema d'une version future",
       "entree": { "schema": 2, "nom": "T", "tuile": [{ "bloc": "titre", "place": [0, 0, 12, 2] }] },
-      "attendu": { "ok": false, "code": "gabarit_schema_trop_recent", "phrase": "Ce gabarit est d'une version plus récente (v2) que celle de ce Dashboard (v1)." }
+      "attendu": { "ok": false, "code": "gabarit_schema_trop_recent", "phrase": "Ce gabarit est d'une version plus récente (v2) que celle de cette app (v1)." }
     },
     {
       "nom": "nom manquant",

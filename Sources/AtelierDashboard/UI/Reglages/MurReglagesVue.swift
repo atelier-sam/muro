@@ -61,7 +61,7 @@ struct RangementReglagesVue: View {
         ProportionsMur(zone: canevas, marge: 0) {
             GeometryReader { geo in
                 let s = max(0.01, geo.size.width / canevas.width)
-                ArrangerRangementVue(p: p, d: d, modules: modules, mur: mur, surface: .reglages)
+                ArrangerRangementVue(p: p, d: d, modules: modules, mur: mur, surface: .reglages, ecran: mur.ecran)
                     .frame(width: canevas.width, height: canevas.height)
                     .scaleEffect(s, anchor: .topLeading)
                     .frame(width: canevas.width * s, height: canevas.height * s, alignment: .topLeading)

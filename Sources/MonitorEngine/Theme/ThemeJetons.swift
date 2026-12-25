@@ -238,20 +238,20 @@ public struct ThemeJetons: Equatable, Sendable {
         return theme
     }
 
-    private static func objet(_ v: Any, _ de: String) throws(ErreurThemeJetons) -> [String: Any] {
-        guard let o = v as? [String: Any] else { throw .invalide("\(de) doit être un objet") }
+    private static func objet(_ v: Any, _ de: String) throws(ErreurThemeJetons) -> ObjetJSON {
+        guard let o = v as? ObjetJSON else { throw .invalide("\(de) doit être un objet") }
         return o
     }
 
     /// Refuse la PREMIÈRE clé (dans l'ordre des octets UTF-8) qui n'est pas permise.
-    private static func clesPermises(_ m: [String: Any], _ permises: [String], _ de: String) throws(ErreurThemeJetons) {
-        let cles = m.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-        if let inconnue = cles.first(where: { !permises.contains($0) }) {
+    private static func clesPermises(_ m: ObjetJSON, _ permises: [String], _ de: String) throws(ErreurThemeJetons) {
+        let cles = m.keys.sorted()
+        if let inconnue = cles.first(where: { !permises.map { TexteExact($0) }.contains($0) }) {
             throw .invalide("clé inconnue « \(inconnue) » dans \(de)")
         }
     }
 
-    private static func lireNom(_ racine: [String: Any]) throws(ErreurThemeJetons) -> String {
+    private static func lireNom(_ racine: ObjetJSON) throws(ErreurThemeJetons) -> String {
         guard let nom = racine["$description"] as? String else {
             throw .invalide("« $description » (le nom du thème) manque ou n'est pas un texte")
         }
@@ -269,7 +269,7 @@ public struct ThemeJetons: Equatable, Sendable {
     /// L'extension du Dashboard : la version du FORMAT (`theme`, obligatoire), facultatives la version de CE thème
     /// (`version`, SemVer 2.0 strict) et sa chorégraphie de la musique (`choregraphie`, lue sans jamais refuser). Rend ces
     /// deux dernières.
-    private static func verifierExtension(_ racine: [String: Any]) throws(ErreurThemeJetons)
+    private static func verifierExtension(_ racine: ObjetJSON) throws(ErreurThemeJetons)
         -> (String?, ChoregraphieDeclaree) {
         guard let brut = racine["$extensions"] else { throw .invalide("« $extensions » manque (elle porte la version du format)") }
         let ext = try objet(brut, "« $extensions »")
@@ -299,12 +299,12 @@ public struct ThemeJetons: Equatable, Sendable {
     private static func lireCouleur(_ v: Any, _ mode: ModeTheme, _ jeton: JetonTheme) throws(ErreurThemeJetons) -> CouleurTheme {
         let chemin = "\(mode.rawValue).\(jeton.rawValue)"
         func refus(_ raison: String) -> ErreurThemeJetons { .couleurInvalide(chemin: chemin, raison: raison) }
-        guard let jt = v as? [String: Any] else { throw refus("un jeton est un objet « $type » + « $value »") }
+        guard let jt = v as? ObjetJSON else { throw refus("un jeton est un objet « $type » + « $value »") }
         if jt.keys.contains(where: { !["$type", "$value", "$description"].contains($0) }) {
             throw refus("seuls « $type », « $value » et « $description » sont permis")
         }
         guard (jt["$type"] as? String) == "color" else { throw refus("« $type » doit valoir « color »") }
-        guard let valeur = jt["$value"] as? [String: Any] else { throw refus("« $value » doit être un objet (colorSpace, components)") }
+        guard let valeur = jt["$value"] as? ObjetJSON else { throw refus("« $value » doit être un objet (colorSpace, components)") }
         if valeur.keys.contains(where: { !["colorSpace", "components", "alpha", "hex"].contains($0) }) {
             throw refus("seuls « colorSpace », « components », « alpha » et « hex » sont permis")
         }
@@ -336,7 +336,7 @@ public struct ThemeJetons: Equatable, Sendable {
         String(String.UnicodeScalarView(s.unicodeScalars.map { (0x61...0x7A).contains($0.value) ? Unicode.Scalar($0.value - 0x20)! : $0 }))
     }
 
-    private static func lireMode(_ racine: [String: Any], _ mode: ModeTheme) throws(ErreurThemeJetons) -> [JetonTheme: CouleurTheme] {
+    private static func lireMode(_ racine: ObjetJSON, _ mode: ModeTheme) throws(ErreurThemeJetons) -> [JetonTheme: CouleurTheme] {
         guard let brut = racine[mode.rawValue] else { throw .invalide("le groupe « \(mode.rawValue) » manque") }
         let groupe = try objet(brut, "« \(mode.rawValue) »")
         try clesPermises(groupe, JetonTheme.allCases.map(\.rawValue), "« \(mode.rawValue) »")
@@ -348,8 +348,8 @@ public struct ThemeJetons: Equatable, Sendable {
         return sortie
     }
 
-    private static func lirePolice(_ typo: [String: Any], _ role: String) throws(ErreurThemeJetons) -> String {
-        guard let v = typo[role] as? [String: Any] else { throw .invalide("« typo.\(role) » manque ou n'est pas un objet") }
+    private static func lirePolice(_ typo: ObjetJSON, _ role: String) throws(ErreurThemeJetons) -> String {
+        guard let v = typo[role] as? ObjetJSON else { throw .invalide("« typo.\(role) » manque ou n'est pas un objet") }
         if v.keys.contains(where: { !["$type", "$value", "$description"].contains($0) }) {
             throw .invalide("seuls « $type », « $value » et « $description » sont permis dans « typo.\(role) »")
         }

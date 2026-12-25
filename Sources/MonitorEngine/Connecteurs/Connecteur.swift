@@ -86,10 +86,15 @@ public struct Connecteur: Equatable, Sendable, Identifiable {
     /// fiche d'un plugin) : une même chose a le même visage partout.
     public let lettre: String
     public let couleur: UInt32
+    /// La précision lue sous les champs de « Connecter », pour un connecteur qu'un module apporte.
+    public let note: String?
+    /// Le connecteur du cœur après lequel celui d'un module se range dans les Réglages ; nil = à la fin.
+    public let apres: IdConnecteur?
 
     public init(id: IdConnecteur, nom: String, hote: String, authentification: AuthentificationConnecteur, par: String,
                 permet: String, secrets: [SecretKey], identifiants: [SecretKey] = [], champs: [ChampConnecteur],
-                autorisationApp: String? = nil, lettre: String, couleur: UInt32) {
+                autorisationApp: String? = nil, lettre: String, couleur: UInt32, note: String? = nil, apres: IdConnecteur? = nil) {
+        self.note = note; self.apres = apres
         self.id = id; self.nom = nom; self.hote = hote; self.authentification = authentification; self.par = par
         self.permet = permet; self.secrets = secrets; self.identifiants = identifiants; self.champs = champs
         self.autorisationApp = autorisationApp; self.lettre = lettre; self.couleur = couleur
@@ -99,17 +104,26 @@ public struct Connecteur: Equatable, Sendable, Identifiable {
     public var cles: [SecretKey] { secrets + identifiants }
 }
 
-/// Les connecteurs livrés avec le Dashboard. Les quatre comptes d'avant (Spotify, Google Agenda, Telegram, Square) y sont,
-/// révocables comme les autres ; Home Assistant arrive « disponible ».
+/// Les connecteurs livrés avec le Dashboard. Les comptes d'avant (Google Agenda, Telegram, Square) y sont, révocables comme les
+/// autres ; Home Assistant arrive « disponible ». Spotify n'y est pas : sa plateforme est interdite à une app vendue, seul un
+/// produit qui y a droit apporte son connecteur.
 public enum RegistreConnecteurs {
 
     /// Ceux du cœur.
-    public static let duCoeur: [Connecteur] = [square, spotify, agenda, telegram, homeAssistant]
+    public static let duCoeur: [Connecteur] = [square, agenda, telegram, homeAssistant]
 
     /// Ceux que montrent les Réglages : le cœur, puis ceux des modules du produit (`ExtensionMoteur.connecteurs`), chacun
     /// seulement si TOUTES ses clés sont inscrites (P3).
-    public static let livres: [Connecteur] = disponibles(duCoeur + RegistreMoteur.produit.connecteurs,
+    public static let livres: [Connecteur] = disponibles(ranger(duCoeur, RegistreMoteur.produit.connecteurs),
                                                           cles: Set(RegistreSecrets.produit))
+
+    /// Ceux des modules à la place qu'ils demandent (`Connecteur.apres`), sinon à la fin.
+    static func ranger(_ duCoeur: [Connecteur], _ desModules: [Connecteur]) -> [Connecteur] {
+        desModules.reduce(into: duCoeur) { liste, c in
+            let avant = c.apres.flatMap { id in liste.firstIndex { $0.id == id } }
+            liste.insert(c, at: avant.map { $0 + 1 } ?? liste.endIndex)
+        }
+    }
 
     /// Un connecteur qui range une clé qu'aucun module lié n'a inscrite n'existe pas pour ce produit : on ne propose pas
     /// de coller un secret que personne ne lira. Pur (testé sans produit).
@@ -132,17 +146,6 @@ public enum RegistreConnecteurs {
                  ChampConnecteur(cle: .squareLocation, libelle: L("Identifiant de la boutique"), indication: "location id",
                                  secret: false)],
         lettre: "□", couleur: 0x1F1F1F)
-
-    static let spotify = Connecteur(
-        id: .spotify, nom: "Spotify", hote: "api.spotify.com", authentification: .oauth, par: L("Autorisation Spotify"),
-        permet: L("Voir ce qui joue et commander la lecture sur ce Mac."),
-        // Le jeton de rafraîchissement est le compte ; l'identifiant et le secret d'application sont l'application
-        // inscrite chez Spotify (une seule pour les deux chemins) : gardés pour reconnecter.
-        secrets: [.spotifyRefresh], identifiants: [.spotifyClientId, .spotifyClientSecret],
-        champs: [ChampConnecteur(cle: .spotifyRefresh, libelle: L("Jeton de rafraîchissement"), indication: "refresh token"),
-                 ChampConnecteur(cle: .spotifyClientId, libelle: L("Identifiant de l'application"), indication: "client id",
-                                 secret: false)],
-        autorisationApp: "spotify", lettre: "S", couleur: 0x1DB954)
 
     static let agenda = Connecteur(
         id: .agenda, nom: L("Google Agenda"), hote: "calendar.google.com", authentification: .urlSecrete,

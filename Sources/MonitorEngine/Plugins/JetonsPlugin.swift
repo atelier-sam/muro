@@ -10,8 +10,10 @@
 // à la vue (`poser`, `effacer` et `estPose` sont tout ce que l'interface voit), ni dans une phrase d'échec, ni sur
 // l'entrée d'un plugin `exec` (`ExemplairePlugin.entreeExec` ne connaît que les réglages), ni dans son environnement.
 //
-// Où elle part : un jeton ne part que vers SES sites (`HotesSecretPlugin`). Le site de la requête est confronté à
-// la liste AVANT que le trousseau soit lu : une requête vers un autre site ne touche pas la valeur.
+// Où elle part : un jeton ne part que vers SES sites (`HotesSecretPlugin`), sous le protocole que la personne a donné. Le site
+// ET le protocole de la requête sont confrontés à la liste (`sites`) AVANT que le trousseau soit lu : une requête vers un autre
+// site, ou vers le même en clair, ne touche pas la valeur. Et l'adresse d'un exemplaire ne suffit pas : la clé est rangée avec le site
+// pour lequel elle a été donnée (`SitesDuJeton.swift`), une adresse changée depuis ne la reçoit pas.
 //
 // Un jeton DÉCLARÉ par OAuth 2 (V2 §2.4f, `SecretPlugin.oauth2`) ne se colle pas : il vient d'une connexion que
 // l'application mène (`ConnexionsPlugins`), et il n'est JAMAIS lu brut au trousseau (l'élément d'une connexion porte aussi
@@ -20,18 +22,32 @@
 
 import Foundation
 
+/// Les quatre gestes que `JetonsPlugin` fait au trousseau. Remplaçables par un essai : par ssh le trousseau est verrouillé, et
+/// l'envoi d'une commande avec son jeton doit pouvoir s'éprouver sans lui (`TrousseauMemoire`, côté essais).
+struct RangementJetons: Sendable {
+    let lire: @Sendable (_ nom: String, _ service: String) -> String?
+    let poser: @Sendable (_ valeur: String, _ nom: String, _ service: String) -> Bool
+    let effacer: @Sendable (_ nom: String, _ service: String) -> Void
+    let existe: @Sendable (_ nom: String, _ service: String) -> Bool
+
+    static let trousseau = RangementJetons(
+        lire: { Keychain.get($0, service: $1) }, poser: { Keychain.set($0, account: $1, service: $2) },
+        effacer: { Keychain.delete($0, service: $1) }, existe: { Keychain.exists($0, service: $1) })
+}
+
 public struct JetonsPlugin: Sendable {
     /// Le préfixe des services de production. Les essais en prennent un autre (`<identifiant-du-paquet>.test.…`).
     /// Celui du PRODUIT (P4) : dans le produit privé, `<identifiant-du-paquet>.plugin.`, comme avant.
     public static let racineProduction = IdentiteProduit.courante.identifiantPaquet + ".plugin."
     public static let production = JetonsPlugin()
 
-    private let racine: String
+    let racine: String
     /// Les connexions OAuth des exemplaires (V2 §2.4f), partagées par tout ce qui lit ou commande.
     public let connexions: ConnexionsPlugins
     /// Vide un service du trousseau et dit si plus rien n'y reste (`Keychain.deleteAll`). Remplaçable par un essai, qui
     /// ne peut pas faire refuser une suppression au trousseau réel.
     private let viderService: @Sendable (String) -> Bool
+    let rangement: RangementJetons
 
     /// `viderService` : `nil` = le vrai trousseau (`Keychain.deleteAll`). Optionnel plutôt qu'une valeur par défaut, parce
     /// que `Keychain` est interne au moteur et qu'une valeur par défaut d'un `init` public ne peut pas le nommer.
@@ -39,6 +55,27 @@ public struct JetonsPlugin: Sendable {
                 viderService: (@Sendable (String) -> Bool)? = nil) {
         self.racine = racine; self.connexions = connexions
         self.viderService = viderService ?? { Keychain.deleteAll(service: $0) }
+        self.rangement = .trousseau
+    }
+
+    /// Le même, sur un autre rangement que le trousseau : pour les essais seulement (interne au moteur).
+    init(racine: String, connexions: ConnexionsPlugins, rangement: RangementJetons,
+         viderService: @escaping @Sendable (String) -> Bool) {
+        self.racine = racine; self.connexions = connexions; self.rangement = rangement; self.viderService = viderService
+    }
+
+    /// Les mêmes jetons, avec ceux que la personne vient de taper À LA PLACE des leurs, pour UN essai (« Connecter »). Rien ne
+    /// s'écrit ni ne s'efface par eux : le trousseau n'apprend un jeton qu'une fois l'essai réussi et le parcours terminé. Un jeton tapé vaut
+    /// pour l'adresse tapée à côté de lui (`e`) ; un jeton déjà rangé garde son site, et ne part pas vers une autre.
+    public func pourUnEssai(_ tapes: [String: String], de e: ExemplairePlugin, manifeste: ManifestePlugin) -> JetonsPlugin {
+        let vrai = rangement, ici = service(plugin: e.plugin, exemplaire: e.id)
+        var saisis: [String: String] = [:]
+        for (nom, valeur) in tapes { saisis[nom] = Self.ecriture(valeur, nom: nom, de: e, manifeste: manifeste) }
+        let ranges = saisis
+        @Sendable func saisi(_ nom: String, _ service: String) -> String? { service == ici ? ranges[nom] : nil }
+        return JetonsPlugin(racine: racine, connexions: connexions, rangement: RangementJetons(
+            lire: { saisi($0, $1) ?? vrai.lire($0, $1) }, poser: { _, _, _ in false }, effacer: { _, _ in },
+            existe: { saisi($0, $1) != nil || vrai.existe($0, $1) }), viderService: { _ in false })
     }
 
     /// Le service d'un exemplaire. Ni un identifiant de plugin ni celui d'un exemplaire ne porte de point : le
@@ -47,15 +84,16 @@ public struct JetonsPlugin: Sendable {
 
     // MARK: Ce que l'interface voit (jamais la valeur)
 
-    /// Pose (remplace) le jeton. Rend `false` si le trousseau a refusé : la personne doit le savoir, pas croire à un jeton posé.
+    /// Pose (remplace) le jeton SANS site : il ne vaut que pour des sites écrits au manifeste. Une clé que la personne donne passe par
+    /// `poser(_:nom:de:manifeste:)`. Rend `false` si le trousseau a refusé : la personne doit le savoir, pas croire à un jeton posé.
     @discardableResult
     public func poser(_ valeur: String, plugin: String, exemplaire: String, nom: String) -> Bool {
         guard !valeur.isEmpty else { return false }
-        return Keychain.set(valeur, account: nom, service: service(plugin: plugin, exemplaire: exemplaire))
+        return rangement.poser(valeur, nom, service(plugin: plugin, exemplaire: exemplaire))
     }
 
     public func effacer(plugin: String, exemplaire: String, nom: String) {
-        Keychain.delete(nom, service: service(plugin: plugin, exemplaire: exemplaire))
+        rangement.effacer(nom, service(plugin: plugin, exemplaire: exemplaire))
     }
 
     /// Efface tous les jetons que le manifeste déclare pour cet exemplaire (l'exemplaire est retiré), connexions comprises.
@@ -89,7 +127,7 @@ public struct JetonsPlugin: Sendable {
     }
 
     public func estPose(plugin: String, exemplaire: String, nom: String) -> Bool {
-        Keychain.exists(nom, service: service(plugin: plugin, exemplaire: exemplaire))
+        rangement.existe(nom, service(plugin: plugin, exemplaire: exemplaire))
     }
 
     /// Les noms des jetons DÉCLARÉS que cet exemplaire détient : collés au trousseau, ou, pour un jeton OAuth, une
@@ -104,8 +142,9 @@ public struct JetonsPlugin: Sendable {
 
     // MARK: Ce que seul le moteur lit
 
+    /// La valeur seule, SANS juger son site : pour une requête, c'est `cle(de:exemplaire:manifeste:)`.
     func lire(plugin: String, exemplaire: String, nom: String) -> String? {
-        Keychain.get(nom, service: service(plugin: plugin, exemplaire: exemplaire))
+        rangement.lire(nom, service(plugin: plugin, exemplaire: exemplaire)).map { CleRangee(ecriture: $0).valeur }
     }
 }
 
@@ -119,6 +158,10 @@ public enum EchecJeton: Error, Equatable, Sendable {
     case jetonIllisible(String)
     /// Le site de la requête n'est pas l'un de ceux du jeton (libellé, site).
     case jetonHorsSite(String, String)
+    /// Le site est le bon, pas le protocole : le jeton a été accordé sous un autre (libellé, protocole de la requête, le sien).
+    case jetonAutreProtocole(String, demande: String, accorde: String)
+    /// La clé a été donnée pour une autre adresse que celle de l'exemplaire, ou on ne sait pas pour laquelle (libellé).
+    case jetonAutreAdresse(String)
     /// Un en-tête ne se forme pas : valeur de réglage manquante, ou valeur finale illisible (nom de l'en-tête).
     case enteteIllisible(String)
     case adresseIllisible
@@ -138,6 +181,10 @@ public enum EchecJeton: Error, Equatable, Sendable {
         case .jetonIllisible(let l): "Le jeton « \(l) » n'est plus lisible au trousseau : pose-le de nouveau. Rien n'est lu."
         case .jetonHorsSite(let l, let s):
             "Le jeton « \(l) » ne part pas vers « \(s) » : ce n'est pas l'un de ses sites. Rien n'est envoyé."
+        case .jetonAutreProtocole(let l, let d, let a):
+            "Le jeton « \(l) » est donné pour « \(a):// » : il ne part pas en « \(d):// ». Rien n'est envoyé."
+        case .jetonAutreAdresse(let l):
+            L("La clé « \(l) » n'a pas été donnée pour cette adresse : redonne-la dans Réglages › Plugins. Rien n'est envoyé.")
         case .enteteIllisible(let n): "L'en-tête « \(n) » ne peut pas se former (réglage manquant ou valeur illisible) : rien n'est lu."
         case .adresseIllisible: "L'adresse de la requête n'est pas lisible : rien n'est envoyé."
         case .enteteNonDeclare(let n):
@@ -156,19 +203,39 @@ public enum EchecJeton: Error, Equatable, Sendable {
 
 extension JetonsPlugin {
 
-    /// Les sites où le jeton de cet exemplaire peut partir : ceux du manifeste, ou le site que la personne a choisi.
-    static func sites(de secret: SecretPlugin, exemplaire: ExemplairePlugin, manifeste: ManifestePlugin) -> [HoteAutorise] {
+    /// Un site où un jeton peut partir, et le PROTOCOLE sous lequel il y a été accordé.
+    struct SiteAccorde: Equatable {
+        let hote: HoteAutorise
+        /// `nil` : personne ne l'a dit (un site écrit au manifeste, ou une adresse sans protocole dans un manifeste d'avant
+        /// `{reglage.cle.origine}`). Le protocole de la requête est alors celui que le manifeste approuvé écrit, comme avant.
+        let protocole: ProtocoleAdresse?
+
+        /// Exactement ce site, exactement ce protocole. L'égalité, pas « au moins aussi sûr » : ce qui part est ce qui a été dit.
+        func couvre(_ h: HoteAutorise, protocole p: ProtocoleAdresse) -> Bool {
+            hote == h && (protocole.map { $0 == p } ?? true)
+        }
+
+        func couvre(_ a: AdressePlugin) -> Bool {
+            guard let p = ProtocoleAdresse(rawValue: a.schema) else { return false }
+            return couvre(HoteAutorise(hote: a.hote, port: a.port), protocole: p)
+        }
+    }
+
+    /// Les sites où le jeton de cet exemplaire peut partir : ceux du manifeste, ou le site que la personne a choisi, avec le
+    /// protocole qu'elle a écrit. Sans protocole écrit, un manifeste qui cite l'origine de ce réglage reçoit celui par défaut :
+    /// c'est celui que le formulaire montre, et une autre adresse du même manifeste ne peut pas y revenir en clair.
+    static func sites(de secret: SecretPlugin, exemplaire: ExemplairePlugin, manifeste: ManifestePlugin) -> [SiteAccorde] {
         switch secret.hotes {
         case .liste(let l):
             return l.compactMap { brut in
                 guard case .success(let a) = AdresseReglage.normaliser(brut) else { return nil }
-                return HoteAutorise(hote: a.hote, port: a.port)
+                return SiteAccorde(hote: HoteAutorise(hote: a.hote, port: a.port), protocole: nil)
             }
         case .adresse(let cle):
-            guard let r = manifeste.reglages.first(where: { $0.cle == cle && $0.type == .adresse }),
-                  case .texte(let s)? = exemplaire.valeur(de: r),
-                  case .success(let a) = AdresseReglage.normaliser(s) else { return [] }
-            return [HoteAutorise(hote: a.hote, port: a.port)]
+            guard let r = manifeste.reglages.first(where: { $0.cle == cle }),
+                  let a = exemplaire.adresse(choisiePour: r) else { return [] }
+            return [SiteAccorde(hote: HoteAutorise(hote: a.site.hote, port: a.site.port),
+                                protocole: a.ecrit ?? (manifeste.citeLOrigine(de: cle) ? a.protocole : nil))]
         }
     }
 
@@ -213,6 +280,13 @@ extension JetonsPlugin {
         entetes(modeles: commande.entetes, manifeste: manifeste, exemplaire: exemplaire, adresse: adresse)
     }
 
+    /// Les en-têtes d'une LECTURE DÉCLARÉE d'un module : ceux que le manifeste écrit pour elle, jamais ceux que le module
+    /// nommerait. `collecte` : comme pour toute lecture de la boîte.
+    public func entetesConnectes(lecture: LectureDeclareePlugin, manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
+                                 adresse: String, collecte: CollecteSecrets? = nil) async -> Result<[String: String], EchecJeton> {
+        await entetesConnectes(modeles: lecture.entetes, manifeste: manifeste, exemplaire: exemplaire, adresse: adresse, collecte: collecte)
+    }
+
     // MARK: Les mêmes, pour une requête qui part (connexions OAuth comprises, V2 §2.4f)
 
     /// Les en-têtes d'une lecture `http`, le jeton d'une connexion rafraîchi juste avant s'il le faut.
@@ -254,7 +328,6 @@ extension JetonsPlugin {
     func jetonsDeConnexion(modeles: [String: String], manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
                            adresse: String) async -> Result<[String: String], EchecJeton> {
         guard let cible = AdressePlugin.analyser(adresse) else { return .success([:]) }
-        let lu = HoteAutorise(hote: cible.hote, port: cible.port)
         var cites: [String] = []
         for nom in modeles.keys.sorted() {
             guard case .success(let morceaux) = SecretPlugin.decouper(modeles[nom] ?? "") else { continue }
@@ -265,7 +338,7 @@ extension JetonsPlugin {
         for cle in cites {
             // En clair, rien n'est rafraîchi ni demandé au fournisseur : `entetes` refuse ensuite avec sa phrase.
             guard let s = manifeste.secrets.first(where: { $0.nom == cle }), s.oauth2 != nil, cible.schema == "https",
-                  Self.sites(de: s, exemplaire: exemplaire, manifeste: manifeste).contains(lu) else { continue }
+                  Self.sites(de: s, exemplaire: exemplaire, manifeste: manifeste).contains(where: { $0.couvre(cible) }) else { continue }
             // Une préparation que l'échéance a annulée (`LecteurPlugin.auPlus`) ne lance pas la demande du compte SUIVANT :
             // personne n'attend plus ce jeton, et le fournisseur ne doit pas recevoir une requête pour rien (re-revue Codex de
             // 19e6b1d). Seule une NOUVELLE demande est refusée : un rafraîchissement déjà lancé et partagé
@@ -300,8 +373,8 @@ extension JetonsPlugin {
                 switch m {
                 case .texte(let t):
                     valeur += t
-                case .valeur:
-                    // Une valeur de geste n'a pas sa place dans un en-tête (le manifeste le refuse déjà).
+                case .valeur, .element:
+                    // Ni la valeur d'un geste ni l'élément touché n'ont leur place dans un en-tête (le manifeste le refuse déjà).
                     return .failure(.enteteIllisible(nom))
                 case .reglage(let cle):
                     guard let r = manifeste.reglages.first(where: { $0.cle == cle }), r.type != .adresse,
@@ -313,7 +386,11 @@ extension JetonsPlugin {
                     }
                     // Le site d'abord : une requête vers un autre site ne touche pas le trousseau.
                     let permis = Self.sites(de: s, exemplaire: exemplaire, manifeste: manifeste)
-                    guard permis.contains(lu) else { return .failure(.jetonHorsSite(s.libelle, lu.ecriture)) }
+                    guard let accorde = permis.first(where: { $0.hote == lu }) else { return .failure(.jetonHorsSite(s.libelle, lu.ecriture)) }
+                    // Le protocole ensuite, toujours avant le trousseau : un jeton accordé en https ne part jamais en http.
+                    guard accorde.couvre(cible) else {
+                        return .failure(.jetonAutreProtocole(s.libelle, demande: cible.schema, accorde: accorde.protocole?.rawValue ?? ""))
+                    }
                     if s.oauth2 != nil {
                         // Chiffré seulement (revue Codex du 25/11/2026 : le site se jugeait par hôte et port, et un
                         // `http://` du même hôte emportait le jeton du compte en clair).
@@ -328,11 +405,12 @@ extension JetonsPlugin {
                         borne = SecretPlugin.borneValeurRemplie + ConnexionsPlugins.borneJetonAcces
                         continue
                     }
-                    guard let secret = lire(plugin: exemplaire.plugin, exemplaire: exemplaire.id, nom: s.nom),
-                          !secret.isEmpty else { return .failure(.jetonAPoser(s.libelle)) }
-                    guard Self.estUnJetonValable(secret) else { return .failure(.jetonIllisible(s.libelle)) }
-                    valeur += secret
-                    collecte?.ajouter(secret)
+                    switch self.cle(de: s, exemplaire: exemplaire, manifeste: manifeste) {
+                    case .failure(let e): return .failure(e)
+                    case .success(let secret):
+                        valeur += secret
+                        collecte?.ajouter(secret)
+                    }
                 }
             }
             // Rien ne sort de l'ASCII imprimable : ni retour à la ligne (injection d'un second en-tête), ni octet exotique.

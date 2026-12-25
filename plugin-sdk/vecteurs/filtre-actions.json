@@ -1703,6 +1703,8 @@
    "points": {"lit": ["musique.source@1"], "commande": ["musique.source@1"]},
    "action": {"type": "commande", "id": "pause"},
    "attendu": {"ok": {"type": "commande", "id": "pause"}}
-  }
+  },
+  {"nom": "un bouton d'action ne lance pas une commande sur l'élément touché", "autorisees": [], "commandes": [{"id": "basculer", "domaines": ["light"]}], "action": {"type": "commande", "id": "basculer"}, "attendu": {"erreur": "commande_sur_element"}},
+  {"nom": "la commande ordinaire à côté reste accordée", "autorisees": [], "commandes": [{"id": "basculer", "domaines": ["light"]}, "relancer"], "action": {"type": "commande", "id": "relancer"}, "attendu": {"ok": {"type": "commande", "id": "relancer"}}}
  ]
 }

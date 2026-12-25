@@ -49,7 +49,8 @@ final class RegistreSources {
     /// périmé (la page qui le portait est partie) est rendu `nil` ICI, à la lecture : le retrait de la vue peut arriver
     /// après le geste de fermeture, et une carte ne doit pas viser une tuile qui n'est plus là.
     func cadre(de id: SourceId) -> CadreSource? {
-        guard let candidates = cadres[id] else { return nil }
+        // Une carte du panneau de droite qui n'est plus montée (elle est passée à gauche) : sa tuile du mur la remplace.
+        guard let candidates = cadres[id], !candidates.isEmpty else { return id.tuileDeRepli.flatMap(cadre(de:)) }
         let valides = candidates.values.compactMap { source -> (CadreSource, CGFloat)? in
             let c = source.cadre
             guard c.width > 1, c.height > 1, c.minX.isFinite, c.minY.isFinite, c.width.isFinite, c.height.isFinite

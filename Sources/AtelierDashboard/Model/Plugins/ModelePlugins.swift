@@ -56,11 +56,13 @@ final class ModelePlugins {
     nonisolated static let examinerParDefaut: Examinateur = { dossier, approbations in
         DecouvertePlugins.decouvrir(dans: dossier).map { d in
             let verdict = approbations.etat(de: d)
+            approbations.releverLeFormat(de: d, verdict: verdict.etat)
             let accord = approbations.enregistrement(d.id)
             return EntreePlugin(decouvert: d, approbation: verdict.etat, empreinte: verdict.empreinte, probleme: verdict.probleme,
                                 alerteEchec: accord?.alerteEchec ?? false, versionApprouvee: accord?.version,
                                 capacitesApprouvees: accord?.capacites,
-                                formatCapacitesApprouvees: accord?.formatCapacites ?? CapacitesPlugin.formatCourant)
+                                formatCapacitesApprouvees: accord?.formatCapacites ?? CapacitesPlugin.formatCourant,
+                                origine: InstallationCatalogue.lireMarque(dossier: d.dossier).origine, publicationApprouvee: accord?.publication)
         }
     }
 
@@ -118,8 +120,22 @@ final class ModelePlugins {
     /// elle tue le groupe du plugin. Le numéro distingue une lecture annulée de celle qui l'a remplacée.
     @ObservationIgnored private var lectures: [String: (numero: Int, tache: Task<Result<ReponsePlugin, EchecLecturePlugin>, Never>)] = [:]
     @ObservationIgnored private var numeroLecture = 0
-    /// Les commandes dont une requête est en route (`exemplaire|commande`) : un second toucher n'en lance pas une autre.
+    /// Les commandes dont une requête est en route (`exemplaire|commande|entité`) : un second toucher n'en lance pas une autre.
+    /// L'entité n'en fait partie que pour une commande sur l'élément touché : elle pilote vingt lampes, et l'une n'attend pas
+    /// l'autre. Une commande ordinaire envoie la même chose quel que soit l'élément qui la cite : une seule à la fois.
     @ObservationIgnored private var commandesEnVol: Set<String> = []
+    /// La confirmation qui attend la réponse de la personne (`ConfirmationHote`), montrée par `RootView`. Une à la fois.
+    private(set) var confirmation: DemandeConfirmation?
+    @ObservationIgnored private var reponseAttendue: CheckedContinuation<(accord: Bool, nePlusDemander: Bool), Never>?
+    @ObservationIgnored private var numeroConfirmation = 0
+    @ObservationIgnored private var confirmationPosee = ContinuousClock.now
+    /// Un oui plus rapide que cela n'a pas été lu : le bouton est apparu sous un doigt déjà en route (double toucher).
+    @ObservationIgnored var delaiAvantOui: Duration = .milliseconds(500)
+    /// Une question restée sans réponse vaut non : sur un mur, personne ne sait qui touchera l'écran dans une heure.
+    @ObservationIgnored var delaiConfirmation: Duration = .seconds(30)
+    /// Les gestes que chaque exemplaire (`plugin#exemplaire`) fait sans question, parce que la personne l'a voulu.
+    private(set) var sansQuestion: [String: Set<GesteRetenu>] = [:]
+    @ObservationIgnored private let magasinConfirmations: MagasinConfirmations
     /// Le nombre d'écritures du registre des autorisations depuis le lancement, avancé de façon SYNCHRONE à chacune
     /// (`ecrire`, `approuver`), sur le fil principal, avant que le registre soit touché.
     ///
@@ -137,9 +153,10 @@ final class ModelePlugins {
     }
     /// La formation d'une requête de commande (trousseau, rafraîchissement OAuth) : la vraie, ou une que les essais
     /// retiennent pour changer le plugin PENDANT qu'elle attend. Ne se règle qu'ici, comme l'envoi.
-    @ObservationIgnored var preparateurCommande: @Sendable (CommandePlugin, ManifestePlugin, ExemplairePlugin, JetonsPlugin, Double?)
-        async -> Result<RequeteCommande, EchecCommande> = { c, m, e, j, g in
-            await ExecutionCommandePlugin.preparerConnecte(c, manifeste: m, exemplaire: e, jetons: j, geste: g)
+    /// Le dernier argument est l'entité de l'élément touché.
+    @ObservationIgnored var preparateurCommande: @Sendable (CommandePlugin, ManifestePlugin, ExemplairePlugin, JetonsPlugin, Double?, String?)
+        async -> Result<RequeteCommande, EchecCommande> = { c, m, e, j, g, entite in
+            await ExecutionCommandePlugin.preparerConnecte(c, manifeste: m, exemplaire: e, jetons: j, geste: g, entite: entite)
         }
     /// Appelé au début de chaque passe de la boucle : le mode démo y renouvelle ses fichiers de données.
     @ObservationIgnored var entretien: (@MainActor () -> Void)?
@@ -164,6 +181,16 @@ final class ModelePlugins {
     @ObservationIgnored private var dernierExamen: [EntreePlugin] = []
     /// Où copier `exemplaires.json` avant la première écriture quand il a été trouvé illisible.
     @ObservationIgnored private var copieAvantEcritureExemplaires: URL?
+    /// De qui vient chaque plugin ; ce que la bibliothèque a posé est noté par l'app à côté du registre (`RegistrePoses`).
+    @ObservationIgnored let provenances: ProvenancesPlugins
+    var poses: RegistrePoses { provenances.poses }
+    @ObservationIgnored private let notesAjout: MagasinNotesAjout
+    /// Les parcours d'ajout que l'app précédente n'a pas finis (`nil` : une note illisible), jusqu'à ce qu'ils soient défaits.
+    @ObservationIgnored private var aDefaire: [String: NoteAjout?] = [:]
+    /// Ceux dont l'accord est déjà défait.
+    @ObservationIgnored private var accordsDefaits: Set<String> = []
+    @ObservationIgnored private var reprise: Task<Void, Never>?
+    @ObservationIgnored private var notation: Task<Void, Never>?
 
     init(dossier: URL = DecouvertePlugins.dossierParDefaut(),
          registre: URL = DecouvertePlugins.registreParDefaut(),
@@ -187,6 +214,12 @@ final class ModelePlugins {
         // production.
         self.magasinCouleurs = couleursScenes
             ?? MagasinCouleursScenes(fichier: registre.deletingLastPathComponent().appendingPathComponent("couleurs-scenes.json"))
+        self.magasinConfirmations = MagasinConfirmations(
+            fichier: registre.deletingLastPathComponent().appendingPathComponent("confirmations.json"))
+        self.provenances = ProvenancesPlugins(
+            poses: RegistrePoses(fichier: registre.deletingLastPathComponent().appendingPathComponent("plugins-poses.json")))
+        self.notesAjout = MagasinNotesAjout(
+            dossier: registre.deletingLastPathComponent().appendingPathComponent("ajouts-en-cours", isDirectory: true))
         self.home = home
         self.horloge = horloge
         self.jetons = jetons
@@ -213,6 +246,7 @@ final class ModelePlugins {
         self.examinateur = examinateur
         self.approbations = ApprobationsPlugins(url: registre)
         self.avertissement = approbations.erreurLecture
+        self.sansQuestion = magasinConfirmations.lire()
         branchementAbonnements()
         // Connecté ou déconnecté : le trousseau a changé, l'exemplaire passe de « à régler » à prêt (ou l'inverse) et se relit.
         connexionsExemplaires.apres = { [weak self] e in
@@ -221,6 +255,9 @@ final class ModelePlugins {
             Task { await self.lire([e.cle]) }
         }
         chargerExemplaires()
+        aDefaire = notesAjout.lire()
+        // Hors du mur dès la première seconde ; le reste se défait à la première découverte, avant qu'elle publie.
+        enAjout = Set(aDefaire.keys)
         // Aucune découverte ici : elle hache des fichiers, et `init` tourne sur le fil principal. `boucle()` ouvre
         // par la première, et tout ce qui dépend du disque la demande avant de répondre.
     }
@@ -231,17 +268,51 @@ final class ModelePlugins {
     /// Rend la main quand un état au moins aussi récent que cet appel est publié (le sien, ou celui d'une découverte
     /// demandée entre-temps) : l'appelant relit `entrees` sans craindre une valeur d'avant sa demande.
     func decouvrir() async {
+        defaireLesAccords()
+        await relireLeDossier()
+        await finirLaReprise()
+    }
+
+    private func relireLeDossier() async {
         generation += 1
         let g = generation
-        let dossier = self.dossier, registre = approbations, examinateur = self.examinateur
+        let dossier = self.dossier, registre = approbations, examinateur = self.examinateur, provenances = self.provenances
         let tache = Task { [weak self] in
-            let examens = await Task.detached(priority: .userInitiated) { examinateur(dossier, registre) }.value
+            let examens = await Task.detached(priority: .userInitiated) {
+                examinateur(dossier, registre).map { e in
+                    var e = e
+                    e.provenance = provenances.de(e)
+                    return e
+                }
+            }.value
+            await self?.noterLesSitesDAvant(examens)
             self?.publier(examens, generation: g)
         }
         derniereDecouverte = tache
         await tache.value
         // Dépassé par une demande plus récente : son résultat à elle est le bon, on l'attend aussi.
         while generationPubliee < g, let suivante = derniereDecouverte, suivante != tache { await suivante.value }
+    }
+
+    /// Les clés rangées avant que leur site soit noté le reçoivent ici, avant que rien ne soit publié : ni lecture, ni retouche ne peut les
+    /// croiser. Une fois par lancement au plus ; `noterLesSitesDAvant` sait ensuite, par le trousseau, où en est son plan.
+    ///
+    /// Seulement les plugins que la personne a acceptés tels qu'ils sont : un manifeste changé depuis son accord dirait lui-même vers quelle
+    /// adresse part la clé.
+    private func noterLesSitesDAvant(_ examens: [EntreePlugin]) async {
+        if let notation { return await notation.value }
+        let jetons = jetons
+        // Une démonstration (son propre registre) sur le trousseau de l'app dirait « c'est fait » sans avoir vu les vrais exemplaires.
+        let chezElle = !jetons.estCeluiDeProduction || registre == DecouvertePlugins.registreParDefaut()
+        let acceptes = examens.filter { ($0.approbation == .approuve || $0.approbation == .desactive) && !accordEnTrop($0.pluginId) }
+        let liste = acceptes.flatMap { examen in
+            examen.manifeste.map { m in (exemplaires.de(plugin: examen.pluginId)).map { (exemplaire: $0, manifeste: m) } } ?? []
+        }
+        let t = Task.detached(priority: .userInitiated) {
+            if chezElle { jetons.noterLesSitesDAvant(liste) }
+        }
+        notation = t
+        await t.value
     }
 
     /// Publie un examen. Garde la dernière lecture d'un exemplaire dont le manifeste ET les réglages n'ont pas
@@ -251,8 +322,87 @@ final class ModelePlugins {
         // celle-ci ferait revenir en arrière.
         guard g == generation else { return }
         generationPubliee = g
-        dernierExamen = examens
+        // Un accord d'un ajout jamais fini, que le registre n'a pas pu oublier (disque) : il ne vaut pas pour autant.
+        dernierExamen = examens.map { e in
+            guard accordEnTrop(e.pluginId) else { return e }
+            var e = e
+            e.approbation = .nonApprouve
+            return e
+        }
         republier()
+    }
+
+    // MARK: Un ajout que l'app quittée n'a pas fini (`NoteAjout`)
+
+    private func accordEnTrop(_ id: String) -> Bool {
+        guard let note = aDefaire[id], !accordsDefaits.contains(id) else { return false }
+        return note?.accord != .garde
+    }
+
+    /// L'accord d'abord, avant le premier examen : rien n'est publié, lu ni posé avec lui. Une note illisible vaut un accord neuf : un
+    /// plugin à relire coûte moins qu'un plugin que personne n'a fini d'accepter.
+    ///
+    /// Une instance de banc partage le dossier de l'app qui tourne : ce qu'elle trouve là est peut-être un ajout en train de se faire.
+    private func defaireLesAccords() {
+        guard !ModeBanc.actif else { return }
+        for (id, note) in aDefaire where !accordsDefaits.contains(id) {
+            ecrituresRegistre += 1
+            do {
+                switch note?.accord {
+                case .neuf, nil: redemander(plugin: id); try approbations.oublier(id: id)
+                case .rallume: try approbations.regler(id: id, actif: false)
+                case .garde: break
+                }
+                accordsDefaits.insert(id)
+            } catch {
+                avertissement = L("Le registre des approbations n'a pas pu être écrit : \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Puis ce que le parcours avait ouvert ou écrit. Ce qui résiste (disque) garde sa note et se retente à la découverte suivante.
+    private func finirLaReprise() async {
+        if let reprise { return await reprise.value }
+        guard aDefaire.keys.contains(where: accordsDefaits.contains) else { return }
+        let t = Task {
+            for (id, note) in aDefaire where accordsDefaits.contains(id) {
+                if let note, await !defaireCeQuiReste(note) { continue }
+                // Un nouveau parcours a pu écrire la sienne pendant l'attente.
+                guard aDefaire[id] != nil else { continue }
+                effacerLaNote(id)
+                rendreAuMur(id)
+            }
+            reprise = nil
+        }
+        reprise = t
+        await t.value
+    }
+
+    private func defaireCeQuiReste(_ n: NoteAjout) async -> Bool {
+        let e = ExemplairePlugin(plugin: n.plugin, id: n.exemplaire)
+        for nom in n.connexions { await connexionsExemplaires.deconnecter(e, nom: nom) }
+        for nom in n.jetons { jetons.effacer(plugin: n.plugin, exemplaire: n.exemplaire, nom: nom) }
+        var liste = exemplaires
+        guard n.exemplaireNeuf, liste.retirer(plugin: n.plugin, id: n.exemplaire) else {
+            republier()
+            return true
+        }
+        return enregistrer(liste)
+    }
+
+    /// Note l'ajout en cours, avant que son accord s'écrive. `false` : le disque refuse, et l'accord ne doit pas être donné.
+    func noterAjout(_ n: NoteAjout) -> Bool {
+        do { try notesAjout.ecrire(n) } catch { return false }
+        // La note d'avant est remplacée : ce parcours-ci répond de tout.
+        aDefaire[n.plugin] = nil
+        accordsDefaits.remove(n.plugin)
+        return true
+    }
+
+    func effacerLaNote(_ pluginId: String) {
+        aDefaire[pluginId] = nil
+        accordsDefaits.remove(pluginId)
+        notesAjout.effacer(pluginId)
     }
 
     /// Recalcule les entrées (un par exemplaire) depuis le dernier examen et la liste des exemplaires. Aucune
@@ -337,9 +487,24 @@ final class ModelePlugins {
 
     // MARK: Ce que le mur en sait
 
+    /// Les plugins en cours d'ajout (`ModeleAjoutPlugin`) : acceptés, mais inconnus du mur tant que la personne n'a pas touché
+    /// « Terminer ». Le mur écrit son fichier dès qu'un plugin lui est déclaré, et lui rendrait la place d'un ancien passage.
+    private(set) var enAjout: Set<String> = []
+
+    func tenirHorsDuMur(_ pluginId: String) { enAjout.insert(pluginId) }
+    func rendreAuMur(_ pluginId: String) { enAjout.remove(pluginId) }
+
+    /// Le mur a-t-il le droit de connaître cet exemplaire ?
+    func estDeclarable(_ e: EntreePlugin) -> Bool { e.estPosable && !enAjout.contains(e.pluginId) }
+
     /// Les plugins que le mur peut poser et leurs formes (`ModeleDispositionMur.declarer`).
     var declarations: FormesDeclarees {
-        Dictionary(entrees.filter(\.estPosable).map { ($0.ref, $0.formes) }, uniquingKeysWith: { premier, _ in premier })
+        Dictionary(entrees.filter(estDeclarable).map { ($0.ref, $0.formes) }, uniquingKeysWith: { premier, _ in premier })
+    }
+
+    /// Leurs plafonds d'étirement, donnés au mur avec leurs formes.
+    var plafonds: [WidgetRef: Etendue] {
+        Dictionary(entrees.filter(\.estPosable).map { ($0.ref, $0.plafond) }, uniquingKeysWith: { premier, _ in premier })
     }
 
     /// La version installée de chaque plugin dont le manifeste est lisible, par dossier (V1.9) : ce que le mur compare à la note
@@ -549,13 +714,30 @@ final class ModelePlugins {
             avertissement = L("« \(courante.nom) » a changé pendant que tu le lisais : rien n'est approuvé, relis-le.")
             return false
         }
+        let nouvelles = courante.manifeste.map(CapacitesPlugin.init(manifeste:)), ancien = approbations.enregistrement(id)
+        // L'auteur PROUVÉ, jamais celui que le dossier se donne : c'est lui qu'on comparera à la prochaine version.
+        let publication = courante.provenance.publication.flatMap { p in
+            courante.manifeste.map { PublicationApprouvee(auteur: p.auteur, source: p.source, manifeste: $0) }
+        }
         ecrituresRegistre += 1
         do {
             try approbations.approuver(id: id, empreinte: empreinte, leEpoch: Int(horloge().timeIntervalSince1970),
                                        alerteEchec: alerteEchec, version: courante.manifeste?.version,
-                                       capacites: courante.manifeste.map(CapacitesPlugin.init(manifeste:)),
-                                       accepterDescente: accepterDescente)
+                                       capacites: nouvelles, publication: publication, accepterDescente: accepterDescente)
             avertissement = nil
+            // « Ne plus demander » valait pour ce que le plugin savait faire : une commande neuve sur le même volet redemande.
+            // Sans accord noté à comparer, on redemande aussi. Et il valait pour CET auteur : la question existe parce qu'un plugin
+            // peut mentir sur le nom d'un appareil, et on ne sait rien de la franchise du suivant.
+            let memeOrigine = switch (ancien?.publication, publication) {
+            case (nil, nil): true
+            case (let avant?, let neuve?): avant.memeOrigine(que: neuve)
+            default: false
+            }
+            let evolution = ancien?.capacites.flatMap { notees in nouvelles?.evolution(depuis: CapacitesPlugin(elements: notees)) }
+            switch evolution {
+            case .egales?, .enBaisse?: if !memeOrigine { redemander(plugin: id) }
+            case .enHausse?, nil: redemander(plugin: id)
+            }
         } catch let refus as ErreurApprobation {
             avertissement = L("« \(courante.nom) » : \(refus.phrase)")
             return false
@@ -571,6 +753,7 @@ final class ModelePlugins {
     func refuser(_ id: String) async {
         guard let e = entree(id), let empreinte = e.empreinte else { return }
         annulerLecture(id)
+        redemander(plugin: id)
         await ecrire { try self.approbations.refuser(id: id, manifeste: empreinte.manifeste, leEpoch: Int(self.horloge().timeIntervalSince1970)) }
     }
 
@@ -589,7 +772,19 @@ final class ModelePlugins {
     /// Oublie la décision : le plugin redevient « à approuver ».
     func oublier(_ id: String) async {
         annulerLecture(id)
+        redemander(plugin: id)
         await ecrire { try self.approbations.oublier(id: id) }
+    }
+
+    /// Les plugins arrêtés par un retrait de la bibliothèque.
+    var arrets: [String: ArretPlugin] { approbations.arrets() }
+    /// Les empreintes de modules qu'elle a retirées.
+    var modulesRetires: ModulesRetires? { approbations.modulesRetires() }
+
+    /// Arrête les plugins que la bibliothèque retire : lectures, commandes en vol et connexions comprises (`republier`).
+    func appliquer(_ c: ChangementsRetraits) async {
+        guard !c.estVide else { return }
+        await ecrire { try self.approbations.appliquer(c) }
     }
 
     /// Écrit la décision dans le registre (rapide, sur place), PUIS redécouvre hors du fil principal.
@@ -661,7 +856,8 @@ final class ModelePlugins {
         }
         // Un exemplaire neuf n'a aucun jeton au trousseau ; seul le « principal » peut en avoir hérité.
         let verdict = ExemplairePlugin.depuisSaisie(manifeste: m, nom: nom, saisies: saisies, id: identifiant, existants: pris,
-                                                    jetonsPoses: identifiant == nil ? [] : posesDuVirtuel)
+                                                    jetonsPoses: identifiant == nil ? [] : posesDuVirtuel,
+                                                    sites: identifiant == nil ? .aucun : jetons.sitesDesJetons(de: virtuel, manifeste: m))
         guard let e = verdict.exemplaire else { return verdict }
         // Les jetons d'abord : un exemplaire enregistré sans son jeton serait « à régler » alors que la personne l'a donné.
         let poses: [String]
@@ -682,13 +878,97 @@ final class ModelePlugins {
         return verdict
     }
 
+    /// Règle l'exemplaire du parcours d'ajout : retouché s'il existe, créé sinon. Le « principal » y naît SANS nom : la personne ajoute
+    /// un plugin, elle ne nomme pas un exemplaire, et sa carte porte le nom du plugin.
+    ///
+    /// À part d'`ajouterExemplaire`, qui choisit lui-même l'identifiant : une connexion OAuth faite pendant le parcours a déjà rangé
+    /// ses jetons sous celui-ci.
+    @discardableResult
+    func reglerPourLAjout(plugin: String, id: String, saisies: [String: String]) -> VerdictSaisie {
+        let ancien = exemplaires.de(plugin: plugin).first { $0.id == id }
+        if let ancien { return modifierExemplaire(plugin: plugin, id: id, nom: ancien.nomAffiche, garderLeNom: true, saisies: saisies) }
+        guard let m = manifeste(du: plugin), m.schema >= 2 else {
+            return .refuse([RefusSaisie(cle: nil, phrase: L("Ce plugin ne se règle pas : il n'a pas de réglages."))])
+        }
+        let dejaPoses = jetonsPoses(plugin: plugin, id: id)
+        let verdict = ExemplairePlugin.depuisSaisie(manifeste: m, nom: id, saisies: saisies, id: id, existants: [], jetonsPoses: dejaPoses,
+                                                    sites: sitesDesJetons(plugin: plugin, id: id))
+        guard var e = verdict.exemplaire else { return verdict }
+        e.nom = ""
+        let poses: [String]
+        switch poserJetons(manifeste: m, exemplaire: e, saisies: saisies) {
+        case .refuse(let refus): return .refuse(refus)
+        case .poses(let noms): poses = noms
+        }
+        var liste = exemplaires, refus: String?
+        do { try liste.ajouter(e) } catch { refus = error.phrase }
+        if refus == nil, !enregistrer(liste) { refus = avertissementExemplaires ?? L("Écriture impossible.") }
+        if let refus {
+            for nom in poses { jetons.effacer(plugin: plugin, exemplaire: id, nom: nom) }
+            return .refuse([RefusSaisie(cle: nil, phrase: refus)])
+        }
+        Task { await lire([e.cle]) }
+        return .accepte(e)
+    }
+
+    /// « Terminer » n'a pas abouti : l'exemplaire et ses jetons redeviennent ce qu'ils étaient (`ancien` nil : il n'y en avait pas). La clé
+    /// neuve s'efface d'abord, que le fichier s'écrive ou non ; celle d'avant ne revient qu'APRÈS son adresse : à côté de l'adresse neuve,
+    /// elle partirait vers un site pour lequel personne ne l'a donnée. `false` : une clé d'avant manque, elle est à recoller.
+    ///
+    /// À part de `retirerExemplaire`, qui vide le trousseau de l'exemplaire : une connexion faite dans ce parcours sert encore au
+    /// « Terminer » suivant.
+    func reprendreLAjout(plugin: String, id: String, ancien: ExemplairePlugin?, jetons avant: SauvegardeJetons) -> Bool {
+        annulerLecture("\(plugin)#\(id)")
+        let rienAPerdre = avant.effacer()
+        var liste = exemplaires
+        if let ancien { try? liste.remplacer(ancien) } else { liste.retirer(plugin: plugin, id: id) }
+        let revenu = liste == exemplaires || enregistrer(liste)
+        let rendus = revenu ? avant.remettre() : rienAPerdre
+        republier()
+        return rendus
+    }
+
+    /// La lecture d'un ESSAI (« Connecter »). Injectable : un essai de banc ne joint aucun serveur.
+    typealias LecteurEssai = @Sendable (PluginDecouvert, ExemplairePlugin, ApprobationsPlugins, String, JetonsPlugin, TemoinLectures) async
+        -> Result<ReponsePlugin, EchecLecturePlugin>
+    @ObservationIgnored var lecteurEssai: LecteurEssai = { plugin, exemplaire, approbations, home, jetons, temoin in
+        await LecteurPlugin.lireApprouve(plugin, exemplaire: exemplaire, approbations: approbations, home: home, jetons: jetons, temoin: temoin)
+    }
+
+    /// Lit UNE fois le plugin avec ce que la personne vient de taper, par le chemin de toutes les lectures (accord revérifié, mêmes sites,
+    /// même délai, même plafond). Rien n'est gardé : ni les réglages, ni les jetons, ni la réponse. Rend les refus de la saisie, ou ce
+    /// que la lecture a donné et ce que l'app a vu passer.
+    func essayer(plugin: String, id: String, saisies: [String: String]) async
+        -> Result<(resultat: Result<ReponsePlugin, EchecLecturePlugin>, constats: [TemoinLectures.Constat]), RefusDEssai> {
+        guard let entree = entrees.first(where: { $0.pluginId == plugin }), let m = entree.manifeste else {
+            return .failure(RefusDEssai(refus: [RefusSaisie(cle: nil, phrase: L("Ce plugin n'est plus dans ton dossier."))]))
+        }
+        let verdict = verdictPourLAjout(plugin: plugin, id: id, saisies: saisies)
+        guard let candidat = verdict.exemplaire else { return .failure(RefusDEssai(refus: verdict.refus)) }
+        let provisoires = jetons.pourUnEssai(ExemplairePlugin.jetonsSaisis(manifeste: m, saisies: saisies), de: candidat, manifeste: m)
+        let lire = lecteurEssai, registre = approbations, racine = home, decouvert = entree.decouvert, temoin = TemoinLectures()
+        let resultat = await Task.detached { await lire(decouvert, candidat, registre, racine, provisoires, temoin) }.value
+        return .success((resultat, temoin.constats))
+    }
+
+    /// La saisie du parcours est-elle complète ? Rien n'est écrit.
+    func verdictPourLAjout(plugin: String, id: String, saisies: [String: String]) -> VerdictSaisie {
+        guard let m = manifeste(du: plugin) else {
+            return .refuse([RefusSaisie(cle: nil, phrase: L("Ce plugin n'est plus dans ton dossier."))])
+        }
+        return ExemplairePlugin.depuisSaisie(manifeste: m, nom: id, saisies: saisies, id: id, existants: [],
+                                             jetonsPoses: jetonsPoses(plugin: plugin, id: id), sites: sitesDesJetons(plugin: plugin, id: id))
+    }
+
+    struct RefusDEssai: Error, Equatable { let refus: [RefusSaisie] }
+
     /// Pose au trousseau les jetons que le formulaire a reçus. Rend les NOMS posés, ou les refus (le trousseau a refusé :
     /// ceux posés avant lui sont effacés, la personne ressaisit). Aucune phrase ne porte une valeur.
     private func poserJetons(manifeste m: ManifestePlugin, exemplaire e: ExemplairePlugin,
                              saisies: [String: String]) -> PoseDeJetons {
         var poses: [String] = []
         for (nom, valeur) in ExemplairePlugin.jetonsSaisis(manifeste: m, saisies: saisies).sorted(by: { $0.key < $1.key }) {
-            if jetons.poser(valeur, plugin: e.plugin, exemplaire: e.id, nom: nom) {
+            if jetons.poser(valeur, nom: nom, de: e, manifeste: m) {
                 poses.append(nom)
             } else {
                 for deja in poses { jetons.effacer(plugin: e.plugin, exemplaire: e.id, nom: deja) }
@@ -724,7 +1004,7 @@ final class ModelePlugins {
               let entree = entrees.first(where: { $0.pluginId == plugin && $0.exemplaire.id == id }) else { return nil }
         switch entree.approbation {
         case .approuve, .desactive: break
-        case .nonApprouve, .refuse, .suspendu: return nil
+        case .nonApprouve, .refuse, .suspendu, .retire: return nil
         }
         return connexionsExemplaires.connecter(entree.exemplaire, secret: s)
     }
@@ -746,9 +1026,15 @@ final class ModelePlugins {
         return jetons.nomsPoses(de: ExemplairePlugin(plugin: plugin, id: id), manifeste: m)
     }
 
+    /// Pour quels sites les clés posées de cet exemplaire ont été données (le formulaire redemande celle dont l'adresse change).
+    func sitesDesJetons(plugin: String, id: String) -> SitesDesJetons {
+        guard let m = manifeste(du: plugin) else { return .aucun }
+        return jetons.sitesDesJetons(de: ExemplairePlugin(plugin: plugin, id: id), manifeste: m)
+    }
+
     /// Retouche un exemplaire (son nom et ses valeurs ; l'identifiant et la place sur le mur ne bougent pas).
     @discardableResult
-    func modifierExemplaire(plugin: String, id: String, nom: String, saisies: [String: String]) -> VerdictSaisie {
+    func modifierExemplaire(plugin: String, id: String, nom: String, garderLeNom: Bool = false, saisies: [String: String]) -> VerdictSaisie {
         guard let m = manifeste(du: plugin), m.schema >= 2 else {
             return .refuse([RefusSaisie(cle: nil, phrase: L("Ce plugin ne se règle pas : il n'a pas de réglages."))])
         }
@@ -759,13 +1045,29 @@ final class ModelePlugins {
             return .refuse([RefusSaisie(cle: nil, phrase: phrase)])
         }
         let verdict = ExemplairePlugin.depuisSaisie(manifeste: m, nom: nom, saisies: saisies, id: id, existants: [],
-                                                    jetonsPoses: jetonsPoses(plugin: plugin, id: id))
-        guard let e = verdict.exemplaire else { return verdict }
-        // Une saisie vide laisse le jeton posé tel quel ; une saisie le REMPLACE.
-        if case .refuse(let refus) = poserJetons(manifeste: m, exemplaire: e, saisies: saisies) { return .refuse(refus) }
+                                                    jetonsPoses: jetonsPoses(plugin: plugin, id: id),
+                                                    sites: sitesDesJetons(plugin: plugin, id: id))
+        guard var e = verdict.exemplaire else { return verdict }
+        if garderLeNom { e.nom = exemplaires.de(plugin: plugin).first { $0.id == id }?.nom ?? nom }
+        // Une saisie vide laisse le jeton posé tel quel ; une saisie le REMPLACE. Le jeton d'avant revient, avec son site, si la suite échoue :
+        // l'exemplaire garde alors son ancienne adresse, pour laquelle le neuf n'a pas été donné.
+        let avant = jetons.sauvegarder(Array(ExemplairePlugin.jetonsSaisis(manifeste: m, saisies: saisies).keys), plugin: plugin, exemplaire: id)
+        if case .refuse(let refus) = poserJetons(manifeste: m, exemplaire: e, saisies: saisies) {
+            avant.remettre()
+            return .refuse(refus)
+        }
         var liste = exemplaires
-        do { try liste.remplacer(e) } catch { return .refuse([RefusSaisie(cle: nil, phrase: error.phrase)]) }
-        guard enregistrer(liste) else { return .refuse([RefusSaisie(cle: nil, phrase: avertissementExemplaires ?? L("Écriture impossible."))]) }
+        let valeursAvant = exemplaires.de(plugin: plugin).first { $0.id == id }?.valeurs
+        do { try liste.remplacer(e) } catch {
+            avant.remettre()
+            return .refuse([RefusSaisie(cle: nil, phrase: error.phrase)])
+        }
+        guard enregistrer(liste) else {
+            avant.remettre()
+            return .refuse([RefusSaisie(cle: nil, phrase: avertissementExemplaires ?? L("Écriture impossible."))])
+        }
+        // Un autre serveur a peut-être un autre « cover.garage » : ce que la personne avait accepté ne vaut plus pour lui.
+        if valeursAvant != e.valeurs { redemander(exemplaire: e.cle) }
         Task { await lire([e.cle]) }
         return verdict
     }
@@ -781,6 +1083,7 @@ final class ModelePlugins {
         // Effacés APRÈS l'écriture du fichier : si elle échoue, l'exemplaire reste et son jeton aussi.
         let manifesteDuPlugin = manifeste(du: plugin)
         guard enregistrer(liste) else { return false }
+        redemander(exemplaire: "\(plugin)#\(id)")
         // Une autorisation encore ouverte dans le navigateur ne doit plus rien dire de cet exemplaire.
         connexionsExemplaires.oublier(ExemplairePlugin(plugin: plugin, id: id))
         if let m = manifesteDuPlugin {
@@ -807,6 +1110,25 @@ final class ModelePlugins {
         catch { return .failure(error) }
     }
 
+    /// Le même filtre pour une COMMANDE, avec ou sans élément touché. Sans entité (un bouton d'action), c'est
+    /// `autoriserAction`, qui refuse une commande sur l'élément touché. Avec, la commande peut en être une ; l'élément est
+    /// ensuite cherché dans la réponse affichée (`elementAffiche`), et sa famille rejugée à la préparation.
+    private func autoriserCommande(_ commande: String, sur entite: String?, pour id: String) async -> Result<Void, RefusAction> {
+        guard entite != nil else { return await autoriserAction(.commande(id: commande), pour: id).map { _ in } }
+        await decouvrir()
+        guard let e = entree(id), let m = e.manifeste else { return .failure(.pluginNonApprouve) }
+        do { _ = try FiltreActionsPlugin.evaluerGeste(commande: commande, manifeste: m, etat: e.approbation); return .success(()) }
+        catch { return .failure(error) }
+    }
+
+    /// La réponse que CET exemplaire garde montre-t-elle un élément de cette entité, qui cite cette commande ? Sinon l'entité
+    /// ne vient pas d'ici (un autre exemplaire, une réponse remplacée entre le dessin et le toucher) et rien ne part.
+    private func elementAffiche(entite: String, commande: String, dans e: EntreePlugin) -> Bool {
+        e.lecture.reponse?.commandesRiches.contains {
+            ($0.entite?.utf8.elementsEqual(entite.utf8) ?? false) && $0.commandesCitees.contains(commande)
+        } ?? false
+    }
+
     // MARK: Commandes déclarées (V1 §1.3)
 
     /// Ce que devient le toucher d'un bouton de commande.
@@ -817,11 +1139,13 @@ final class ModelePlugins {
         case refusee(RefusAction)
         /// La requête n'est pas partie ou n'a pas abouti : la phrase le dit.
         case echec(EchecCommande)
+        /// La personne n'a pas confirmé : rien n'est parti, et il n'y a rien à lui apprendre.
+        case annulee
 
         /// La phrase à dire sous la carte ; `nil` quand tout s'est bien passé.
         var phrase: String? {
             switch self {
-            case .envoyee: nil
+            case .envoyee, .annulee: nil
             case .refusee(let r): r.phrase
             case .echec(let e): e.phrase
             }
@@ -832,15 +1156,20 @@ final class ModelePlugins {
     /// rejouée après un échec.
     ///
     /// Dans l'ordre : une seule requête en vol par commande et par exemplaire ; le filtre refait À CET INSTANT (état
-    /// d'approbation relu, commande encore déclarée par le manifeste approuvé) ; la requête formée hors du fil principal
+    /// d'approbation relu, commande encore déclarée par le manifeste approuvé) ; la confirmation de la personne si l'app ne
+    /// prouve pas la requête sans danger (`confirmee`) ; la requête formée hors du fil principal
     /// (le trousseau n'y est pas lu) ; envoyée UNE fois ; et, si le serveur a répondu 2xx, le plugin est relu pour que
     /// la carte montre le nouvel état. Un échec, lui, ne relit rien : la carte garde ce qu'elle savait, et le dit.
     ///
     /// `geste` (V1.7) : la valeur brute du geste de la personne pour une commande à valeur (un variateur à 63, un
     /// thermostat à 20,5). C'est l'HÔTE qui la borne et la pose sur la grille du pas (`ExecutionCommandePlugin.preparer`) ;
     /// jamais une valeur de la réponse du plugin.
-    func lancerCommande(id commandeId: String, pour id: String, geste: Double? = nil) async -> VerdictCommande {
-        let cle = "\(id)|\(commandeId)"
+    ///
+    /// `entite` : l'entité de l'élément que la personne a VU et touché (`Seance….entite`), pour une commande qui pilote
+    /// l'élément touché. Elle doit être celle d'un élément que cet exemplaire montre encore : sinon `elementChange`, rien ne part.
+    func lancerCommande(id commandeId: String, pour id: String, geste: Double? = nil, entite: String? = nil) async -> VerdictCommande {
+        let surElement = entree(id)?.manifeste?.commandes.first { $0.id == commandeId }?.surElement ?? false
+        let cle = "\(id)|\(commandeId)|\(surElement ? entite ?? "" : "")"
         guard !commandesEnVol.contains(cle) else { return .echec(.dejaEnCours) }
         commandesEnVol.insert(cle)
         defer { commandesEnVol.remove(cle) }
@@ -848,18 +1177,27 @@ final class ModelePlugins {
         // l'un ou l'autre des filtres ou pendant l'attente de la préparation, est vue au moment d'envoyer.
         let ecrituresAvant = ecrituresRegistre
 
-        switch await autoriserAction(.commande(id: commandeId), pour: id) {
+        switch await autoriserCommande(commandeId, sur: entite, pour: id) {
         case .failure(let refus): return .refusee(refus)
         case .success: break
         }
         guard let e = entree(id), let m = e.manifeste, let c = m.commandes.first(where: { $0.id == commandeId }) else {
             return .echec(.inconnue(commandeId))
         }
+        if c.surElement, let entite, !elementAffiche(entite: entite, commande: commandeId, dans: e) { return .echec(.elementChange) }
+
+        // AVANT la préparation (le trousseau n'est pas lu pour une question restée sans réponse), et avant le second filtre : ce
+        // qui change pendant que la personne réfléchit (plugin suspendu, appareil retiré, réglage retouché) arrête tout, plus bas.
+        switch await confirmee(c, manifeste: m, entree: e, geste: geste, entite: entite) {
+        case .success(true): break
+        case .success(false): return .annulee
+        case .failure(let echec): return .echec(echec)
+        }
 
         // Hors du fil principal (trousseau) ; le jeton d'une connexion OAuth (V2 §2.4f) est rafraîchi juste avant, s'il le faut.
         let exemplaire = e.exemplaire, trousseau = jetons, preparer = preparateurCommande
         let requete = await Task.detached {
-            await preparer(c, m, exemplaire, trousseau, geste)
+            await preparer(c, m, exemplaire, trousseau, geste, entite)
         }.value
         switch requete {
         case .failure(let echec): return .echec(echec)
@@ -868,9 +1206,13 @@ final class ModelePlugins {
             // le plugin, le retirer, ou un autre manifeste a pu remplacer celui qui a formé la requête. Le filtre est donc
             // refait JUSTE AVANT l'envoi, et la requête ne part que si le manifeste et l'exemplaire sont restés ceux qui
             // l'ont formée (revue Codex du 25/11/2026 : elle partait sur la foi du premier verdict).
-            if case .failure(let refus) = await autoriserAction(.commande(id: commandeId), pour: id) { return .refusee(refus) }
+            if case .failure(let refus) = await autoriserCommande(commandeId, sur: entite, pour: id) { return .refusee(refus) }
             guard let maintenant = entree(id), maintenant.manifeste == m, maintenant.exemplaire == exemplaire else {
                 return .refusee(.pluginNonApprouve)
+            }
+            // L'élément aussi : une relecture arrivée pendant l'attente a pu le retirer ou lui donner une autre entité.
+            if c.surElement, let entite, !elementAffiche(entite: entite, commande: commandeId, dans: maintenant) {
+                return .echec(.elementChange)
             }
             // Le registre a été écrit pendant la préparation : le filtre ci-dessus a pu lire l'état publié d'AVANT cette
             // écriture (son examen n'est pas encore revenu). La décision de la personne est la plus récente : rien ne part.
@@ -883,6 +1225,87 @@ final class ModelePlugins {
                 // relecture, ~2 s plus tard, corrige la première.
                 programmerSecondeRelecture(de: id)
                 return .envoyee
+            }
+        }
+    }
+
+    // MARK: La confirmation imposée (`ConfirmationHote`)
+
+    /// La personne accepte-t-elle que CETTE requête parte ? Vrai sans rien demander si l'app la prouve sans danger, ou si c'est un geste
+    /// pour lequel elle a dit « ne plus demander ». Jugé sur la requête remplie, jamais sur ce que le plugin en dit.
+    private func confirmee(_ c: CommandePlugin, manifeste m: ManifestePlugin, entree e: EntreePlugin, geste: Double?,
+                           entite: String?) async -> Result<Bool, EchecCommande> {
+        let apercu: ApercuCommande
+        switch ExecutionCommandePlugin.apercu(c, manifeste: m, exemplaire: e.exemplaire, geste: geste, entite: entite) {
+        case .success(let a): apercu = a
+        case .failure(let echec): return .failure(echec)
+        }
+        guard let cible = CibleSensible.juger(apercu, entite: entite) else { return .success(true) }
+        if let retenue = cible.retenue, sansQuestion[e.id]?.contains(retenue) == true { return .success(true) }
+        guard confirmation == nil else { return .failure(.confirmationEnCours) }
+
+        numeroConfirmation += 1
+        let numero = numeroConfirmation
+        // Le nom que le plugin donne à l'élément touché, seulement si c'est bien LUI que la requête vise.
+        let nom = cible.entites == [entite] ? e.lecture.reponse?.commandesRiches.first { $0.entite == entite }?.libelle : nil
+        let echeance = Task { [weak self, delaiConfirmation] in
+            try? await Task.sleep(for: delaiConfirmation)
+            if !Task.isCancelled { self?.repondre(numero, accord: false) }
+        }
+        defer { echeance.cancel() }
+        let reponse = await withCheckedContinuation { k in
+            reponseAttendue = k
+            confirmationPosee = .now
+            confirmation = DemandeConfirmation(id: numero, cible: cible, commande: c, nom: nom, plugin: e.nomComplet)
+        }
+        // Pendant la question, la personne a pu changer de serveur ou retirer son accord : son oui valait pour celui d'avant.
+        if reponse.accord, reponse.nePlusDemander, let retenue = cible.retenue,
+           let maintenant = entree(e.id), maintenant.exemplaire == e.exemplaire, maintenant.approbation == .approuve {
+            var s = sansQuestion
+            s[e.id, default: []].insert(retenue)
+            retenir(s)
+        }
+        return .success(reponse.accord)
+    }
+
+    /// La réponse de la personne à la confirmation `id`. Une réponse à une question déjà close ne fait rien, et un oui trop rapide non
+    /// plus : la question reste là, à lire.
+    func repondre(_ id: Int, accord: Bool, nePlusDemander: Bool = false) {
+        guard confirmation?.id == id, let k = reponseAttendue, !accord || .now - confirmationPosee >= delaiAvantOui else { return }
+        confirmation = nil
+        reponseAttendue = nil
+        k.resume(returning: (accord, nePlusDemander))
+    }
+
+    /// L'hôte demandera-t-il confirmation pour cette commande sur cet élément ? Le « Confirmer ? » que le plugin écrit dans sa
+    /// réponse serait alors une seconde question pour le même geste.
+    func demandera(_ commandeId: String, pour id: String, entite: String?) -> Bool {
+        guard let e = entree(id), let m = e.manifeste, let c = m.commandes.first(where: { $0.id == commandeId }), c.parametre == nil,
+              case .success(let a) = ExecutionCommandePlugin.apercu(c, manifeste: m, exemplaire: e.exemplaire, entite: entite),
+              let cible = CibleSensible.juger(a, entite: entite) else { return false }
+        return cible.retenue.map { sansQuestion[e.id]?.contains($0) != true } ?? true
+    }
+
+    /// Redemander pour ce geste (la fiche du plugin).
+    func redemander(exemplaire cle: String, geste: GesteRetenu) {
+        var s = sansQuestion
+        s[cle]?.remove(geste)
+        retenir(s)
+    }
+
+    private func redemander(exemplaire cle: String) { retenir(sansQuestion.filter { $0.key != cle }) }
+    private func redemander(plugin: String) { retenir(sansQuestion.filter { !$0.key.hasPrefix("\(plugin)#") }) }
+
+    /// Écrit la liste. Une question de MOINS ne vaut qu'une fois écrite ; un retrait vaut tout de suite, écrit ou non.
+    private func retenir(_ neuve: [String: Set<GesteRetenu>]) {
+        let nette = neuve.filter { !$0.value.isEmpty }
+        guard nette != sansQuestion else { return }
+        do { try magasinConfirmations.ecrire(nette); sansQuestion = nette }
+        catch {
+            avertissement = L("Tes choix de confirmation n'ont pas pu être enregistrés : \(error.localizedDescription)")
+            for cle in Array(sansQuestion.keys) {
+                let reste = sansQuestion[cle, default: []].intersection(nette[cle] ?? [])
+                sansQuestion[cle] = reste.isEmpty ? nil : reste
             }
         }
     }
@@ -1083,10 +1506,11 @@ final class ModelePlugins {
         etat.charger(memoire: magasinCouleurs.lire(instance: id))
         let magasin = magasinCouleurs, file = fileEcritureCouleurs
         etat.surMemoire = { memoire in file.async { magasin.ecrire(instance: id, memoire) } }
-        let envoyeur = EnvoyeurMaison(etat: etat) { [weak self] commande, geste in
+        let envoyeur = EnvoyeurMaison(etat: etat) { [weak self] commande, geste, entite in
             guard let self else { return .echec(.inconnue(commande)) }
-            return await self.lancerCommande(id: commande, pour: id, geste: geste)
+            return await self.lancerCommande(id: commande, pour: id, geste: geste, entite: entite)
         }
+        envoyeur.lHoteDemandera = { [weak self] commande, entite in self?.demandera(commande, pour: id, entite: entite) ?? false }
         maisons[id] = (etat, envoyeur)
         return (etat, envoyeur)
     }

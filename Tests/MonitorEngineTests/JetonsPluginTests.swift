@@ -359,7 +359,7 @@ struct RequeteJetonPluginTests {
         let p = try installer(serveur, hotes: "adresse:serveur", reglages: reglages, url: "http://{reglage.serveur}/ok"); defer { p.nettoyer() }
         try p.approuver()
         let salon = ExemplairePlugin(plugin: "maison", id: "salon", nom: "Salon", valeurs: ["serveur": .texte("127.0.0.1:\(serveur.port)")])
-        #expect(j.poser(JETON, plugin: "maison", exemplaire: "salon", nom: "jeton"))
+        #expect(j.poser(JETON, nom: "jeton", de: salon, manifeste: try #require(p.decouvert.manifeste)))
         guard case .success = await lire(p, j, exemplaire: salon) else { Issue.record("le salon aurait dû être lu"); return }
         #expect(serveur.entetesRecus.last?["authorization"] == "Bearer \(JETON)")
 
@@ -367,7 +367,7 @@ struct RequeteJetonPluginTests {
         let fixe = try installer(serveur, hotes: "adresse:serveur", reglages: reglages); defer { fixe.nettoyer() }
         try fixe.approuver()
         let cave = ExemplairePlugin(plugin: "maison", id: "cave", nom: "Cave", valeurs: ["serveur": .texte("nas.local:8123")])
-        #expect(j.poser(JETON, plugin: "maison", exemplaire: "cave", nom: "jeton"))
+        #expect(j.poser(JETON, nom: "jeton", de: cave, manifeste: try #require(fixe.decouvert.manifeste)))
         let avant = serveur.requetes
         let r = await lire(fixe, j, exemplaire: cave)
         guard case .failure(.nonLancable(let phrase)) = r else { Issue.record("attendu nonLancable, obtenu \(r)"); return }
@@ -489,7 +489,7 @@ struct AucuneSortiePluginTests {
         if case .donnees(let d) = e.entreeExec(manifeste: m) { sorties.append(String(decoding: d, as: UTF8.self)) }
         // Toutes les phrases d'échec : la valeur est au trousseau, aucune ne la porte.
         let echecs: [EchecJeton] = [.jetonAPoser("Jeton maison"), .jetonIllisible("Jeton maison"),
-                                    .jetonHorsSite("Jeton maison", "evil.example:443"), .enteteIllisible("Authorization"), .adresseIllisible]
+                                    .jetonHorsSite("Jeton maison", "evil.example:443"), .jetonAutreAdresse("Jeton maison"), .enteteIllisible("Authorization"), .adresseIllisible]
         sorties += echecs.map(\.phrase)
         // Les en-têtes remplis ne sont rendus qu'à la requête ; une adresse refusée ne les produit pas.
         if case .failure(let echec) = j.entetes(manifeste: m, exemplaire: e, adresse: "https://evil.example/api") { sorties.append(echec.phrase) }

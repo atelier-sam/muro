@@ -22,7 +22,7 @@ use crate::protocole::{Entree, Sortie};
 use crate::rendu::{self, Abandon, EchecHttp, FinRendu, Rendu, ReponseHttp, Reseau};
 
 /// Le nom du moteur, annoncé dans la ligne `pret`.
-pub const MOTEUR: &str = "wasmtime 51.0.0 (pulley64)";
+pub const MOTEUR: &str = "wasmtime 51.0.2 (pulley64)";
 
 /// L'intervalle auquel un rendu qui attend une lecture regarde s'il a été annulé.
 const VEILLE: Duration = Duration::from_millis(50);

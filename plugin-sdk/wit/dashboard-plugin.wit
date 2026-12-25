@@ -71,6 +71,10 @@ interface hote {
     /// L'application remplit leurs valeurs (un jeton compris) APRÈS avoir jugé le site, et seulement si chaque jeton
     /// cité a le droit de partir vers ce site.
     ///
+    /// Une adresse RÉSERVÉE, `lecture:<id>` (et `entetes` vide), demande une lecture que le manifeste déclare (`lectures`) :
+    /// méthode, adresse, en-têtes et corps fixe y sont écrits, le plugin n'en choisit que l'identifiant. C'est la seule façon
+    /// de lire par `POST`. Elle compte comme toute autre lecture.
+    ///
     /// Un jeton ne revient jamais au plugin : une adresse qui en contient un (telle quelle ou encodée pour cent) est
     /// refusée sans être envoyée (`echec-http.refusee`), et la réponse d'une lecture en est débarrassée avant de lui
     /// parvenir (voir `reponse-http`).

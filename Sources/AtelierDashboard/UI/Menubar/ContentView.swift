@@ -185,6 +185,11 @@ private struct FooterView: View {
                     } label: {
                         Label(L("Arranger le mur"), systemImage: "square.grid.2x2")
                     }
+                    Button {
+                        FenetrePartage.ouvrir()
+                    } label: {
+                        Label(L("Partager mon mur…"), systemImage: "square.and.arrow.up")
+                    }
                     // #72 A6 (L1) : l'accueil, aussi d'ici (le mur reste composé : rien ne se rouvre seul au lancement suivant).
                     Button {
                         FenetreAccueil.montrer(settings: settings)

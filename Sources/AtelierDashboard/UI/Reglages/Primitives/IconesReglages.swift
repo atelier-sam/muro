@@ -9,7 +9,7 @@ import AppKit
 // ou accent sur l'entrée choisie). `currentColor` du SVG est remplacé par du noir, que l'image modèle remplace à son tour.
 
 public enum IconeReglage: String, CaseIterable, Sendable {
-    case general, apparence, disposition, plugins, connexions, notifications, avance
+    case general, apparence, disposition, plugins, connexions, notifications, avance, licence, aide
     case musique, services, raccourcis, autorisations, cookies
     /// Le lieu de la météo (P3) : une épingle, même trait que la planche.
     case meteo
@@ -31,6 +31,10 @@ public enum IconeReglage: String, CaseIterable, Sendable {
             return #"<path d="M4 11V7.2a4 4 0 0 1 8 0V11l1.2 1.4H2.8L4 11ZM6.6 14a1.6 1.6 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>"#
         case .avance:
             return #"<path d="M3 4h6M12 4h1M3 8h1M7 8h6M3 12h6M12 12h1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10.5" cy="4" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="8" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10.5" cy="12" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>"#
+        case .licence:
+            return #"<circle cx="5.2" cy="10.8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7.5 8.5 13.4 2.6M11 5l2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#
+        case .aide:
+            return #"<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 6.2a1.8 1.8 0 1 1 2.7 1.6c-.6.3-.9.7-.9 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.3" r=".9" fill="currentColor"/>"#
         case .musique:
             return #"<path d="M6 12.2V3l7-1.2v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="4.2" cy="12.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="11.2" cy="10.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>"#
         case .services:

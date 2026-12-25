@@ -2,7 +2,7 @@ import SwiftUI
 import MonitorEngine
 
 // Racine : héberge les scènes et orchestre leurs transitions.
-// - briefing au lancement (réveil) → bascule auto vers le carrousel (fondu)
+// - briefing au lancement (réveil) → le carrousel : l'heure voyage, les cartes montent (`OuvertureDuMur`)
 // - pages du carrousel : GLISSEMENT (`PagedDashboard`) ; il n'y a plus de morph du bloc musique entre Ambient et
 //   Dashboard (les pages restent vivantes côte à côte, rien ne vole d'une page à l'autre)
 // - carte plein cadre : elle grandit depuis le CADRE de sa source et y revient en se refermant (chantier « Animations
@@ -46,6 +46,10 @@ struct RootView: View {
     /// toutes les fenêtres du mur, chaque jeton rangé sous l'identité de CETTE fenêtre (R6).
     private var porteArrangement: PorteArrangementMur { .partage }
     @State private var idFenetre = UUID()
+    /// L'ouverture : le réveil, puis l'heure qui voyage. Une fois par montage du mur, jamais au retour de veille de l'écran.
+    @State private var ouverture = OuvertureDuMur()
+    /// La page demandée avant le lancement (`PageAuLancement`) : l'ouverture se pose directement sur elle.
+    @State private var pageDemandee: DashPage?
     @Namespace private var ns
 
     /// Une ouverture du mode « arranger » : son identité force une session neuve à chaque ouverture.
@@ -71,17 +75,17 @@ struct RootView: View {
     private var effectiveTheme: Theme { settings.theme(hour: Calendar.current.component(.hour, from: Date())) }
     private var p: Palette { effectiveTheme.palette }
 
-    // Canvas de design = résolution NATIVE de la Wokyis (960×540). Sur la dalle,
-    // scale=1 (rendu plein format) ; sur un écran plus grand, ça grossit. Fini le
-    // 1280 réduit à 0,75 qui faisait tout petit.
-    // Canvas = résolution PHYSIQUE de la dalle Wokyis → scale 1.0 (pas d'indirection
-    // de zoom). Les tailles sont en points réels ; la typo est calibrée pour 40 cm.
-    private let canvas = CGSize(width: 960, height: 540)
+    /// L'essai est terminé et aucune licence n'est active. Toujours faux pour un produit qui ne se vend pas.
+    private var murArrete: Bool { ModeleLicence.partage?.murArrete ?? false }
+
+    // Le canevas prend la FORME de la fenêtre (`PlanCanevas`) : 960 × 540 sur un écran 16:9, plus large ou plus haut ailleurs,
+    // avec plus de cartes. Il est ensuite agrandi pour la remplir : aucune bande vide, quel que soit l'écran.
 
     // Fond du CADRE (letterbox + fenêtre). En lecture, l'Ambient peint un fond assorti
     // à la pochette (souvent sombre) → le cadre doit l'assortir, sinon bordures claires
     // autour du sombre (le bug « bordures blanches » : day.bg crème derrière l'Ambient).
     private var frameBG: Color {
+        if murArrete { return p.bg }
         // La même condition que le glow de l'Ambient (`AmbientScene.glowing`) : le cadre reste assorti en pause.
         if PlanDecorMusical.fondPochette(sceneMusicale.scene.phase, choregraphie, couleurs: !model.coverColors.isEmpty) {
             return p.legibleOver(model.coverColors, dark: model.coverDark).bg
@@ -100,14 +104,25 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let scale = min(geo.size.width / canvas.width, geo.size.height / canvas.height)
+            let plan = PlanCanevas.pour(geo.size)
+            let canvas = plan.canevas
+            let scale = plan.echelle(dans: geo.size)
             ZStack {
                 frameBG.ignoresSafeArea()
                 ZStack {
-                    scenes.murSousLaCarte(morph)
+                    MurSelonLicence(p: p, licence: .partage, page: { mur.affichage(plan).premiere }) { scenes(plan) }
+                        .murSousLaCarte(morph)
                         // Pendant le mode « arranger », le mur d'en dessous ne reçoit plus rien : le toucher qui a ouvert le mode
                         // (appui long) est abandonné par ses gestes au lieu d'ouvrir une carte ou de poser un scrub.
                         .allowsHitTesting(arrangement == nil)
+                    // Sur un écran très large la carte ouverte prend la partie 16:9 de gauche, les autres glissent à droite.
+                    if plan.doublePanneau, let ouverte = presentation.affichee {
+                        let gauche = WidgetRef(carte: ouverte.kind)
+                        PanneauCarteOuverte(p: p, d: displayDesUnites, ecran: plan, page: mur.panneau(plan, sans: gauche),
+                                            gauche: gauche, ouvert: presentation.carteVoulue, registre: registre,
+                                            modules: modulesDuMur, onControl: { model.control($0) }, onOpen: ouvrirTuile,
+                                            goal: settings.monthlyGoal)
+                    }
                     // La carte reste montée pendant sa fermeture, le temps que le morph la ramène à sa source.
                     CarteMorphee(presentation: presentation, morph: morph) { ouverte in
                         let plugin = habillageCartePlugin(ouverte.kind)
@@ -122,6 +137,7 @@ struct RootView: View {
                         // La carte n'est dans aucune page du carrousel : elle ne reçoit donc pas l'état de présence qu'il
                         // pose. App occultée, ses horloges (compteurs d'une relance, âge d'un relevé) s'arrêtent.
                         .environment(\.animationsVivantes, presence.visible)
+                        .enPanneauGauche(plan)
                     }
                     // Le mode « arranger » (#72) couvre tout le canevas : le mur rangé, son bac, « Terminé ». Il se fond sur le
                     // mur (mêmes cartes aux mêmes places sur la page 1) : aucun élément ne vole d'une couche à l'autre.
@@ -131,11 +147,18 @@ struct RootView: View {
                             if mur.enModeRangement {
                                 ArrangerRangementVue(p: p, d: displayDesUnites, modules: modulesDuMur, mur: mur,
                                                      pluginsADire: plugins.ontADire(), choisie: a.choisie,
-                                                     onTermine: fermerArrangement)
+                                                     onTermine: fermerArrangement, taille: canvas, ecran: plan)
                             } else {
                                 ArrangerMurVue(p: p, d: displayDesUnites, modules: modulesDuMur, mur: mur, choisie: a.choisie,
-                                               versCanevas: { [morph] in PlanAppuiLong.pointDansLeCanevas($0, canevas: morph.cadreCanevas) },
+                                               versCanevas: { [morph] in
+                                                   PlanAppuiLong.pointDansLeCanevas($0, canevas: PlanAppuiLong.cadreEditeur(dans: morph.cadreCanevas))
+                                               },
                                                onTermine: fermerArrangement)
+                                    // Il édite les cases de `mur.json`, qui sont celles de la référence : jamais celles, en plus,
+                                    // d'un écran plus grand. Il garde donc la forme de la référence, centré sur son fond.
+                                    .scaleEffect(PlanCanevas.reference.echelle(dans: canvas))
+                                    .frame(width: canvas.width, height: canvas.height)
+                                    .background(p.bg)
                             }
                         }
                             .id(a.id)
@@ -150,18 +173,22 @@ struct RootView: View {
                 .environment(\.choregraphieMusique, choregraphie)
                 // L'accueil ouvert sur l'écran du Mac (#72, A6) : un mur sans carte dit où regarder (`MurSansCarte`).
                 .environment(\.accueilOuvert, EtatAccueil.partage.ouvert)
+                .environment(\.planCanevas, plan)
+                .environment(\.zoomDuCanevas, scale)
                 .coordinateSpace(name: "canvas")   // repère stable pour mesurer les cartes
                 .frame(width: canvas.width, height: canvas.height)
                 .scaleEffect(scale)
                 .frame(width: geo.size.width, height: geo.size.height)
-                .mesureCanevas(pour: morph)        // où le canevas tombe dans la fenêtre : MESURÉ, jamais déduit
+                .mesureCanevas(pour: morph, canevas: canvas, registre: registre)   // où le canevas tombe dans la fenêtre : MESURÉ, jamais déduit
                 // Au-dessus du canevas et HORS de sa mise à l'échelle : la vue web d'un écran distant (`PleinCadreNatif`).
                 // Carte fermée ou en train de se fermer, elle quitte l'arbre : ce qu'elle tenait est détruit.
-                CouchePleinCadre(modele: pleinCadre, echelle: scale,
+                CouchePleinCadre(modele: pleinCadre, echelle: scale, canevas: canvas,
                                  visible: presentation.phase == .ouverte && arrangement == nil)
             }
+            .onChange(of: plan, initial: true) { _, nouveau in mur.ecran = nouveau }
         }
-        .frame(minWidth: 640, minHeight: 360)
+        // Assez petit pour un écran en hauteur de 480 points de large.
+        .frame(minWidth: 320, minHeight: 320)
         .background(frameBG)
         .hoteDuMorph(morph, registre: registre)   // la fenêtre que le morph photographie ; le registre des sources
         // Bascule clair↔sombre EN DOUCEUR : toutes les couleurs de palette s'interpolent
@@ -171,17 +198,19 @@ struct RootView: View {
         // Échap ferme. Retiré tant qu'une vue web est là : Échap part alors dans l'écran distant.
         .background { if !pleinCadre.ouvert { Button("", action: closeDetail).keyboardShortcut(.cancelAction).opacity(0) } }
         .contentShape(Rectangle())
-        .onTapGesture { dismissBriefing() }
+        .onTapGesture { dismissBriefing(dUnCoup: true) }
         .task { await runBriefingThenSettle() }
         .task {
             // La règle du lecteur (R5) posée AVANT le premier `refresh()`, qui remplit le lecteur une fois : jamais un Apple Event
             // vers Spotify avant un choix.
-            model.lecteurPermis = { [mur] in Self.lecteurPermis(mur) }
+            model.lecteurPermis = { [mur] in !(ModeleLicence.partage?.murArrete ?? false) && Self.lecteurPermis(mur) }
             await refreshLoop()
         }
         .task { await nowPlayingLoop() }
         .task { await battementAlertes() }
         .task { await plugins.boucle() }
+        // La question avant une serrure ou un ouvrant : posée par le modèle, quel que soit le geste, donc montrée ici.
+        .background(ConfirmationHoteVue(modele: plugins))
         // V5 : le catalogue des plugins, lu une fois par jour au plus (rien ne part tant qu'il n'est pas publié). Il ne fait que
         // LIRE : une mise à jour est proposée dans la galerie, jamais faite seule. Jamais sur un banc de captures.
         .task { guard !ModeBanc.actif else { return }; await ModeleCatalogue.partage.boucleQuotidienne() }
@@ -199,6 +228,7 @@ struct RootView: View {
             modele.publierMusique = { lecture, identite in plugins.poserMusique(lecture, identite: identite) }
             plugins.commanderMusique = { [weak modele] geste in modele?.commanderDepuisPlugin(geste) ?? false }
             declarerAuMur()                                     // les plugins déjà approuvés ont leur place dès le premier dessin
+            FenetrePartage.brancher(modele: model, reglages: settings)
             if settings.keepDisplayAwake && !ModeBanc.actif { keepAwake.start() } // kiosque (jamais pour un banc)
             RegistreUnites.modeles.forEach { $0.demarrer() }   // les boucles des unités (tuile Agents : toutes les 10 s)
         }
@@ -209,6 +239,10 @@ struct RootView: View {
         .onChange(of: settings.keepDisplayAwake) { _, on in on && !ModeBanc.actif ? keepAwake.start() : keepAwake.stop() }
         // « Réduire les animations » basculé pendant qu'une carte s'ouvre ou se ferme : elle finit en fondu court.
         .onChange(of: mouvementReduit) { _, reduit in presentation.reduitChange(reduit) }
+        .onChange(of: murArrete, initial: true) { _, arrete in
+            guard arrete else { return }
+            presentation.fermetureDure(); fermerArrangement(); dismissBriefing()
+        }
         // « Arranger le mur » d'un menu (#72) : servi ici, et une demande faite mur fermé l'attendait.
         .onReceive(NotificationCenter.default.publisher(for: .arrangerLeMurDemande)) { _ in
             if DemandeArrangement.prendre() { ouvrirArrangement(choisie: nil) }
@@ -219,6 +253,7 @@ struct RootView: View {
         .onDisappear {
             // Ses jetons seulement (R6) : une autre fenêtre du mur qui arrange garde son gel et ses lampes coupées.
             porteArrangement.fermerFenetre(idFenetre)
+            ouverture.quitter(auMur: model.mode == .paged)
             keepAwake.stop(); model.audioTap.stop(); RegistreUnites.modeles.forEach { $0.arreter() }
         }
     }
@@ -228,17 +263,14 @@ struct RootView: View {
     // Chaque geste a sa porte ailleurs : Réglages au popover de la barre des menus et ⌘, ; plein écran
     // par ⌃⌘F, et hors de la dalle par le bouton vert (WindowConfigurator les remontre).
 
-    @ViewBuilder private var scenes: some View {
-        switch model.mode {
-        case .briefing:
-            BriefingScene(p: p, d: model.display, agenda: model.agenda,
-                          servicesConfirmes: model.servicesConfirmes, meteo: model.meteoLue,
-                          aveugle: model.monitorBlind, perime: model.feedStale,
-                          fini: { dismissBriefing() })
-                .apparition(.fondu)
-        case .paged:
+    private func scenes(_ plan: PlanCanevas) -> some View {
+        // Au tout premier dessin l'horloge du modèle n'est pas encore lue : l'heure de l'ouverture n'attend pas.
+        var d = model.display
+        if d.clock.isEmpty { (d.clock, d.dayLabel) = AppModel.heureEtJour(Date()) }
+        let affiche = d
+        return OuvertureVue(ouverture: ouverture, heure: affiche.clock, fond: p.bg, auMur: model.mode == .paged) {
             PagedDashboard(p: p, d: displayDesUnites, ns: ns, pages: pages,
-                           initial: initialPage, autoTarget: initialPage,
+                           initial: pageDemandee ?? initialPage, autoTarget: initialPage,
                            coverColors: model.coverColors, coverDark: model.coverDark,
                            dynamism: settings.glowDynamism,
                            levels: { [model] in model.audioTap.levels },
@@ -251,6 +283,10 @@ struct RootView: View {
                            showLyrics: settings.showLyrics,
                            parolesEnAttente: model.parolesEnAttente,
                            onToggleLyrics: { settings.showLyrics.toggle() },
+                           questionParoles: settings.parolesAChoisir ? QuestionParoles { [model, settings] oui in
+                               settings.repondreAuxParoles(oui)
+                               if oui { model.chercherLesParolesMaintenant() }
+                           } : nil,
                            lyricsOffset: settings.lyricsOffset,
                            onNudgeLyrics: { settings.lyricsOffset = min(8, max(-8, settings.lyricsOffset + $0)) },
                            detailOpen: presentation.carteVoulue,
@@ -260,6 +296,7 @@ struct RootView: View {
                            // Pendant le mode « arranger » : le RANGEMENT, sans les échanges des alertes (ils reprennent en sortant).
                            // Mur par priorité : la page COMPOSÉE, toujours (le rangement n'a pas de cases à montrer).
                            disposition: arrangement != nil && !mur.enModeRangement ? mur.disposition : mur.resultat.disposition,
+                           affichage: mur.affichage(plan, sansAlertes: arrangement != nil),
                            raccourcis: raccourcis.pourAffichage,
                            onPage: ouvrirPage,
                            onCarteRaccourcis: { presentation.ouvrir(SourceCarte(kind: .raccourcis, origine: $0)) },
@@ -273,7 +310,11 @@ struct RootView: View {
                            onFermerArrangement: fermerArrangement)
                 // Le gabarit de musique de chaque surface (V1.7 étape 4) : celui du Dashboard tant qu'aucun n'est choisi.
                 .environment(\.gabaritMusique, settings.resolutionGabarit)
-                .apparition(.fondu)
+        } reveil: {
+            BriefingScene(p: p, d: affiche, agenda: model.agenda,
+                          servicesConfirmes: model.servicesConfirmes, meteo: model.meteoLue,
+                          aveugle: model.monitorBlind, perime: model.feedStale,
+                          fini: { dismissBriefing() })
         }
     }
 
@@ -326,7 +367,7 @@ struct RootView: View {
             // Idem quand les sondes sont SUSPECTES (toute la flotte « tombe »). Un défaut de sonde, lui, ne
             // coupe rien : ses services sont nommés par le moteur et déjà « non vérifiables », donc pas un
             // incident ; un vrai « en panne » à côté reste notifié (cf `incidentsNotifiables`).
-            if settings.notifyIncidents, model.incidentsNotifiables,
+            if settings.notifyIncidents, !murArrete, model.incidentsNotifiables,
                let inc = model.display.incident, inc.name != lastNotified {
                 Notifier.incident(inc.name); lastNotified = inc.name
             } else if model.display.incident == nil {
@@ -341,7 +382,7 @@ struct RootView: View {
         let retirees = UnitesDuMur.retirees(ajoutees: settings.unitesAjoutees)
         mur.declarer(unitesRetirees: retirees)
         mur.declarer(plugins: plugins.declarations(maisonAjoutee: !UnitesDuMur.maisonRetiree(retirees)),
-                     versions: plugins.versionsInstallees)
+                     versions: plugins.versionsInstallees, plafonds: plugins.plafonds)
     }
 
     /// Veille de `refreshLoop` quand l'app est occultée.
@@ -398,18 +439,39 @@ struct RootView: View {
     static let filetBriefing: Double = BriefingPlan.dureeMaximale + 3
 
     private func runBriefingThenSettle() async {
+        ouverture.ecouterLesGestes { dismissBriefing(dUnCoup: true) }
+        await ouverture.attendreLaFenetre()
+        guard !Task.isCancelled else { return }   // la vue a quitté sa fenêtre : sa remplaçante rejoue l'ouverture
+        ouverture.lever()
         try? await Task.sleep(for: .seconds(Self.filetBriefing))
         guard !Task.isCancelled else { return }
         dismissBriefing()
-        // Une page demandée AVANT le lancement (`PageAuLancement`), une fois le mur en place. Jamais sur un banc de captures.
-        if !ModeBanc.actif, let page = PageAuLancement.prendre() {
-            ouvrirPage(page, origine: OrigineCarte(id: .uneCarte, point: CGPoint(x: canvas.width / 2, y: canvas.height / 2)))
-        }
     }
 
-    private func dismissBriefing() {
-        guard model.mode == .briefing else { return }
-        Mouvement.changer(.fondu) { model.mode = .paged }
+    /// Le réveil laisse place au mur : l'heure voyage, les cartes montent. `dUnCoup` : un geste, tout se pose aussitôt.
+    private func dismissBriefing(dUnCoup: Bool = false) {
+        guard model.mode == .briefing else {
+            if dUnCoup { ouverture.finir() }
+            return
+        }
+        // Une page demandée AVANT le lancement (`PageAuLancement`) : l'ouverture se pose sur elle. Une carte, elle, s'ouvre
+        // une fois le mur en place. Jamais sur un banc de captures.
+        let demandee = ModeBanc.actif ? nil : PageAuLancement.prendre()
+        if let demandee, case .page(let page) = demandee.destination, pages.contains(page) {
+            demandee.preparer()
+            pageDemandee = page
+        }
+        // Le mur est monté d'un coup SOUS le réveil : c'est l'ouverture qui anime, jamais un fondu de la page entière.
+        ouverture.partir(vers: pageDemandee ?? initialPage, reduit: mouvementReduit)
+        if dUnCoup { ouverture.finir() }
+        model.mode = .paged
+        if let demandee, pageDemandee == nil {
+            Task {
+                try? await Task.sleep(for: .seconds(dUnCoup ? 0 : OuvertureDuMur.duree))
+                let canevas = mur.ecran.canevas
+                ouvrirPage(demandee, origine: OrigineCarte(id: .uneCarte, point: CGPoint(x: canevas.width / 2, y: canevas.height / 2)))
+            }
+        }
     }
 
     /// RETOUR (Échap, ⌘←, bouton latéral, glissé horizontal, bouton « Retour ») : remonte d'UN niveau.
@@ -429,9 +491,9 @@ struct RootView: View {
     /// Ouvre le mode : une carte ouverte se ferme (fermeture dure), le briefing cède, le carrousel se range sur le Dashboard
     /// (`PagedDashboard`, `arrangement`). Rouvrir pendant le mode ne fait rien.
     private func ouvrirArrangement(choisie: WidgetRef?) {
-        guard arrangement == nil else { return }
+        guard arrangement == nil, !murArrete else { return }
         presentation.fermetureDure()
-        dismissBriefing()
+        dismissBriefing(dUnCoup: true)
         mur.effacerRefus()
         Mouvement.changer(.fondu) { arrangement = Arrangement(choisie: choisie) }
     }
@@ -448,14 +510,16 @@ struct RootView: View {
     private func appuiLong(_ appui: AppuiSurLeMur) -> Bool {
         guard arrangement == nil, !presentation.carteVoulue,
               let pm = PlanAppuiLong.pageDuRangement(appui.page) else { return false }
-        let placements = mur.resultat.disposition.placements(page: pm)
+        let montree = mur.affichage(mur.ecran).page(pm)
+        let placements = montree.placements
         // Une page SANS carte (un mur neuf, #72 A6) dit « Appui long pour arranger le mur » : l'appui n'y trouve aucune carte,
         // il ouvre le mode sans carte choisie (le bac est là), sinon la phrase mentirait.
         if placements.isEmpty {
             ouvrirArrangement(choisie: nil)
             return true
         }
-        guard let ref = PlanAppuiLong.carteDepuisLaFenetre(appui, canevas: morph.cadreCanevas, placements: placements)
+        guard let ref = PlanAppuiLong.carteDepuisLaFenetre(appui, canevas: morph.cadreCanevas, taille: morph.tailleCanevas,
+                                                               placements: placements, geometrie: montree.grille)
         else { return false }
         // La carte est peut-être là par un échange d'alerte : le mode montre le rangement, la carte reste choisie si elle y est.
         ouvrirArrangement(choisie: ref)
@@ -476,6 +540,7 @@ struct RootView: View {
     }
 
     private func ouvrirPage(_ page: PageInterne, origine: OrigineCarte) {
+        guard !murArrete else { return }
         page.preparer()
         switch page.destination {
         case .page(let p):

@@ -27,10 +27,24 @@ enum Fenetres {
         return fenetre
     }
 
+    /// Montre une fenêtre de dessin pour la FILMER (`CaptureFilm`) : une fenêtre jamais montrée n'anime rien. Presque transparente,
+    /// sans clic, derrière la main de la personne : elle ne prend ni l'écran ni le clavier.
+    static func montrerPourFilmer(_ fenetre: NSWindow) {
+        fenetre.alphaValue = 0.02
+        fenetre.ignoresMouseEvents = true
+        fenetre.orderFrontRegardless()
+    }
+
     /// Montre la fenêtre (ouverture ou retour au premier plan) : animation du système.
     static func montrer(_ fenetre: NSWindow) {
         fenetre.makeKeyAndOrderFront(nil)
     }
+
+    /// Montre la fenêtre du mur au lancement : devant les autres sur son écran, sans activer l'app ni prendre le clavier.
+    static func montrerSansPrendreLaMain(_ fenetre: NSWindow) { fenetre.orderFrontRegardless() }
+
+    /// Derrière toutes les autres : l'écran du mur vient de disparaître, le mur ne s'impose pas sur un autre.
+    static func rangerDerriere(_ fenetre: NSWindow) { fenetre.orderBack(nil) }
 
     /// Pose le cadre de la fenêtre. Visible, elle GLISSE vers son cadre (animation de redimensionnement de la fenêtre, celle du
     /// système) ; pas encore visible, ou sous « Réduire les animations », elle y est posée d'un coup (rien à voir bouger).

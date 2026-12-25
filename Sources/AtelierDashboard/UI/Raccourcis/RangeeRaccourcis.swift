@@ -68,7 +68,9 @@ public struct RangeeRaccourcis: View {
 
     static let largeurErreur: CGFloat = 460
 
-    private var avecReglages: Bool { onReglages != nil && RangeeRaccourcisPlan.reglagesTient(emplacements: emplacements) }
+    private var avecReglages: Bool {
+        onReglages != nil && RangeeRaccourcisPlan.reglagesTient(emplacements: emplacements, raccourcis: raccourcis.count)
+    }
 
     private var repartition: RangeeRaccourcisPlan.Repartition {
         RangeeRaccourcisPlan.repartir(raccourcis, emplacements: emplacements - (avecReglages ? 1 : 0))
@@ -249,9 +251,9 @@ struct BoutonPlus: View {
             .sourceDeCarte(.plusRaccourcis)
             .onHover { survol = $0 }
             .onTapGesture(coordinateSpace: .named("canvas")) { action($0) }
-            .help(caches == 1 ? "1 autre raccourci" : "\(caches) autres raccourcis")
+            .help(caches == 1 ? L("1 autre raccourci") : L("\(caches) autres raccourcis"))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(caches == 1 ? "1 autre raccourci" : "\(caches) autres raccourcis")
+            .accessibilityLabel(caches == 1 ? L("1 autre raccourci") : L("\(caches) autres raccourcis"))
             .accessibilityAddTraits(.isButton)
     }
 }

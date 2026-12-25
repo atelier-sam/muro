@@ -16,9 +16,12 @@ use crate::abonnement::{Abonnement, lire_abonnement};
 use crate::accesseurs::{self, chaine, entier, objet, tableau};
 use crate::adresse;
 use crate::choregraphie;
+use crate::cible;
 use crate::commande::{Commande, lire_commandes};
 use crate::contrat::{Composant, Forme};
-use crate::erreur::{CodeErreur, ErreurContrat, Resultat};
+use crate::equivalences;
+use crate::erreur::{CodeErreur, ErreurContrat, Resultat, VERSION_CONTRAT_MIN};
+use crate::lecture_declaree::{LectureDeclaree, lire_lectures};
 use crate::point::{Points, lire_points};
 use crate::reglage::{Reglage, lire_reglages, substituer_pour_analyse};
 use crate::secret::{Secret, lire_entetes, lire_secrets};
@@ -35,8 +38,8 @@ pub const JETON_DOSSIER: &str = "{dossier}";
 pub const RELECTURE_MIN: i64 = 10;
 /// Relecture la plus longue (secondes).
 pub const RELECTURE_MAX: i64 = 86_400;
-/// Relecture par défaut (secondes).
-pub const RELECTURE_PAR_DEFAUT: i64 = 60;
+/// Relecture d'un manifeste qui n'en dit aucune (secondes).
+pub const RELECTURE_PAR_DEFAUT: i64 = 300;
 const MAX_ACTIONS_AUTORISEES: usize = 8;
 
 /// Les programmes qu'un plugin ne peut pas être (premier élément de `argv`) : les shells, et les deux lanceurs
@@ -120,6 +123,10 @@ pub enum ActionAutorisee {
     },
 }
 
+fn schema_par_defaut() -> i64 {
+    VERSION_CONTRAT_MIN
+}
+
 fn relecture_par_defaut() -> i64 {
     RELECTURE_PAR_DEFAUT
 }
@@ -128,7 +135,8 @@ fn relecture_par_defaut() -> i64 {
 /// vecteurs d'or, et c'est aussi la forme du schéma JSON publié (`schema`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Manifeste {
-    /// Version du contrat DÉCLARÉE par le plugin (1 ou 2) : la 2 ouvre les champs de la version 2.
+    /// Version du contrat DÉCLARÉE par le plugin (1 ou 2, 1 par défaut) : la 2 ouvre les champs de la version 2.
+    #[serde(default = "schema_par_defaut")]
     #[schemars(range(min = 1, max = 2))]
     pub schema: i64,
     /// Minuscules, chiffres et tirets, 40 au plus ; nomme aussi le dossier du plugin.
@@ -136,6 +144,10 @@ pub struct Manifeste {
     pub id: String,
     /// Le nom montré à la personne (40 caractères au plus).
     pub nom: String,
+    /// Le même nom dans l'autre langue de la bibliothèque (français ou anglais), s'il s'y dit autrement. La bibliothèque ne
+    /// montre que des noms écrits ici : ils sont couverts par l'empreinte du module. Contrat v2 : ignoré en schéma 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nom_traduit: Option<String>,
     /// La version du plugin : du SemVer 2.0 strict (`0.1.0`, `1.2.3-beta.1+b5`), 64 caractères au plus. Ce n'est pas
     /// la version du contrat (`schema`) : elle dit ce que l'auteur a livré.
     #[schemars(
@@ -147,12 +159,14 @@ pub struct Manifeste {
     pub version: String,
     /// Ce que le plugin dessine.
     pub composant: Composant,
-    /// Les formes qu'il sait remplir, la préférée d'abord. Sa place est celle que la personne lui donne.
-    #[schemars(length(min = 1))]
+    /// Les formes qu'il sait remplir, la préférée d'abord (absentes : toutes celles du composant, la plus petite d'abord).
+    /// Sa place est celle que la personne lui donne.
+    #[serde(default)]
+    #[schemars(length(min = 1), extend("default" = null))]
     pub formes: Vec<Forme>,
     /// D'où vient la réponse.
     pub transport: Transport,
-    /// Secondes entre deux lectures (10 à 86 400, 60 par défaut).
+    /// Secondes entre deux lectures (10 à 86 400, 300 par défaut).
     #[serde(rename = "relecture_s", default = "relecture_par_defaut")]
     #[schemars(range(min = 10, max = 86400))]
     pub relecture_secondes: i64,
@@ -176,6 +190,11 @@ pub struct Manifeste {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 8))]
     pub commandes: Vec<Commande>,
+    /// Les lectures qu'un module `wasm` demande par leur identifiant (quatre au plus) : une requête `GET`, ou `POST` au
+    /// corps FIXE, écrite d'avance. Contrat v2 : un manifeste de schéma 1 qui écrirait ce champ le verrait ignoré.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 4))]
+    pub lectures: Vec<LectureDeclaree>,
     /// Le temps réel (contrat v2, V1.7 bis) : un serveur que l'HÔTE écoute pour ce plugin, avec un jeton cité par son
     /// nom et qui ne part que vers un de ses sites. Absent : le plugin se relit à son rythme, comme avant. Un
     /// manifeste de schéma 1 qui écrirait ce champ le verrait ignoré.
@@ -210,9 +229,28 @@ impl Manifeste {
         Self::depuis_objet(&o)
     }
 
+    /// Une adresse de ce manifeste cite-t-elle l'ORIGINE de ce réglage (`{reglage.cle.origine}`) ? Le protocole par défaut de
+    /// ce réglage vaut alors aussi pour ses jetons : une autre adresse du même manifeste ne peut pas y revenir en clair.
+    #[must_use]
+    pub fn cite_l_origine(&self, cle: &str) -> bool {
+        let gabarit = format!("{}{cle}{}}}", crate::reglage::PREFIXE_JETON, crate::reglage::SUFFIXE_ORIGINE);
+        let transport = match &self.transport {
+            Transport::Http { url, .. } => Some(url),
+            _ => None,
+        };
+        self.commandes
+            .iter()
+            .map(|c| &c.url)
+            .chain(self.lectures.iter().map(|l| &l.url))
+            .chain(transport)
+            .any(|u| u.starts_with(&gabarit))
+    }
+
     /// Lit un manifeste déjà analysé (celui qu'une fiche du catalogue porte en objet).
     pub(crate) fn depuis_objet(o: &Map<String, Value>) -> Resultat<Manifeste> {
-        let schema = accesseurs::verifier_schema(o)?;
+        // Un manifeste court ne dit pas sa version : c'est la première, celle qui n'ouvre aucun champ de la 2.
+        let schema = accesseurs::verifier_schema(o, Some(VERSION_CONTRAT_MIN))?;
+        let o = &equivalences::en_francais(o, equivalences::MANIFESTE)?;
 
         let Some(id) = chaine(o.get("id")) else {
             return Err(ErreurContrat::nouvelle(CodeErreur::IdManquant));
@@ -225,6 +263,16 @@ impl Manifeste {
         if nom.is_empty() {
             return Err(ErreurContrat::nouvelle(CodeErreur::NomManquant));
         }
+        let nom_traduit = match o.get("nom_traduit") {
+            Some(v) if schema >= 2 => {
+                let t = texte::assainir_ligne(chaine(Some(v)).unwrap_or(""), borne::NOM);
+                if t.is_empty() {
+                    return Err(ErreurContrat::avec(CodeErreur::NomManquant, "nom_traduit"));
+                }
+                Some(t)
+            }
+            _ => None,
+        };
         let version = lire_version(o.get("version"))?;
 
         let Some(composant) = chaine(o.get("composant")).and_then(Composant::depuis_str) else {
@@ -259,6 +307,9 @@ impl Manifeste {
         let actions = lire_actions_autorisees(o.get("actions_autorisees"))?;
         // Les commandes se lisent en dernier : elles citent des réglages et des jetons déjà jugés.
         let commandes = if schema >= 2 { lire_commandes(o.get("commandes"), &reglages, &secrets)? } else { Vec::new() };
+        // Les lectures déclarées dépendent du transport (ses sites) et citent réglages et jetons.
+        let lectures =
+            if schema >= 2 { lire_lectures(o.get("lectures"), &transport, &reglages, &secrets)? } else { Vec::new() };
         // L'abonnement cite lui aussi un jeton et un réglage d'adresse : il se lit après eux.
         let abonnement = if schema >= 2 { lire_abonnement(o.get("abonnement"), &reglages, &secrets)? } else { None };
         // Les points en dernier : `lit` dépend du transport.
@@ -277,6 +328,7 @@ impl Manifeste {
             schema,
             id: id.to_owned(),
             nom,
+            nom_traduit,
             version,
             composant,
             formes,
@@ -286,6 +338,7 @@ impl Manifeste {
             reglages,
             secrets,
             commandes,
+            lectures,
             abonnement,
             points,
             connecteurs,
@@ -369,7 +422,11 @@ fn lire_version(brut: Option<&Value>) -> Resultat<String> {
     }
 }
 
+/// Absentes : toutes celles du composant, la plus petite d'abord. Une liste vide, elle, reste une erreur de l'auteur.
 fn lire_formes(brut: Option<&Value>, composant: Composant) -> Resultat<Vec<Forme>> {
+    if brut.is_none() {
+        return Ok(composant.formes_supportees().to_vec());
+    }
     let Some(bruts) = tableau(brut).filter(|t| !t.is_empty()) else {
         return Err(ErreurContrat::nouvelle(CodeErreur::FormesManquantes));
     };
@@ -443,6 +500,9 @@ fn lire_transport(brut: Option<&Value>, schema: i64, reglages: &[Reglage], secre
             let Some(a) = adresse::analyser(&analysable) else {
                 return Err(ErreurContrat::avec(CodeErreur::UrlInvalide, extrait(url, 80)));
             };
+            if cible::contient_une_remontee(&analysable) {
+                return Err(ErreurContrat::avec(CodeErreur::UrlInvalide, format!("« .. » : {}", extrait(url, 80))));
+            }
             if a.schema != "http" && a.schema != "https" {
                 return Err(ErreurContrat::avec(CodeErreur::UrlSchemaRefuse, a.schema));
             }

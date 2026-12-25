@@ -12,7 +12,7 @@
 
 mod commun;
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,6 +37,7 @@ fn cli(args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
     let _ecriture = construit.then(|| CONSTRUCTION.write().unwrap_or_else(PoisonError::into_inner));
     let _lecture = (!construit).then(|| CONSTRUCTION.read().unwrap_or_else(PoisonError::into_inner));
     let sortie = Command::new(env!("CARGO_BIN_EXE_dashboard-plugin"))
+        .args(["--lang", "fr"])
         .args(args)
         // Une instrumentation du kit (couverture, mutants) ne doit pas suivre jusque dans le module construit.
         .env_remove("RUSTFLAGS")
@@ -112,28 +113,14 @@ fn reponses(d: &Path) -> String {
     texte(&d.join("essai/reponses.json")).to_owned()
 }
 
-/// Les réglages d'une maison entière, sur le serveur enregistré.
-const MAISON: [&str; 12] = [
-    "--reglage",
-    "serveur=maison.local:8123",
-    "--reglage",
-    "lampe=light.salon",
-    "--reglage",
-    "prise=switch.bureau",
-    "--reglage",
-    "capteur=sensor.temperature_salon",
-    "--reglage",
-    "scene_calme=scene.calme",
-    "--reglage",
-    "scene_soiree=scene.soiree",
-];
-
-fn run_ha(reglages: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+fn run_ha(reglages: &[&str]) -> (i32, String, String) {
     let (d, _) = home_assistant();
     let r = reponses(d);
     let mut args = vec!["run", texte(d), "--reponses", &r];
-    args.extend_from_slice(reglages);
-    cli(&args, env)
+    for reglage in reglages {
+        args.extend_from_slice(&["--reglage", reglage]);
+    }
+    cli(&args, &[])
 }
 
 // MARK: - Home Assistant, réponses enregistrées
@@ -147,88 +134,90 @@ fn home_assistant_se_construit_et_dit_son_empreinte() {
 }
 
 #[test]
-fn home_assistant_dessine_la_maison_et_ses_objets_pilotables() {
-    let (code, out, err) = run_ha(&MAISON, &[]);
+fn home_assistant_dessine_la_maison_piece_par_piece_et_pilotable() {
+    let (code, out, err) = run_ha(&["server=ha.local:8123"]);
     assert_eq!(code, 0, "{out}{err}");
     for attendu in [
         "Statut      ok",
-        "Données     list : 3 ligne(s), titre « Maison »",
-        "              - Lampe du salon | 63 %",
-        "              - Prise du bureau | Éteinte",
-        "              - Température du salon | 21,5\u{a0}°C",
-        "Objets      4 élément(s) riche(s)",
-        "              - « Lampe du salon » (variateur, entité light.salon) : commandes basculer_lampe, regler_lampe",
-        "              - « Prise du bureau » (interrupteur, entité switch.bureau) : commandes basculer_prise",
-        "              - « Température du salon » (accessoire, entité sensor.temperature_salon) : aucun geste",
-        "              - « Ambiances » (scene) : commandes scene_calme, scene_soiree",
+        "Données     list : 12 ligne(s), titre « Home »",
+        // Les allumés d'abord, dans l'ordre des pièces de la maison, puis le reste.
+        "              - Floor lamp | 63\u{a0}%",
+        "              - Speaker | Playing",
+        "              - Counter | 80\u{a0}%",
+        "              - Back door | Unlocked",
+        "              - Temperature | 21.5\u{a0}°C, 48\u{a0}%",
+        "Objets      14 élément(s) riche(s)",
+        "              - « Floor lamp » (variateur, pièce « Living room », entité light.living_room_lamp) : commandes toggle_light, dim",
+        "              - « Blind » (volet, pièce « Living room », entité cover.living_room_blind) : commandes toggle_cover, position",
+        "              - « Heating » (thermostat, pièce « Living room », entité climate.living_room) : commandes temperature",
+        "              - « Front door » (accessoire, pièce « Hallway », entité lock.front_door) : commandes unlock",
+        "              - « Back door » (accessoire, pièce « Kitchen », entité lock.back_door) : commandes lock",
+        "              - « Garage door » (accessoire, pièce « Garage », entité cover.garage_door) : commandes toggle_cover",
+        "              - « Movie night » (accessoire, pièce « Living room », entité scene.movie_night) : commandes activate",
+        "              - « Temperature » (accessoire, pièce « Living room », entité sensor.living_room_temperature) : aucun geste",
     ] {
         assert!(out.lines().any(|l| l == attendu), "ligne attendue « {attendu} » :\n{out}");
     }
-    // Trois lectures, chacune avec l'en-tête du jeton NOMMÉ, jamais rempli.
-    assert_eq!(out.matches("[en-têtes : authorization] → 200,").count(), 3, "{out}");
-    assert!(!out.contains("jeton-des-reponses-enregistrees") && !out.contains("Bearer"), "{out}");
+    // Une seule lecture, celle que le manifeste a écrite d'avance.
+    assert_eq!(out.matches("lecture déclarée home → 200,").count(), 1, "{out}");
+    assert!(!out.contains("Hidden group") && !out.contains("Bearer"), "{out}");
 }
 
 #[test]
-fn une_entite_absente_ou_indisponible_a_sa_ligne_ambre() {
-    let (code, out, err) = run_ha(
-        &[
-            "--reglage",
-            "serveur=maison.local:8123",
-            "--reglage",
-            "lampe=light.salon",
-            "--reglage",
-            "prise=switch.cave",
-            "--reglage",
-            "capteur=sensor.cave",
-        ],
-        &[],
+fn home_assistant_ne_montre_que_les_pieces_choisies() {
+    let (code, out, err) = run_ha(&["server=ha.local:8123", "rooms=kitchen"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.lines().any(|l| l == "Objets      3 élément(s) riche(s)"), "{out}");
+    let (code, _, err) = run_ha(&["server=ha.local:8123", "rooms=Attic"]);
+    assert_eq!(code, 1);
+    assert!(err.contains("no room called “Attic”") && err.contains("Living room, Kitchen"), "{err}");
+}
+
+#[test]
+fn un_compte_sans_droit_d_administrateur_est_dit_puis_lit_sans_les_pieces() {
+    // Un seul refus par relecture, et jamais un second essai derrière : Home Assistant compte chaque 401.
+    let (code, out, err) = run_ha(&["server=http://guest.exemple.fr"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("refused the token (401)") && err.contains("Read rooms"), "{err}");
+    assert_eq!(err.matches("lecture déclarée").count(), 1, "{err}");
+    let (code, out, err) = run_ha(&["server=http://guest.exemple.fr", "read_rooms=false"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("lecture déclarée states → 200,"), "{out}");
+    assert!(
+        out.contains("« Floor lamp » (variateur, entité light.living_room_lamp) : commandes toggle_light, dim"),
+        "{out}"
     );
-    assert_eq!(code, 0, "un état ambre n'est pas un défaut du plugin : {out}{err}");
-    for attendu in [
-        "Statut      warn",
-        "              - switch.cave | Introuvable | warn",
-        "              - Cave | Indisponible | warn",
-        // La lampe seule : une entité introuvable ou indisponible a sa ligne ambre et AUCUN objet (`etat::carte` : on
-        // ne pilote pas ce qu'on ne voit pas), et sans réglage de scène, pas de bloc « Ambiances ».
-        "Objets      1 élément(s) riche(s)",
-        "              - « Lampe du salon » (variateur, entité light.salon) : commandes basculer_lampe, regler_lampe",
+}
+
+#[test]
+fn chaque_panne_de_home_assistant_a_sa_phrase() {
+    for (serveur, attendu) in [
+        ("server=http://off.exemple.fr", "can't reach Home Assistant"),
+        ("server=http://router.exemple.fr", "isn't Home Assistant (404)"),
+        ("server=http://moved.exemple.fr", "redirects to another address"),
     ] {
-        assert!(out.lines().any(|l| l == attendu), "ligne attendue « {attendu} » :\n{out}");
+        let (code, out, err) = run_ha(&[serveur]);
+        assert_eq!(code, 1, "{serveur} : {out}{err}");
+        assert!(err.contains(attendu), "{serveur} : « {attendu} » attendu dans :\n{err}");
     }
-    for absent in ["entité switch.cave", "entité sensor.cave", "« Ambiances »"] {
-        assert!(!out.contains(absent), "« {absent} » n'a pas d'objet : {out}");
-    }
-}
-
-#[test]
-fn un_jeton_refuse_dit_quoi_faire_avec_les_lectures_faites() {
-    let (code, out, err) = run_ha(&["--reglage", "serveur=nas.local:8123", "--reglage", "lampe=light.salon"], &[]);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains("Home Assistant refuse le jeton (401)"), "{err}");
-    assert!(err.contains("Lectures faites :\n  1. GET http://nas.local:8123/api/states/light.salon"), "{err}");
-}
-
-#[test]
-fn un_reglage_qui_n_est_pas_une_entite_se_dit_par_son_nom() {
-    let (code, out, err) = run_ha(&["--reglage", "serveur=maison.local:8123", "--reglage", "lampe=salon"], &[]);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains("« lampe » attend une entité light."), "{err}");
+    let (code, out, err) = run_ha(&["server=http://empty.exemple.fr"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.lines().any(|l| l == "Statut      warn") && out.contains("No device to show"), "{out}");
 }
 
 // MARK: - Home Assistant, faux serveur en boucle locale
 
-/// Ce que le faux serveur a vu : le chemin demandé et l'en-tête `Authorization` reçu.
-type Vues = Arc<Mutex<Vec<(String, Option<String>)>>>;
+/// Une requête vue par le faux serveur : sa ligne (`POST /api/template`), son en-tête `Authorization` et son corps.
+type Vues = Arc<Mutex<Vec<(String, Option<String>, String)>>>;
 
-/// Un faux Home Assistant sur 127.0.0.1 : il répond `light.salon` (l'état enregistré de l'exemple) à qui porte
-/// `Bearer <jeton>`, 404 à toute autre entité, 401 à tout autre jeton. Chaque requête est notée.
+/// Un faux Home Assistant sur 127.0.0.1 : il rend la maison enregistrée à `POST /api/template` pour qui porte
+/// `Bearer <jeton>`, 401 à tout autre jeton, 404 ailleurs. Chaque requête est notée.
 fn faux_home_assistant(jeton: &'static str) -> (u16, Vues) {
     let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = ecoute.local_addr().unwrap().port();
     let vues: Vues = Arc::new(Mutex::new(Vec::new()));
     let notees = Arc::clone(&vues);
-    let etat = std::fs::read_to_string(Path::new(EXEMPLES).join("home-assistant/essai/salon.json")).unwrap();
+    let maison = std::fs::read_to_string(Path::new(EXEMPLES).join("home-assistant/essai/home.json")).unwrap();
     thread::spawn(move || {
         for flux in ecoute.incoming() {
             let Ok(mut flux) = flux else { return };
@@ -237,31 +226,39 @@ fn faux_home_assistant(jeton: &'static str) -> (u16, Vues) {
             if lecteur.read_line(&mut premiere).is_err() {
                 continue;
             }
-            let chemin = premiere.split_whitespace().nth(1).unwrap_or_default().to_owned();
-            let mut autorisation = None;
+            let demande = premiere.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+            let (mut autorisation, mut taille) = (None, 0_usize);
             loop {
                 let mut l = String::new();
                 if lecteur.read_line(&mut l).unwrap_or(0) == 0 || l == "\r\n" {
                     break;
                 }
-                if let Some((nom, valeur)) = l.split_once(':')
-                    && nom.eq_ignore_ascii_case("authorization")
-                {
-                    autorisation = Some(valeur.trim().to_owned());
+                if let Some((nom, valeur)) = l.split_once(':') {
+                    if nom.eq_ignore_ascii_case("authorization") {
+                        autorisation = Some(valeur.trim().to_owned());
+                    } else if nom.eq_ignore_ascii_case("content-length") {
+                        taille = valeur.trim().parse().unwrap_or(0);
+                    }
                 }
             }
+            let mut envoye = vec![0; taille];
+            let _ = lecteur.read_exact(&mut envoye);
             let attendu = format!("Bearer {jeton}");
             let (statut, corps) = if autorisation.as_deref() != Some(attendu.as_str()) {
                 ("401 Unauthorized", "401: Unauthorized".to_owned())
-            } else if chemin == "/api/states/light.salon" {
-                ("200 OK", etat.clone())
+            } else if demande == "POST /api/template" {
+                ("200 OK", maison.clone())
             } else {
-                ("404 Not Found", r#"{"message": "Entity not found."}"#.to_owned())
+                ("404 Not Found", "404: Not Found".to_owned())
             };
-            notees.lock().unwrap_or_else(PoisonError::into_inner).push((chemin, autorisation));
+            notees.lock().unwrap_or_else(PoisonError::into_inner).push((
+                demande,
+                autorisation,
+                String::from_utf8_lossy(&envoye).into_owned(),
+            ));
             let _ = write!(
                 flux,
-                "HTTP/1.1 {statut}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corps}",
+                "HTTP/1.1 {statut}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corps}",
                 corps.len()
             );
         }
@@ -274,29 +271,68 @@ fn home_assistant_lit_un_vrai_serveur_le_jeton_dans_l_en_tete_seulement() {
     let (d, _) = home_assistant();
     let secret = "jeton-d-essai-7f3a91";
     let (port, vues) = faux_home_assistant(secret);
-    let serveur = format!("serveur=127.0.0.1:{port}");
-    let args = ["run", texte(d), "--reglage", &serveur, "--reglage", "lampe=light.salon"];
+    let serveur = format!("server=http://127.0.0.1:{port}");
+    let args = ["run", texte(d), "--reglage", &serveur];
 
     let (code, out, err) = cli(&args, &[(JETON, secret)]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.lines().any(|l| l == "              - Lampe du salon | 63 %"), "{out}");
+    assert!(out.lines().any(|l| l == "              - Floor lamp | 63\u{a0}%"), "{out}");
     assert!(!out.contains(secret) && !err.contains(secret), "le jeton ne s'écrit jamais : {out}{err}");
-    assert_eq!(
-        *vues.lock().unwrap(),
-        vec![("/api/states/light.salon".to_owned(), Some(format!("Bearer {secret}")))],
-        "une seule lecture, le jeton du manifeste dans son en-tête"
-    );
+    {
+        let vues = vues.lock().unwrap();
+        assert_eq!(vues.len(), 1, "une seule lecture : {vues:?}");
+        let (demande, autorisation, corps) = &vues[0];
+        assert_eq!(demande, "POST /api/template");
+        assert_eq!(autorisation.as_deref(), Some(format!("Bearer {secret}").as_str()));
+        // Le corps qui part est celui du MANIFESTE, que la personne a approuvé.
+        let manifeste: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(d.join("plugin.json")).unwrap()).unwrap();
+        assert_eq!(&serde_json::from_str::<serde_json::Value>(corps).unwrap(), &manifeste["reads"][0]["body"]);
+    }
 
     // Un autre jeton : le serveur répond 401 et le plugin dit quoi faire.
     let (code, out, err) = cli(&args, &[(JETON, "un-autre-jeton")]);
     assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains("Home Assistant refuse le jeton (401)"), "{err}");
+    assert!(err.contains("Home Assistant refused the token (401)"), "{err}");
 
     // Sans jeton : la lecture est refusée AVANT de partir, et la commande nomme la variable à poser.
     let (code, out, err) = cli(&args, &[]);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains(JETON), "{err}");
     assert_eq!(vues.lock().unwrap().len(), 2, "rien n'est parti sans jeton");
+}
+
+/// Le jeton est là, dans l'environnement que l'agent a donné au serveur MCP, et le site est le bon : il ne part pourtant pas.
+/// Un agent n'a pas à agir avec le jeton d'une personne, même s'il en hérite.
+#[test]
+fn le_serveur_mcp_ne_fait_jamais_partir_un_jeton() {
+    let (d, _) = home_assistant();
+    let secret = "jeton-d-essai-7f3a91";
+    let (port, vues) = faux_home_assistant(secret);
+    let _lecture = CONSTRUCTION.read().unwrap_or_else(PoisonError::into_inner);
+    let mut serveur = Command::new(env!("CARGO_BIN_EXE_dashboard-plugin"))
+        .arg("mcp")
+        .env(JETON, secret)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let demandes = [
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+        serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_plugin","arguments":{
+            "path": texte(d), "settings": {"server": format!("http://127.0.0.1:{port}")}}}}),
+    ];
+    let mut entree = serveur.stdin.take().unwrap();
+    for m in demandes {
+        writeln!(entree, "{m}").unwrap();
+    }
+    drop(entree);
+    let sortie = serveur.wait_with_output().unwrap();
+    let dit = String::from_utf8(sortie.stdout).unwrap();
+    let reponse: serde_json::Value = serde_json::from_str(dit.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(reponse["result"]["isError"], true, "{dit}");
+    assert!(dit.contains("never read by the MCP server") && !dit.contains(secret), "{dit}");
+    assert_eq!(vues.lock().unwrap().len(), 0, "aucune requête n'est partie");
 }
 
 // MARK: - Flux RSS
@@ -495,6 +531,32 @@ fn init_wasm_se_construit_et_se_rend_pour_chaque_composant() {
 }
 
 // MARK: - Le module
+
+/// Le module d'un auteur qui prend le kit dans un dossier à lui : le nom de ce dossier (souvent celui d'une personne) n'y est pas. Et
+/// un plugin qui s'arrête sur une faute se construit très bien : c'est l'essai dans la boîte qui le voit.
+#[test]
+fn un_module_ne_porte_aucun_chemin_et_une_faute_rate_l_essai() {
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("jeanne-exemple");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::os::unix::fs::symlink(std::fs::canonicalize(Path::new(PDK).join("../..")).unwrap(), d.join("kit")).unwrap();
+    let (plugin, pdk) = (d.join("plugin"), d.join("kit/crates/dashboard-plugin-pdk"));
+    let (code, _, err) =
+        cli(&["init", texte(&plugin), "--composant", "stat", "--transport", "wasm", "--pdk", texte(&pdk)], &[]);
+    assert_eq!(code, 0, "{err}");
+    let source = std::fs::read_to_string(plugin.join("src/lib.rs")).unwrap();
+    let fautive = source.replace("    let donnees =", "    assert!(maintenant() < 0, \"faute\");\n    let donnees =");
+    assert_ne!(source, fautive);
+    std::fs::write(plugin.join("src/lib.rs"), fautive).unwrap();
+    let rapport = d.join("rapport.json");
+    let (code, out, err) = cli(&["build", texte(&plugin), "--hors-ligne", "--rapport", texte(&rapport)], &[]);
+    let lu: serde_json::Value = serde_json::from_slice(&std::fs::read(&rapport).unwrap()).unwrap();
+    assert_eq!((code, &lu["etape"]), (1, &serde_json::json!("essai")), "{lu} {out}{err}");
+    let module = std::fs::read(plugin.join("plugin.wasm")).unwrap();
+    let porte = |mot: &str| module.windows(mot.len()).any(|f| f == mot.as_bytes());
+    assert!(porte("dashboard-plugin/src/"), "le contrôle a de quoi voir : le module nomme des sources du kit");
+    assert!(!porte("jeanne-exemple"), "le module porte le dossier de l'auteur");
+}
 
 fn sha256_du_module(chemin: &Path) -> String {
     let sortie = Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(chemin).output().unwrap();

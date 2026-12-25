@@ -5,8 +5,6 @@ import MonitorEngine
 // les quelques heures qui tiennent dans une carte moyenne. Pur, testé (`ResumeMeteoTests`).
 
 enum ResumeMeteo {
-    /// À partir de cette probabilité, une heure est dite pluvieuse : en dessous, la phrase alarmerait pour rien.
-    static let probabiliteDite = 50
     /// Aussi loin que la phrase regarde : la journée en cours, pas demain soir.
     static let portee = 12
 
@@ -14,6 +12,7 @@ enum ResumeMeteo {
     /// L'heure en cours est `hourly[0]` : s'il pleut déjà, la phrase dit quand cela s'arrête.
     static func phrase(_ w: WeatherInfo) -> String {
         guard !w.lieuManquant else { return "" }
+        if !w.avis.isEmpty { return w.avis }
         let heures = Array(w.hourly.prefix(portee))
         if let premiere = heures.first, tombe(premiere) {
             guard let fin = heures.first(where: { !tombe($0) }) else { return neige(premiere) ? L("neige pour longtemps") : L("pluie pour longtemps") }
@@ -28,6 +27,30 @@ enum ResumeMeteo {
     /// `nombre` heures à venir, une sur deux, en partant de la prochaine : cinq colonnes couvrent la demi-journée.
     static func heures(_ w: WeatherInfo, nombre: Int) -> [HourPoint] {
         Array(stride(from: 1, to: w.hourly.count, by: 2).prefix(nombre).map { w.hourly[$0] })
+    }
+
+    /// La journée en `nombre` tranches au plus, pour la courbe de la carte ouverte : au-delà, les heures se regroupent. Une
+    /// tranche garde l'heure et la température de son début, la pluie et le ciel de son heure la plus arrosée : regrouper
+    /// ne doit jamais cacher une averse.
+    static func tranches(_ w: WeatherInfo, nombre: Int = 12) -> [HourPoint] {
+        let heures = w.hourly
+        guard heures.count > nombre, nombre > 0 else { return heures }
+        let pas = (heures.count + nombre - 1) / nombre
+        return stride(from: 0, to: heures.count, by: pas).map { debut in
+            let groupe = heures[debut..<min(debut + pas, heures.count)]
+            var tranche = heures[debut]
+            if let mouillee = groupe.max(by: { $0.pluie.valeur < $1.pluie.valeur }), mouillee.pluie.valeur > tranche.pluie.valeur {
+                tranche.pluie = mouillee.pluie
+                tranche.icon = mouillee.icon
+            }
+            return tranche
+        }
+    }
+
+    /// Ce que la carte ouverte conseille pour l'heure choisie.
+    static func conseil(_ h: HourPoint) -> String {
+        if tombe(h) { return neige(h) ? L("Neige probable.") : L("Parapluie conseillé.") }
+        return h.pluie.gouttes ? L("Quelques gouttes possibles.") : L("Temps sec.")
     }
 
     /// L'heure d'un point, écrite pour la personne : « 15 h » en français, « 3 PM » ou « 15:00 » en anglais selon la région.
@@ -46,6 +69,6 @@ enum ResumeMeteo {
         return texte.allSatisfy(\.isNumber) ? "\(texte):00" : texte
     }
 
-    private static func tombe(_ h: HourPoint) -> Bool { h.precip >= probabiliteDite }
+    private static func tombe(_ h: HourPoint) -> Bool { h.pluie.tombe }
     private static func neige(_ h: HourPoint) -> Bool { h.icon.contains("snow") }
 }

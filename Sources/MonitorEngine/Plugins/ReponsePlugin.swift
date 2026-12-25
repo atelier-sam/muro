@@ -246,10 +246,11 @@ public struct EnteteReponsePlugin: Equatable, Sendable {
     public let message: String?
 
     public static func depuis(json data: Data) throws(ErreurContrat) -> EnteteReponsePlugin {
-        guard let o = JSONLu.objet(try JSONLu.parser(data, tailleMax: ReponsePlugin.tailleMax)) else {
+        guard let brut = JSONLu.objet(try JSONLu.parser(data, tailleMax: ReponsePlugin.tailleMax)) else {
             throw ErreurContrat(.jsonIllisible)
         }
-        _ = try ManifestePlugin.verifierSchema(o)
+        _ = try ManifestePlugin.verifierSchema(brut)
+        let o = try EquivalencesPlugin.enFrancais(brut, EquivalencesPlugin.reponse)
         let epoch = try lireEpoch(o)
         let statut = try lireStatut(o)
         var message: String?
@@ -264,13 +265,17 @@ public struct EnteteReponsePlugin: Equatable, Sendable {
         return EnteteReponsePlugin(generatedAtEpoch: epoch, statut: statut, message: message)
     }
 
-    static func lireEpoch(_ o: [String: Any]) throws(ErreurContrat) -> Int {
-        guard let brut = o["generated_at_epoch"] else { throw ErreurContrat(.epochManquant) }
+    /// `absent` : la date d'une réponse qui n'en porte pas (nil : elle est obligatoire).
+    static func lireEpoch(_ o: ObjetJSON, absent: Int? = nil) throws(ErreurContrat) -> Int {
+        guard let brut = o["generated_at_epoch"] else {
+            guard let absent else { throw ErreurContrat(.epochManquant) }
+            return absent
+        }
         guard let epoch = JSONLu.entier(brut), epoch >= 0 else { throw ErreurContrat(.epochIllisible) }
         return epoch
     }
 
-    static func lireStatut(_ o: [String: Any]) throws(ErreurContrat) -> StatutPlugin {
+    static func lireStatut(_ o: ObjetJSON) throws(ErreurContrat) -> StatutPlugin {
         guard let brut = o["status"] else { throw ErreurContrat(.statutManquant) }
         guard let texte = JSONLu.chaine(brut), let statut = StatutPlugin(rawValue: texte) else {
             throw ErreurContrat(.statutInconnu, JSONLu.chaine(brut).map { String($0.prefix(40)) })
@@ -311,11 +316,26 @@ public struct ReponsePlugin: Equatable, Sendable {
 
     /// - `composant` vient du manifeste de CE plugin.
     public static func depuis(json data: Data, composant: ComposantPlugin) throws(ErreurContrat) -> ReponsePlugin {
-        guard let o = JSONLu.objet(try JSONLu.parser(data, tailleMax: tailleMax)) else { throw ErreurContrat(.jsonIllisible) }
-        // La version DÉCLARÉE par la réponse : un plugin de schéma 1 reste lu comme tel (arbre normalisé inchangé).
-        let schema = try ManifestePlugin.verifierSchema(o)
+        try lire(data, composant: composant, epochAbsent: nil)
+    }
 
-        let epoch = try EnteteReponsePlugin.lireEpoch(o)
+    /// La réponse d'exemple d'une fiche de la bibliothèque, déjà lue comme un objet : datée, comme le contrat le demande à tout
+    /// plugin qui n'est pas un programme.
+    static func depuis(objet: ObjetJSON, manifeste: ManifestePlugin) throws(ErreurContrat) -> ReponsePlugin {
+        try lire(objet: objet, composant: manifeste.composant, epochAbsent: nil).resoudreRiches(commandes: manifeste.commandes)
+    }
+
+    private static func lire(_ data: Data, composant: ComposantPlugin, epochAbsent: Int?) throws(ErreurContrat) -> ReponsePlugin {
+        guard let brut = JSONLu.objet(try JSONLu.parser(data, tailleMax: tailleMax)) else { throw ErreurContrat(.jsonIllisible) }
+        return try lire(objet: brut, composant: composant, epochAbsent: epochAbsent)
+    }
+
+    private static func lire(objet brut: ObjetJSON, composant: ComposantPlugin, epochAbsent: Int?) throws(ErreurContrat) -> ReponsePlugin {
+        // La version DÉCLARÉE par la réponse : un plugin de schéma 1 reste lu comme tel (arbre normalisé inchangé).
+        let schema = try ManifestePlugin.verifierSchema(brut)
+        let o = try EquivalencesPlugin.enFrancais(brut, EquivalencesPlugin.reponse)
+
+        let epoch = try EnteteReponsePlugin.lireEpoch(o, absent: epochAbsent)
         let statut = try EnteteReponsePlugin.lireStatut(o)
 
         guard let brutes = o["donnees"] else { throw ErreurContrat(.donneesManquantes) }
@@ -343,8 +363,15 @@ public struct ReponsePlugin: Equatable, Sendable {
     }
 
     /// Lit la réponse puis confronte ses objets riches aux commandes du manifeste de CE plugin (`RichePlugin.resoudre`).
-    public static func depuis(json data: Data, manifeste: ManifestePlugin) throws(ErreurContrat) -> ReponsePlugin {
-        let lue = try depuis(json: data, composant: manifeste.composant)
+    ///
+    /// `lueA` (secondes depuis 1970) : l'instant de la lecture. Un programme (`exec`) vient d'être lancé : sa réponse sans date
+    /// est de maintenant. Un fichier ou une adresse peut servir une vieille réponse : sans date elle est refusée, sinon une
+    /// valeur d'hier passerait pour neuve.
+    public static func depuis(json data: Data, manifeste: ManifestePlugin,
+                              lueA: Int = Int(Date().timeIntervalSince1970)) throws(ErreurContrat) -> ReponsePlugin {
+        var absent: Int?
+        if case .exec = manifeste.transport { absent = lueA }
+        let lue = try lire(data, composant: manifeste.composant, epochAbsent: absent)
         return lue.resoudreRiches(commandes: manifeste.commandes)
     }
 
@@ -358,7 +385,7 @@ public struct ReponsePlugin: Equatable, Sendable {
     // MARK: Champs texte
 
     /// Un texte OPTIONNEL : absent ou `null` = `nil` ; mal typé = refus ; vide une fois assaini = `nil`.
-    private static func texteOptionnel(_ o: [String: Any], _ cle: String, max: Int,
+    private static func texteOptionnel(_ o: ObjetJSON, _ cle: String, max: Int,
                                        multiligne: Bool = false) throws(ErreurContrat) -> String? {
         guard let brut = o[cle], !(brut is NSNull) else { return nil }
         guard let s = JSONLu.chaine(brut) else { throw ErreurContrat(.donneesInvalides, cle) }
@@ -367,7 +394,7 @@ public struct ReponsePlugin: Equatable, Sendable {
     }
 
     /// Un texte OBLIGATOIRE : absent, mal typé ou vide une fois assaini = refus.
-    private static func texteRequis(_ o: [String: Any], _ cle: String, max: Int,
+    private static func texteRequis(_ o: ObjetJSON, _ cle: String, max: Int,
                                     multiligne: Bool = false) throws(ErreurContrat) -> String {
         guard let t = try texteOptionnel(o, cle, max: max, multiligne: multiligne) else {
             throw ErreurContrat(.donneesInvalides, cle)
@@ -377,7 +404,7 @@ public struct ReponsePlugin: Equatable, Sendable {
 
     // MARK: Données
 
-    private static func lireDonnees(_ d: [String: Any], composant: ComposantPlugin, schema: Int) throws(ErreurContrat) -> DonneesPlugin {
+    private static func lireDonnees(_ d: ObjetJSON, composant: ComposantPlugin, schema: Int) throws(ErreurContrat) -> DonneesPlugin {
         typealias B = TextePlugin.Borne
         switch composant {
         case .stat:

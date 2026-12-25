@@ -15,8 +15,10 @@ struct ModuleMusique: ModuleUnite {
     var kind: WidgetKind { .spotify }
     var idUnite: String { "musique" }
     var titre: String { L("Musique") }
+    var resume: String? { L("La pochette, les paroles et les boutons.") }
     var symbole: String { "music.note" }
     var formes: [Forme] { [.large, .wide, .medium] }
+    var plafond: Etendue { Etendue(colonnes: 3, lignes: 2) }
     /// Sa page plein cadre est l'Ambient, une page du cœur (la musique y vit même sans tuile au mur).
     var page: PageUnite { .aucune(raison: "sa page plein cadre est l'Ambient, une page du cœur") }
     /// La lecture est relevée par `AppModel` (`DisplayState.now`), au rythme de 3 s de la boucle du lecteur.
@@ -29,9 +31,10 @@ struct ModuleMusique: ModuleUnite {
                                                      adaptateurLivre: c.sources.adaptateurLivre,
                                                      sourcesPlugins: c.modele.sourcesMusiqueProposees))
                       }]),
-                      // Facultatif (A4) : ce qui joue sur ce Mac arrive sans compte (MediaRemote) ; Spotify ajoute la file et
-                      // les autres appareils.
-                      besoins: [BesoinConnecteur(.spotify, usage: L("la file d'attente et les commandes"), facultatif: true)])
+                      // Facultatif (A4) : ce qui joue sur ce Mac arrive sans compte (MediaRemote) ; la plateforme de Spotify ajoute
+                      // la file et les autres appareils, dans un produit qui a le droit de lui parler.
+                      besoins: ProduitDashboard.spotify == nil ? []
+                          : [BesoinConnecteur(.spotify, usage: L("la file d'attente et les commandes"), facultatif: true)])
     }
     var poseParDefaut: PoseParDefaut? { PoseParDefaut(rang: 0, page: .premiere, colonne: 0, ligne: 0, forme: .large) }
     // La moyenne (2 × 1) n'est plus la barre compacte d'une ligne mais le bandeau (pochette 112 pt, titre, trois boutons), qui
@@ -44,6 +47,8 @@ struct ModuleMusique: ModuleUnite {
 
     /// Mur par priorité (14/12) : toujours là et VERROUILLÉE (consigne : « fais attention à ce que certains widgets ne se
     /// redimensionnent pas trop, notamment le widget de musique »). Elle a à dire quand un morceau est chargé (joue ou en pause).
+    var largeurMinimaleDeCarte: CGFloat { 760 }
+    var largeurMinimaleDeCarteDebout: CGFloat { 560 }
     var verrouParDefaut: Bool { true }
     func aQuelqueChoseADire(_ d: DisplayState, now: Date) -> Bool { !d.now.title.isEmpty }
 
@@ -62,7 +67,8 @@ struct ModuleMusique: ModuleUnite {
     }
 
     @MainActor func carte(_ c: ContexteCarte) -> DetailUnite {
-        .carte(titre: L("Lecture"), defilement: .defile,
+        // Pas « Lecture » : ce mot est aussi celui du bouton, et devient « Play » en anglais.
+        .carte(titre: L("En lecture"), defilement: .defile,
                contenu: AnyView(MusicDetail(p: c.p, now: c.d.now, onControl: c.onControl)))
     }
 }
@@ -95,7 +101,7 @@ private struct PetiteFormeMusiqueABrancher: View {
     var body: some View {
         FormePetite {
             TitrePetiteForme(L("Musique"), p)
-            MotPetiteForme(L("pas branché"), p.textDim)
+            MotPetiteForme(ProduitDashboard.spotify == nil ? L("rien ne joue") : L("pas branché"), p.textDim)
         }
     }
 }

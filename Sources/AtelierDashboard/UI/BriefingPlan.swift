@@ -29,7 +29,7 @@ struct BriefingLigne: Identifiable, Equatable, Sendable {
     enum Teinte: Equatable, Sendable { case panne, doute, bien, inconnu }
     enum Style: Equatable, Sendable {
         case salut             // « Bonjour Camille. »
-        case entete            // date et météo, puis le résumé des RDV du jour
+        case entete            // le résumé des RDV du jour
         case etat(Teinte)      // l'état des services, une pastille de couleur devant
         case element           // un RDV, ou la ligne de demain
         case note              // « …et 3 autres aujourd'hui. »
@@ -64,12 +64,14 @@ enum EtatAgenda: Equatable, Sendable {
 enum BriefingPlan {
 
     /// Attente au plus des données (agenda lu ET services réconciliés) avant de parler. L'attente se
-    /// VOIT (une ligne par source, cochée à l'arrivée) : elle peut durer plus que les 4 s d'avant.
-    static let attenteChargement: Double = 7
+    /// VOIT (une ligne par source, cochée à l'arrivée) : elle peut durer un peu. 7 s laissaient l'écran vide trop longtemps (24/12).
+    static let attenteChargement: Double = 5
     /// Quand l'attente s'est montrée, elle reste au moins ce temps (jamais un éclair illisible)…
     static let attenteMinimale: Double = 1.6
     /// …et la dernière coche reste visible ce temps avant que le résumé ne prenne la place.
     static let graceCoche: Double = 0.6
+    /// Les lignes d'attente s'effacent pendant ce temps, puis la salutation glisse.
+    static let departDesAttentes: Double = 0.16
     /// Toutes les lignes sont montées en ce temps au plus (08/11 : « un peu trop rapide »).
     static let montee: Double = 3.2
     /// Réponse du ressort d'une ligne qui monte.
@@ -77,7 +79,13 @@ enum BriefingPlan {
     static let lectureMaximale: Double = 11
     /// Durée la plus longue possible du résumé : attente + coche + montée + dernier ressort + lecture.
     /// Le filet de `RootView` s'en déduit, il ne coupe jamais un résumé en cours.
-    static var dureeMaximale: Double { attenteChargement + graceCoche + montee + ressort + lectureMaximale }
+    static var dureeMaximale: Double { attenteChargement + graceCoche + departDesAttentes + montee + ressort + lectureMaximale }
+
+    /// Ni l'agenda ni les services ne sont arrivés : le résumé n'aurait qu'un « pas encore confirmé » à dire. Une surveillance en
+    /// pause ou périmée, elle, se dit.
+    static func rienADire(agenda: EtatAgenda, servicesConfirmes: Bool, aveugle: Bool, perime: Bool) -> Bool {
+        !servicesConfirmes && !aveugle && !perime && (agenda == .attente || agenda == .absent)
+    }
 
     /// Délai avant de figer le plan, une fois les données prêtes. Prêtes dès l'apparition : tout de
     /// suite (aucune attente montrée). Sinon l'attente reste lisible : au moins `attenteMinimale`
@@ -112,15 +120,23 @@ enum BriefingPlan {
     /// (`frame(height:)`, une ligne, texte réduit au besoin) : le calcul du budget est la vérité.
     static func hauteur(_ s: BriefingLigne.Style) -> CGFloat {
         switch s {
-        case .salut: return 84   // Inter 66 pt mesure 79,9 pt : de la marge, pas 0,1 pt
+        case .salut: return 44   // Inter 34 pt mesure 41 pt
         case .entete: return 42
         case .etat, .element: return 30
         case .note: return 24
         }
     }
-    static let espacement: CGFloat = 12
-    /// Canevas 540 pt moins les marges verticales de la scène (2 × 40).
-    static let budgetParDefaut: CGFloat = 460
+    static let espacement: CGFloat = 10
+
+    // L'heure en grand, puis le jour dessous (23/12) : la première chose qu'on voit, et la même heure ira se poser sur le mur.
+    static let corpsHeure: CGFloat = 104
+    /// Le jour monte pendant que les chiffres roulent encore.
+    static let delaiDuJour = 0.25
+    /// Inter 104 pt mesure 126 pt, le jour 27 pt.
+    static let hauteurHeure: CGFloat = 154
+    static let margeHaute: CGFloat = 26
+    /// Canevas 540 pt moins la marge du bas (40), l'heure et son jour, et un peu d'air (16).
+    static let budgetParDefaut: CGFloat = 540 - 40 - margeHaute - hauteurHeure - 16
 
     static func hauteurTotale(_ l: [BriefingLigne]) -> CGFloat {
         l.map { hauteur($0.style) }.reduce(0, +) + espacement * CGFloat(max(l.count - 1, 0))
@@ -141,7 +157,6 @@ enum BriefingPlan {
                        maintenant: Date = Date(), calendrier: Calendar = .current,
                        budget: CGFloat = budgetParDefaut) -> [BriefingLigne] {
         var tete: [BriefingLigne] = [ligneDuSalut]
-        if let jour = ligneDuJour(d) { tete.append(BriefingLigne(id: "jour", texte: jour, style: .entete)) }
         tete.append(services(d, confirmes: servicesConfirmes, aveugle: aveugle, perime: perime))
         switch agenda {
         case .attente, .absent: return tete
@@ -153,6 +168,8 @@ enum BriefingPlan {
         let rdv = RangementRdv(d.appointments, maintenant: maintenant, calendrier: calendrier)
         let resume: BriefingLigne
         switch rdv.aujourdhui.count {
+        case 0 where rdv.finis > 0:
+            resume = BriefingLigne(id: "rdv-resume", texte: L("Plus de rendez-vous aujourd'hui."), style: .entete)
         case 0: resume = BriefingLigne(id: "rdv-resume", texte: L("Aucun rendez-vous aujourd'hui."), style: .entete)
         case 1: resume = BriefingLigne(id: "rdv-resume", texte: L("Tu as un rendez-vous aujourd'hui."), style: .entete)
         case let n: resume = BriefingLigne(id: "rdv-resume", texte: L("Tu as \(n) rendez-vous aujourd'hui."), style: .entete)
@@ -199,8 +216,9 @@ enum BriefingPlan {
 
     // MARK: Morceaux
 
+    /// Sous l'heure en grand : le jour, puis la météo quand on la sait.
     static func ligneDuJour(_ d: DisplayState) -> String? {
-        let date = [d.dayLabel, d.clock].filter { !$0.isEmpty }.joined(separator: ", ")
+        let date = d.dayLabel
         guard !date.isEmpty else { return nil }
         let meteoConnue = d.weather.temp != "—" && !d.weather.temp.isEmpty
         guard meteoConnue else { return date.prefix(1).uppercased() + date.dropFirst() + "." }
@@ -267,13 +285,15 @@ enum BriefingPlan {
     /// Commencé avant aujourd'hui et pas fini : « En cours » (son heure d'hier se lirait « ce soir »).
     static func heure(_ a: Appointment, maintenant: Date, calendrier: Calendar) -> String {
         if a.start != .distantPast, a.start < calendrier.startOfDay(for: maintenant) { return L("En cours") }
-        return a.time.isEmpty ? L("Journée") : a.time
+        guard !a.time.isEmpty else { return L("Journée") }
+        // Sans fin connue, on ne sait pas s'il dure encore : son heure.
+        return a.inProgress(maintenant) && a.end != .distantFuture ? L("En cours") : a.time
     }
 
     private static func ligneSuivante(_ r: RangementRdv) -> BriefingLigne? {
         if !r.demain.isEmpty {
             let n = r.demain.count
-            let combien = n == 1 ? L("un rendez-vous") : "\(n) rendez-vous"
+            let combien = n == 1 ? L("un rendez-vous") : L("\(n) rendez-vous")
             // Le premier qui a une HEURE : un événement « toute la journée » commence à 00:00 et
             // effaçait le « dès 09:00 ».
             let premier = r.demain.filter { !$0.time.isEmpty }.min { $0.start < $1.start }
@@ -292,6 +312,8 @@ struct RangementRdv {
     var aujourdhui: [Appointment] = []
     var demain: [Appointment] = []
     var plusTard: [Appointment] = []
+    /// Ceux d'aujourd'hui déjà terminés : la tuile ne les montre plus, le résumé non plus (24/12 : à 18 h 38, il annonçait celui de 10 h).
+    var finis = 0
 
     init(_ rdv: [Appointment], maintenant: Date, calendrier: Calendar) {
         let demainDate = calendrier.date(byAdding: .day, value: 1, to: maintenant) ?? maintenant
@@ -302,6 +324,8 @@ struct RangementRdv {
                 case L("Demain"): demain.append(a)
                 default: plusTard.append(a)
                 }
+            } else if a.ended(maintenant) {
+                if calendrier.isDate(a.start, inSameDayAs: maintenant) { finis += 1 }
             } else if calendrier.isDate(a.start, inSameDayAs: maintenant) || a.inProgress(maintenant) {
                 aujourdhui.append(a)
             } else if calendrier.isDate(a.start, inSameDayAs: demainDate) {

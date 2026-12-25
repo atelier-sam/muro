@@ -59,16 +59,16 @@ struct MagasinExemplaires: Sendable {
         guard FileManager.default.fileExists(atPath: fichier.path) else { return .absent }
         let donnees: Data
         do { donnees = try Data(contentsOf: fichier) } catch {
-            return .illisible(raison: "lecture impossible (\(error.localizedDescription))")
+            return .illisible(raison: L("lecture impossible (\(error.localizedDescription))"))
         }
         guard let racine = (try? JSONSerialization.jsonObject(with: donnees)) as? [String: Any] else {
-            return .illisible(raison: "ce n'est pas un objet JSON")
+            return .illisible(raison: L("ce n'est pas un objet JSON"))
         }
-        guard let version = racine["version"] as? Int else { return .illisible(raison: "il manque « version »") }
+        guard let version = racine["version"] as? Int else { return .illisible(raison: L("il manque « version »")) }
         guard version == Self.versionCourante else {
-            return .illisible(raison: "version \(version) du fichier, cette app lit la version \(Self.versionCourante)")
+            return .illisible(raison: L("version \(version) du fichier, cette app lit la version \(Self.versionCourante)"))
         }
-        guard let brutes = racine["exemplaires"] as? [Any] else { return .illisible(raison: "il manque « exemplaires »") }
+        guard let brutes = racine["exemplaires"] as? [Any] else { return .illisible(raison: L("il manque « exemplaires »")) }
 
         var lus: [ExemplairePlugin] = []
         var phrases: [String] = []
@@ -78,26 +78,26 @@ struct MagasinExemplaires: Sendable {
             guard let objet = brut as? [String: Any], JSONSerialization.isValidJSONObject(objet),
                   let d = try? JSONSerialization.data(withJSONObject: objet),
                   let e = try? JSONDecoder().decode(ExemplairePlugin.self, from: d) else {
-                phrases.append("Un exemplaire de plugin est ignoré : il est mal écrit.")
+                phrases.append(L("Un exemplaire de plugin est ignoré : il est mal écrit."))
                 continue
             }
             guard ManifestePlugin.idValide(e.plugin), ExemplairePlugin.idValide(e.id) else {
-                phrases.append("Un exemplaire de plugin est ignoré : son identifiant n'est pas valable.")
+                phrases.append(L("Un exemplaire de plugin est ignoré : son identifiant n'est pas valable."))
                 continue
             }
             guard vus.insert(e.cle).inserted else {
-                phrases.append("L'exemplaire « \(e.cle) » est écrit deux fois : le premier est gardé.")
+                phrases.append(L("L'exemplaire « \(e.cle) » est écrit deux fois : le premier est gardé."))
                 continue
             }
             guard parPlugin[e.plugin, default: 0] < ExemplairePlugin.maxParPlugin else {
-                phrases.append("« \(e.plugin) » a plus de \(ExemplairePlugin.maxParPlugin) exemplaires : « \(e.id) » est ignoré.")
+                phrases.append(L("« \(e.plugin) » a plus de \(ExemplairePlugin.maxParPlugin) exemplaires : « \(e.id) » est ignoré."))
                 continue
             }
             if let note = e.versionPosee, VersionSemVer.lireOuNil(note) == nil {
                 // Ni lue ni corrigée : l'exemplaire est lu comme avant, sa note est gardée telle quelle (seul un geste sur lui la
                 // remplace), et la phrase le dit.
-                phrases.append("L'exemplaire « \(e.cle) » note une version posée qui n'est pas du SemVer (« \(TextePlugin.assainir(note, max: 40)) ») : "
-                               + "elle est gardée telle quelle et ne compte pas.")
+                phrases.append(L("L'exemplaire « \(e.cle) » note une version posée qui n'est pas du SemVer (« \(TextePlugin.assainir(note, max: 40)) ») : ")
+                               + L("elle est gardée telle quelle et ne compte pas."))
             }
             parPlugin[e.plugin, default: 0] += 1
             lus.append(e)
@@ -138,8 +138,8 @@ struct ListeExemplaires: Equatable, Sendable {
 
         var phrase: String {
             switch self {
-            case .tropNombreux: "Huit exemplaires au plus par plugin."
-            case .dejaPris: "Cet identifiant est déjà pris par un autre exemplaire."
+            case .tropNombreux: L("Huit exemplaires au plus par plugin.")
+            case .dejaPris: L("Cet identifiant est déjà pris par un autre exemplaire.")
             }
         }
     }

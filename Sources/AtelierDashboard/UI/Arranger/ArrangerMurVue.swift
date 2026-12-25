@@ -165,6 +165,14 @@ struct ArrangerMurVue: View {
                     // Sur le mur, l'engrenage ouvre les Réglages sous le pointeur (14/12).
                     if !ModeBanc.actif {
                         BoutonReglages(p: p, diametre: 48) { ClicDock.ouvrirReglages?() }
+                        Button { FenetrePartage.ouvrir() } label: {
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(p.text).frame(width: 48, height: 48)
+                                .background(Circle().fill(p.surfaceDeep)).contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L("Partager mon mur…"))
+                        .accessibilityLabel(Text(verbatim: L("Partager mon mur…")))
                     }
                     Button(action: onTermine) {
                         Text(verbatim: L("Terminé")).font(Typo.sans(22, weight: .semibold)).foregroundStyle(.white)
@@ -269,7 +277,7 @@ struct ArrangerMurVue: View {
         let tenue = session.sourceGlissee == .bac(ref)
         let plan = planPuce(ref)
         // Le prix fait partie de l'étiquette VoiceOver même quand il ne tient pas à l'écran.
-        let dit = prix(ref).map { " ; demande : \($0)" } ?? ""
+        let dit = prix(ref).map { L(" ; demande : \($0)") } ?? ""
         return contenuPuce(ref, avecPrix: plan.avecPrix)
             .padding(.horizontal, Mesures.margePuce)
             .frame(width: plan.largeur, height: Mesures.hauteurPuce, alignment: .leading)

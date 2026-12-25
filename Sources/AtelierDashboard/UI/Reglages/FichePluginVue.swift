@@ -230,6 +230,9 @@ struct FichePluginVue: View {
                 }
             }
             // V5 : ce qui s'ajoute depuis l'accord, EN PREMIER et en rouge (décision 5) ; le reste suit, à relire en entier.
+            ForEach(plan.alertes, id: \.self) { a in
+                Text(verbatim: a).font(TypoReglages.corps).foregroundStyle(j.danger).fixedSize(horizontal: false, vertical: true)
+            }
             if !plan.ajouts.isEmpty { blocAjouts(plan.ajouts) }
             bloc(L("Ce qu'il montre"), [plan.affichage, plan.place].compactMap { $0 })
             bloc(L("Ce qui est lancé ou lu"), plan.lancement)
@@ -239,11 +242,12 @@ struct FichePluginVue: View {
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(j.rail, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            if !plan.lectures.isEmpty { blocRequetes(L("Les lectures qu'il demandera"), plan.lectures, id: "plugins.lectures") }
             fichiers(plan)
             bloc(L("Ce qu'il pourra demander d'ouvrir"), plan.actions)
             if !plan.jetons.isEmpty { bloc(L("Les jetons qu'il utilisera"), plan.jetons) }
             if !plan.points.isEmpty { bloc(L("Ce qu'il fera avec la musique"), plan.points) }
-            if !plan.commandes.isEmpty { bloc(L("Les commandes qu'il pourra envoyer"), plan.commandes) }
+            if !plan.commandes.isEmpty { blocRequetes(L("Les commandes qu'il pourra envoyer"), plan.commandes, id: "plugins.commandes") }
             ligneInterrupteur(titre: L("Passer devant le mur en cas de panne"), phrase: plan.alerteEchec,
                               estAllume: $alerteEchecDemandee, id: "plugins.alerteEchecDemandee")
             ForEach(Array(plan.problemes.enumerated()), id: \.offset) { _, p in phraseAmbre(p) }
@@ -254,24 +258,32 @@ struct FichePluginVue: View {
         }
     }
 
-    private func fichiers(_ plan: PlanApprobationPlugin) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: L("Fichiers empreints (SHA-256)")).font(TypoReglages.etiquette).foregroundStyle(j.muet)
-            Text(verbatim: L("Si l'un d'eux change, le plugin est suspendu et tu dois le réapprouver."))
-                .font(TypoReglages.sous).foregroundStyle(j.muet).fixedSize(horizontal: false, vertical: true)
-            if let m = plan.empreinteManifeste { ligneFichier(nom: "plugin.json", empreinte: m) }
-            ForEach(plan.fichiers, id: \.chemin) { f in ligneFichier(nom: f.nom, empreinte: f.empreinte) }
-            if plan.fichiers.isEmpty, plan.commande != nil { phraseAmbre(L("Aucun programme n'a pu être empreint.")) }
+    private func blocRequetes(_ titre: String, _ requetes: [PlanApprobationPlugin.RequeteMontree], id: String) -> some View {
+        BlocRequetes(titre: titre, requetes: requetes, identifiant: id)
+    }
+
+    /// Les gestes que la personne a choisi de ne plus confirmer, un par ligne, avec de quoi revenir en arrière.
+    @ViewBuilder private func sansQuestion(_ entree: EntreePlugin) -> some View {
+        let lignes = modele.exemplaires(de: entree.pluginId).flatMap { e in
+            (modele.sansQuestion[e.id] ?? []).sorted { $0.enClair < $1.enClair }.map { (cle: e.id, exemplaire: e.exemplaire.nomAffiche, geste: $0) }
+        }
+        if !lignes.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: L("Commandés sans confirmation")).font(TypoReglages.etiquette).foregroundStyle(j.muet)
+                ForEach(Array(lignes.enumerated()), id: \.offset) { _, l in
+                    HStack(spacing: 12) {
+                        Text(verbatim: "\(l.geste.enClair) · \(TextePlugin.assainir(l.exemplaire, max: 60))").font(TypoReglages.corps).foregroundStyle(j.texte)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        BoutonReglage(titre: L("Redemander"), style: .lien) { modele.redemander(exemplaire: l.cle, geste: l.geste) }
+                            .reglage("plugins.redemander")
+                    }
+                }
+            }
         }
     }
 
-    private func ligneFichier(nom: String, empreinte: String) -> some View {
-        HStack(spacing: 10) {
-            Text(verbatim: empreinte).font(Typo.inter(11.5, chiffresAlignes: true)).foregroundStyle(j.muet)
-            Text(verbatim: nom).font(TypoReglages.puce).foregroundStyle(j.texte).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-        }
-    }
+    private func fichiers(_ plan: PlanApprobationPlugin) -> some View { BlocFichiers(plan: plan) }
 
     /// Un plugin approuvé ou coupé : ce qu'il vient de répondre, ce qu'il peut demander, et la case d'alerte.
     private func fonctionnement(_ plan: PlanApprobationPlugin, _ entree: EntreePlugin) -> some View {
@@ -288,10 +300,12 @@ struct FichePluginVue: View {
                     }
                 }
             }
+            sansQuestion(entree)
+            if !plan.lectures.isEmpty { blocRequetes(L("Les lectures qu'il demande"), plan.lectures, id: "plugins.lectures") }
             bloc(L("Ce qu'il peut demander d'ouvrir"), plan.actions)
             if !plan.jetons.isEmpty { bloc(L("Les jetons qu'il utilise"), plan.jetons) }
             if !plan.points.isEmpty { bloc(L("Ce qu'il fait avec la musique"), plan.points) }
-            if !plan.commandes.isEmpty { bloc(L("Les commandes qu'il peut envoyer"), plan.commandes) }
+            if !plan.commandes.isEmpty { blocRequetes(L("Les commandes qu'il peut envoyer"), plan.commandes, id: "plugins.commandes") }
             ligneInterrupteur(
                 titre: L("Passer devant le mur en cas de panne"), phrase: plan.alerteEchec,
                 estAllume: Binding(get: { entree.alerteEchec },
@@ -365,35 +379,11 @@ struct FichePluginVue: View {
 
     // MARK: Petits blocs
 
-    private func bloc(_ titre: String, _ lignes: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: titre).font(TypoReglages.etiquette).foregroundStyle(j.muet)
-            ForEach(Array(lignes.enumerated()), id: \.offset) { _, l in
-                Text(verbatim: l).font(TypoReglages.corps).foregroundStyle(j.texte).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
+    private func bloc(_ titre: String, _ lignes: [String]) -> some View { BlocTexte(titre: titre, lignes: lignes) }
 
-    /// Ce qui s'ajoute depuis l'accord : le titre et chaque capacité en rouge, précédée d'un « + » (la couleur seule ne se lit
-    /// pas par tout le monde).
-    private func blocAjouts(_ lignes: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: L("Ce qui s'ajoute depuis ton accord")).font(TypoReglages.etiquette).foregroundStyle(j.danger)
-            ForEach(Array(lignes.enumerated()), id: \.offset) { _, l in
-                Text(verbatim: "+ \(l)").font(TypoReglages.corps).foregroundStyle(j.danger).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("plugins.ajoutsDepuisAccord")
-    }
+    private func blocAjouts(_ lignes: [String]) -> some View { BlocAjouts(lignes: lignes) }
 
-    /// Un problème : le point ambre et la phrase, jamais un fond (le fond d'ambre est celui de l'avis, une fois par fiche).
-    private func phraseAmbre(_ phrase: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            PointAmbre()
-            Text(verbatim: phrase).font(TypoReglages.corps).foregroundStyle(j.ambre).fixedSize(horizontal: false, vertical: true)
-        }
-    }
+    private func phraseAmbre(_ phrase: String) -> some View { PhraseAmbre(texte: phrase) }
 
     private func ligneInterrupteur(titre: String, phrase: String, estAllume: Binding<Bool>, id: String, actif: Bool = true) -> some View {
         HStack(alignment: .top, spacing: 12) {

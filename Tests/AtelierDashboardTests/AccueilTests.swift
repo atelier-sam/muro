@@ -265,7 +265,7 @@ final class AccueilTests: XCTestCase {
         let modele = ModeleAccueil(
             mur: m, reglerLieu: { lieux.lieux.append($0) },
             position: PositionLieuModele(fournisseur: porte, fuseauDuMac: TimeZone(identifier: "Europe/Paris")!),
-            recherche: RechercheLieuModele(geocodage: GeocodageMeteo(lire: { _ in throw URLError(.notConnectedToInternet) }),
+            recherche: RechercheLieuModele(geocodage: GeocodageMeteo(aide: "", repondre: { _ in .aucun }),
                                            attente: .zero),
             calendrier: { cal }, choixCalendrier: choix)
         modele.fermer = { fermetures.n += 1 }
@@ -402,6 +402,29 @@ final class AccueilTests: XCTestCase {
         XCTAssertEqual(p.calendrier.demandes, 1)
     }
 
+    /// Un produit qui demande avant de chercher des paroles pose la question à l'étape Musique, une fois la musique acceptée.
+    func testLaQuestionDesParolesVientApresLaMusiqueAcceptee() {
+        var reponses: [Bool] = []
+        func modele() -> ModeleAccueil {
+            ModeleAccueil(mur: mur(), reglerLieu: { _ in }, parolesAChoisir: true, repondreAuxParoles: { reponses.append($0) })
+        }
+        let oui = modele()
+        oui.musique(true)
+        XCTAssertTrue(oui.demandeLesParoles)
+        XCTAssertEqual(oui.etape, .musique, "la carte se pose après la réponse")
+        XCTAssertNil(oui.issues[.musique])
+        oui.paroles(false)
+        XCTAssertEqual(reponses, [false])
+        XCTAssertEqual(oui.etape, .meteo)
+        XCTAssertEqual(oui.issues[.musique], .retenue, "refuser les paroles ne refuse pas la musique")
+
+        let sansMusique = modele()
+        sansMusique.musique(false)
+        XCTAssertFalse(sansMusique.demandeLesParoles)
+        XCTAssertEqual(sansMusique.etape, .meteo)
+        XCTAssertEqual(reponses, [false])
+    }
+
     /// M15 : une position qui arrive après la fermeture de l'accueil ne règle rien.
     func testUnePositionTardiveApresLaFermetureNeRegleRien() async {
         let annecy = ReperePosition(latitude: 45.89917, longitude: 6.12928, ville: "Annecy", fuseau: "Europe/Paris")
@@ -411,7 +434,7 @@ final class AccueilTests: XCTestCase {
         let modele = ModeleAccueil(
             mur: m, reglerLieu: { lieux.lieux.append($0) },
             position: PositionLieuModele(fournisseur: porte, fuseauDuMac: TimeZone(identifier: "Europe/Paris")!),
-            recherche: RechercheLieuModele(geocodage: GeocodageMeteo(lire: { _ in throw URLError(.notConnectedToInternet) }),
+            recherche: RechercheLieuModele(geocodage: GeocodageMeteo(aide: "", repondre: { _ in .aucun }),
                                            attente: .zero),
             calendrier: { CalendrierFactice(acces: .nonDemande) }, choixCalendrier: ChoixCalendrierMac(defaults: defaults))
         modele.musique(false)

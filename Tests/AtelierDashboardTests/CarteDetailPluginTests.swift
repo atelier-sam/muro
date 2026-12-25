@@ -25,6 +25,92 @@ final class CarteDetailPluginTests: XCTestCase {
         XCTAssertEqual(plus, 8 - visibles + 10)
     }
 
+    /// 23/12 : trois places, cinq places et neuf places. Les neuf du labo écrasaient les deux autres à 150 et 250 pt.
+    func testTroisColonnesGardentChacuneLeurPlace() {
+        func colonne(_ titre: String, _ n: Int) -> ColonneCarte {
+            ColonneCarte(titre: titre, pieces: [.places(titre: nil, places: FixturesCartesPlugin.libres(n))])
+        }
+        let l = Plan.largeursColonnes([colonne("Mac", 3), colonne("Serveur", 5), colonne("Ferme", 9)], largeur: 892)
+        XCTAssertGreaterThanOrEqual(l.min()!, Plan.largeurColonneMin)
+        XCTAssertLessThanOrEqual(l.reduce(0, +) + 2 * Plan.ecartColonnes, 892)
+        // Trop étroit pour trois minimums : parts égales, sans dépasser.
+        let etroit = Plan.largeursColonnes([colonne("Mac", 3), colonne("Serveur", 5), colonne("Ferme", 9)], largeur: 520)
+        XCTAssertEqual(Set(etroit).count, 1)
+        XCTAssertLessThanOrEqual(etroit.reduce(0, +) + 2 * Plan.ecartColonnes, 520)
+    }
+
+    /// 24/12, sur le mur : « MacBook Air » coupait « 3 en attente » en « 3… ».
+    func testUneColonneContientSonTitreEtSonAttente() {
+        func colonne(_ titre: String, _ attente: String, _ n: Int) -> ColonneCarte {
+            ColonneCarte(titre: titre, sousTitre: attente, icone: "laptopcomputer",
+                         pieces: [.places(titre: nil, places: FixturesCartesPlugin.libres(n))])
+        }
+        let c = [colonne("Serveur", "18 en attente", 9), colonne("Labo", "16 en attente", 5), colonne("MacBook Air", "3 en attente", 5)]
+        let l = Plan.largeursColonnes(c, largeur: 892)
+        for (colonne, largeur) in zip(c, l) { XCTAssertGreaterThanOrEqual(largeur, Plan.largeurEntete(colonne).rounded(.down)) }
+        XCTAssertLessThanOrEqual(l.reduce(0, +) + 2 * Plan.ecartColonnes, 892)
+    }
+
+    /// 23/12, huit places au labo dans une colonne sur trois : deux prises, quatre libres, deux fermées.
+    func testTropDePlacesRegroupentLesLibresEtLesFermees() {
+        func pl(_ e: EtatPlaceCarte, _ t: String) -> PlaceCarte { PlaceCarte(cle: t, etat: e, titre: t) }
+        let huit = [pl(.prise, "Relais"), pl(.prise, "Voyages")] + (3...6).map { pl(.libre, "place \($0)") } + [pl(.suspendue, "a"), pl(.suspendue, "b")]
+        func colonne(_ n: String, _ p: [PlaceCarte]) -> ColonneCarte { ColonneCarte(titre: n, pieces: [.places(titre: nil, places: p)]) }
+        let carte = CartePlugin(colonnes: [colonne("Mac", FixturesCartesPlugin.libres(2)), colonne("Serveur", FixturesCartesPlugin.libres(3)),
+                                           colonne("Labo", huit)])
+        // Sur le mur, chaque place est montrée (24/12 : des places « cachées par défaut » ne se voyaient pas).
+        XCTAssertEqual(Plan.repliee(carte, largeur: 892).colonnes, carte.colonnes)
+        let r = Plan.repliee(carte, largeur: 480)
+        guard case .places(_, let vues) = r.colonnes[2].pieces[0] else { return XCTFail("places") }
+        XCTAssertEqual(vues.map(\.titre), ["Relais", "Voyages", "4 places", "2 places"])
+        XCTAssertEqual(vues.map(\.cle), ["Relais", "Voyages", "place 3", "a"])
+        XCTAssertGreaterThanOrEqual(Plan.largeurPlace(vues, largeur: Plan.largeursColonnes(r.colonnes, largeur: 480)[2] - 2 * Plan.margeColonneH,
+                                                      visee: Plan.largeurPlaceLisible).0, Plan.largeurPlaceMin)
+        // Là où il y a la place, rien ne se regroupe.
+        XCTAssertEqual(Plan.repliee(CartePlugin(colonnes: [colonne("Labo", huit)]), largeur: 892).colonnes, [colonne("Labo", huit)])
+    }
+
+    /// Le mur du 24/12 au soir : huit places, la voie longue et une file de trente-quatre dans une colonne sur trois. Tout ce qui est une
+    /// place se voit, assez large pour se lire, et la file garde des lignes.
+    func testToutesLesPlacesSeVoientMemeQuandLaFileEstLongue() {
+        func prises(_ n: Int) -> [PlaceCarte] { (0..<n).map { PlaceCarte(cle: "t\($0)", etat: .prise, titre: "Atelier \($0)", duree: "12 min") } }
+        let file = (1...34).map { LigneCarte(rang: $0, titre: "Projet \($0)", duree: "5 min") }
+        let barres = PieceCarte.barres(valeurs: (0..<24).map(Double.init), libelles: nil, surlignee: 23, legende: nil, details: [])
+        let semaine = PieceCarte.barres(valeurs: (0..<7).map(Double.init), libelles: nil, surlignee: 6, legende: nil, details: [])
+        let total = PieceCarte.chiffres([ChiffreCarte(valeur: "2 672", libelle: "tâches en 24 h")])
+        let carte = { (pied: [PieceCarte]) in
+            CartePlugin(phrase: PhraseCarte(texte: "Un projet attend depuis", accent: "1 h 12"), colonnes: [
+                ColonneCarte(titre: "Mac", pieces: [.places(titre: "local", places: prises(1)), .places(titre: "Portable", places: prises(3))]),
+                ColonneCarte(titre: "Serveur", pieces: [.places(titre: nil, places: prises(8)), .places(titre: "voie longue", places: prises(2)),
+                                                        .liste(titre: nil, lignes: file, autres: 0, pied: nil),
+                                                        .liste(titre: "file de la voie longue", lignes: Array(file.prefix(1)), autres: 0, pied: nil)]),
+                ColonneCarte(titre: "Labo", pieces: [.places(titre: nil, places: prises(5)), .places(titre: "PC", places: prises(1)),
+                                                     .liste(titre: nil, lignes: Array(file.prefix(14)), autres: 0, pied: nil)]),
+            ], pied: pied)
+        }
+        for pied in [[barres, total], [semaine, barres, total]] {
+            let plan = Plan.calculer(carte(pied), zone: zone)
+            XCTAssertEqual(plan.colonnes.map(\.masquees), [0, 0, 0])
+            XCTAssertEqual(plan.piedReduit, Plan.PiedReduit(barres: pied.count - 2, chiffres: pied.count - 1), "les barres les plus fines")
+            XCTAssertEqual(plan.hauteurPied, 0)
+            for case .places(_, let l, _, _) in plan.colonnes.flatMap(\.pieces) { XCTAssertGreaterThanOrEqual(l, Plan.largeurPlaceLisible) }
+            for case .liste(_, let visibles, _, _) in plan.colonnes.flatMap(\.pieces) { XCTAssertGreaterThan(visibles, 0) }
+        }
+        // Rien de caché : un pied riche garde sa rangée. Une phrase du pied aussi, quoi qu'il arrive.
+        let calme = CartePlugin(phrase: PhraseCarte(texte: "Tout est libre"), colonnes: [ColonneCarte(titre: "Mac", pieces: [.places(titre: nil, places: prises(2))])],
+                                pied: [semaine, barres, total])
+        XCTAssertNil(Plan.calculer(calme, zone: zone).piedReduit)
+        XCTAssertNil(Plan.calculer(carte([.phrase(PhraseCarte(texte: "Statistiques : je ne sais pas"))]), zone: zone).piedReduit)
+    }
+
+    /// Un contenu trop large ne pousse jamais sa colonne sur la voisine : elle garde la largeur donnée et coupe chez elle.
+    func testUneColonneNeDepasseJamaisSaLargeur() {
+        let c = ColonneCarte(titre: "Mac", sousTitre: "éteint", pieces: [.places(titre: nil, places: FixturesCartesPlugin.libres(4))])
+        let plan = Plan.PlanColonne(pieces: [.places(index: 0, largeur: 150, rangees: 1, hauteur: 56)], cachees: [])
+        let hote = NSHostingController(rootView: ColonnePluginVue(p: .day, colonne: c, plan: plan))
+        XCTAssertEqual(hote.sizeThatFits(in: CGSize(width: 150, height: 200)).width, 150, accuracy: 0.5)
+    }
+
     func testUneFileDeCinquanteLignesSeBorneEtDitLeReste() {
         let plan = Plan.calculer(FixturesCartesPlugin.fileLongue, zone: zone)
         let serveur = plan.colonnes[1]
@@ -275,8 +361,12 @@ final class CarteDetailPluginTests: XCTestCase {
                     XCTAssertLessThanOrEqual(mesure.width, largeur + 0.5, "\(nom), colonne \(i), \(pp)")
                 }
             }
-            // Le pied tient dans sa hauteur et dans la largeur de la carte.
-            if !carte.pied.isEmpty {
+            // Le pied tient dans sa hauteur et dans la largeur de la carte ; réduit, dans la ligne de la phrase.
+            if let r = plan.piedReduit {
+                let mesure = NSHostingController(rootView: PiedReduitVue(p: .day, pied: carte.pied, reduit: r).fixedSize())
+                    .sizeThatFits(in: CGSize(width: 10_000, height: 10_000))
+                XCTAssertLessThanOrEqual(mesure.height, Plan.hauteurPhrase + 0.5, "\(nom), pied réduit")
+            } else if !carte.pied.isEmpty {
                 let pied = PiedPluginVue(p: .day, pied: carte.pied, largeur: zone.width).fixedSize()
                 let mesure = NSHostingController(rootView: pied).sizeThatFits(in: CGSize(width: 10_000, height: 10_000))
                 XCTAssertLessThanOrEqual(mesure.height, plan.hauteurPied + 0.5, "\(nom), pied")

@@ -199,7 +199,7 @@ final class CommandesModeleTests: XCTestCase {
     func testUnManifesteChangePendantLaPreparationNEnvoieRien() async throws {
         let m = try await installerEtApprouver()
         let porte = PortePreparation()
-        m.preparateurCommande = { c, mf, e, j, g in
+        m.preparateurCommande = { c, mf, e, j, g, _ in
             await porte.attendre()
             return await ExecutionCommandePlugin.preparerConnecte(c, manifeste: mf, exemplaire: e, jetons: j, geste: g)
         }
@@ -216,7 +216,7 @@ final class CommandesModeleTests: XCTestCase {
         // Contrôle positif : le même chemin, sans changement pendant l'attente, envoie bien.
         let m2 = try await installerEtApprouverNeuf()
         let porte2 = PortePreparation()
-        m2.preparateurCommande = { c, mf, e, j, g in
+        m2.preparateurCommande = { c, mf, e, j, g, _ in
             await porte2.attendre()
             return await ExecutionCommandePlugin.preparerConnecte(c, manifeste: mf, exemplaire: e, jetons: j, geste: g)
         }
@@ -237,7 +237,7 @@ final class CommandesModeleTests: XCTestCase {
         await XCTAssertTrueAsync(await m.approuver("lampe", vue: vue, alerteEchec: false))
         await m.lire(["lampe"])
         let porte = PortePreparation()
-        m.preparateurCommande = { c, mf, e, j, g in
+        m.preparateurCommande = { c, mf, e, j, g, _ in
             await porte.attendre()
             return await ExecutionCommandePlugin.preparerConnecte(c, manifeste: mf, exemplaire: e, jetons: j, geste: g)
         }
@@ -342,6 +342,7 @@ final class CommandesModeleTests: XCTestCase {
     }
 
     func testLeJetonPoseVaAuFauxEnvoiSansJamaisEtreEcrit() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver(commandes: [commandeAvecJeton], secrets: jetonDeclare)
         XCTAssertTrue(trousseau.poser(JETON, plugin: "lampe", exemplaire: "principal", nom: "jeton"))
         let v = await m.lancerCommande(id: "basculer", pour: "lampe#principal")
@@ -391,14 +392,15 @@ final class CommandesModeleTests: XCTestCase {
         let m = await modele()
         let plan = PlanApprobationPlugin.calculer(try XCTUnwrap(m.entrees.first))
         XCTAssertEqual(plan.commandes.count, 2, "une phrase d'ouverture, puis une ligne par commande : \(plan.commandes)")
-        XCTAssertTrue(plan.commandes[0].contains("seulement quand tu touches son bouton"), plan.commandes[0])
-        XCTAssertTrue(plan.commandes[0].contains("jamais en boucle"), plan.commandes[0])
-        let ligne = plan.commandes[1]
-        XCTAssertTrue(ligne.contains("Bouton « Basculer » : POST http://127.0.0.1:8123/api/services/light/toggle"), ligne)
-        XCTAssertTrue(ligne.contains("avec un corps JSON"), ligne)
+        XCTAssertTrue(plan.commandes[0].phrase.contains("seulement quand tu touches son bouton"), plan.commandes[0].phrase)
+        XCTAssertTrue(plan.commandes[0].phrase.contains("jamais en boucle"), plan.commandes[0].phrase)
+        let ligne = plan.commandes[1].phrase
+        XCTAssertTrue(ligne.contains("Bouton « Basculer », envoyé vers « 127.0.0.1:8123 »"), ligne)
+        XCTAssertEqual(plan.commandes[1].requete, "POST http://127.0.0.1:8123/api/services/light/toggle\nAuthorization: Bearer {secret.jeton}")
+        XCTAssertEqual(plan.commandes[1].contenu, #"{"entity_id":"light.salon"}"#, "le corps exact, même sans familles")
         XCTAssertTrue(ligne.contains("Un jeton part dans l'en-tête Authorization"), ligne)
         XCTAssertTrue(ligne.contains("http, sans chiffrement"), "une commande http qui porte un jeton doit le dire : \(ligne)")
-        XCTAssertFalse(plan.commandes.joined().contains(JETON))
+        XCTAssertFalse("\(plan.commandes)".contains(JETON))
     }
 
     func testUneCommandeAValeurDitQueLaValeurVientDuGesteEtDesesBornes() async throws {
@@ -416,11 +418,11 @@ final class CommandesModeleTests: XCTestCase {
         let m = await modele()
         let plan = PlanApprobationPlugin.calculer(try XCTUnwrap(m.entrees.first))
         XCTAssertEqual(plan.commandes.count, 4, "une phrase d'ouverture, puis une ligne par commande : \(plan.commandes)")
-        XCTAssertFalse(plan.commandes[1].contains("valeur"), "un bouton ordinaire n'a pas de valeur : \(plan.commandes[1])")
-        let lampe = plan.commandes[2]
+        XCTAssertFalse(plan.commandes[1].phrase.contains("valeur"), "un bouton ordinaire n'a pas de valeur : \(plan.commandes[1])")
+        let lampe = plan.commandes[2].phrase
         XCTAssertTrue(lampe.contains("une valeur « niveau » que tu règles au geste (de 0 à 100, par pas de 5)"), lampe)
         XCTAssertTrue(lampe.contains("c'est l'app qui la borne, jamais le plugin"), lampe)
-        let consigne = plan.commandes[3]
+        let consigne = plan.commandes[3].phrase
         XCTAssertTrue(consigne.contains("de 7 à 28, par pas de 0.5"), consigne)
     }
 
@@ -430,7 +432,7 @@ final class CommandesModeleTests: XCTestCase {
         try banc.installerAvecCommandes("lampe", commandes: [https], secrets: jetonDeclare)
         let m = await modele()
         let plan = PlanApprobationPlugin.calculer(try XCTUnwrap(m.entrees.first))
-        XCTAssertFalse(plan.commandes.joined().contains("sans chiffrement"), plan.commandes.joined())
+        XCTAssertFalse("\(plan.commandes)".contains("sans chiffrement"), "\(plan.commandes)")
 
         try banc.installer("sonde")
         await m.decouvrir()

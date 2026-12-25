@@ -1,7 +1,9 @@
-//! Les échecs de la ligne de commande : une phrase française, et un code de sortie qui distingue « ton plugin est
+//! Les échecs de la ligne de commande : une phrase (`langue`), et un code de sortie qui distingue « ton plugin est
 //! refusé » (1, le travail de l'auteur) de « la commande est mal appelée ou le disque ne répond pas » (2).
 
 use std::fmt;
+
+use crate::dit;
 
 /// Un échec, avec le code de sortie du processus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,13 +30,13 @@ impl ErreurCli {
     /// Un fichier illisible.
     #[must_use]
     pub fn lecture(chemin: &std::path::Path, raison: &std::io::Error) -> Self {
-        Self::appel(format!("Impossible de lire « {} » : {raison}.", chemin.display()))
+        Self::appel(dit!("Impossible de lire « {} » : {raison}.", "Can't read \"{}\": {raison}.", chemin.display()))
     }
 
     /// Un fichier qu'on ne peut pas écrire.
     #[must_use]
     pub fn ecriture(chemin: &std::path::Path, raison: &std::io::Error) -> Self {
-        Self::appel(format!("Impossible d'écrire « {} » : {raison}.", chemin.display()))
+        Self::appel(dit!("Impossible d'écrire « {} » : {raison}.", "Can't write \"{}\": {raison}.", chemin.display()))
     }
 }
 

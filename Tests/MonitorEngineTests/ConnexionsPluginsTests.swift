@@ -946,7 +946,7 @@ struct RemplacementDuSecretTests {
                                 kSecAttrAccount as String: compte, kSecReturnAttributes as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]
         var r: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess,
+        guard OperationsTrousseau.enService.lire(q as CFDictionary, &r) == errSecSuccess,
               let attributs = r as? [String: Any] else { return nil }
         return attributs[kSecAttrCreationDate as String] as? Date
     }

@@ -42,6 +42,11 @@ enum SituationsMur {
         Set(RegistreModules.tous.filter { $0.aQuelqueChoseADire(d, now: now) }.map { WidgetRef.natif($0.kind) }).union(plugins)
     }
 
+    /// Les natifs qui n'ont rien à montrer dans cet état.
+    static func vides(_ d: DisplayState) -> Set<WidgetRef> {
+        Set(RegistreModules.tous.filter { !$0.aUnContenu(d) }.map { WidgetRef.natif($0.kind) })
+    }
+
     /// Les cartes en alerte dans cet état, de la plus forte à la plus faible (sans tenue : un aperçu n'a pas de passé).
     static func urgentes(_ d: DisplayState, now: Date, echecsAutorises: [WidgetRef] = []) -> [WidgetRef] {
         TableAlertes.production.trier(Alertes.detecter(d, now: now, echecsAutorises: echecsAutorises)).map(\.ref)

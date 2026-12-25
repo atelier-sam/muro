@@ -3,7 +3,7 @@
 # XML : un plugin wasm peut dépendre de n'importe quel crate qui compile pour `wasm32-unknown-unknown` sans système.
 [package]
 name = "flux-rss"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 description = "Exemple de plugin wasm : les derniers articles d'un flux RSS 2.0, RSS 1.0 ou Atom."

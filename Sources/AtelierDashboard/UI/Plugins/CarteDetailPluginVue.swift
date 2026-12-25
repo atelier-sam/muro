@@ -94,9 +94,19 @@ struct CarteDetailPluginVue: View {
 
     private var corps: some View {
         GeometryReader { geo in
+            let carte = PlanCarteDetailPlugin.repliee(self.carte, largeur: geo.size.width)
             let plan = PlanCarteDetailPlugin.calculer(carte, zone: geo.size)
             VStack(alignment: .leading, spacing: PlanCarteDetailPlugin.ecartZones) {
-                if let ph = carte.phrase { entete(ph) }
+                if let ph = carte.phrase {
+                    HStack(spacing: 20) {
+                        entete(ph).layoutPriority(1)
+                        if let r = plan.piedReduit {
+                            Spacer(minLength: 0)
+                            PiedReduitVue(p: p, pied: carte.pied, reduit: r, toucher: { panneau.toucher($0) })
+                                .porte(.pluginDetailPied, value: carte.pied)
+                        }
+                    }
+                }
                 if let f = carte.frise { FrisePluginVue(p: p, frise: f, fuseau: fuseau).frame(height: plan.hauteurFrise) }
                 if !carte.colonnes.isEmpty {
                     HStack(alignment: .top, spacing: PlanCarteDetailPlugin.ecartColonnes) {
@@ -108,7 +118,7 @@ struct CarteDetailPluginVue: View {
                         }
                     }
                 }
-                if !carte.pied.isEmpty {
+                if !carte.pied.isEmpty, plan.piedReduit == nil {
                     // Le pied a sa PORTE (jeton `fondu` : une barre qui monte, un chiffre qui défile) : posée plus bas que celle du
                     // corps, elle l'emporte sur le pied quand les deux changent ensemble.
                     PiedPluginVue(p: p, pied: carte.pied, largeur: geo.size.width, ouvert: panneau.ouvert,
@@ -269,7 +279,9 @@ struct ColonnePluginVue: View {
             }
         }
         .padding(.vertical, Plan.margeColonneV).padding(.horizontal, Plan.margeColonneH)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Les minimums à zéro : sans eux, un contenu trop large AGRANDIT le cadre, et la colonne se dessine sur sa voisine
+        // (vu le 23/12 sur « Tâches lourdes »). Avec eux, elle garde la largeur du plan et coupe chez elle.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background(p.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .clipped()
     }
@@ -330,7 +342,7 @@ struct PlacesPluginVue: View {
     @Namespace private var espace
 
     var body: some View {
-        let parRangee = Int((Double(places.count) / Double(max(1, rangees))).rounded(.up))
+        let parRangee = Plan.parRangee(places.count, rangees: rangees)
         // L'IDENTITÉ de chaque place (`cle` du plugin, sinon titre + rang d'occurrence : `IdentiteCarte`) : une place qui se
         // libère ou s'ajoute n'est plus « la 3e dont le contenu a changé », c'est CETTE place qui change d'état, arrive ou part.
         let identifiees = IdentiteCarte.places(places)
@@ -345,7 +357,7 @@ struct PlacesPluginVue: View {
                     ForEach(Array(identifiees.dropFirst(r * parRangee).prefix(parRangee))) { item in
                         place(item.element).frame(width: item.element.courte ? Plan.largeurCourte(normale: largeur) : largeur,
                                                   height: Plan.hauteurPlace)
-                            // Une place qui porte un détail se touche (56 pt de haut : au-dessus des 44 d'une cible).
+                            // Une place qui porte un détail se touche (46 pt de haut : au-dessus des 44 d'une cible).
                             .touchable(item.element.details.isEmpty ? nil : chemin(item.id),
                                        libelle: item.element.titre ?? Plan.motPlace(item.element.etat), toucher: toucher)
                             .glisse(id: item.id, dans: espace)
@@ -359,7 +371,7 @@ struct PlacesPluginVue: View {
     private func place(_ pl: PlaceCarte) -> some View {
         let chaud = pl.etat == .surveiller || pl.etat == .panne
         let encre = pl.etat == .libre || pl.etat == .inconnue || pl.etat == .suspendue ? p.textDim : p.text
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 0) {
             // L'éclair d'une place courte est au PIED (17/12 : devant le titre, il coupait « Bureau nord » en « Bureau »).
             HStack(spacing: 4) {
                 // Le titre le plus long qui tient (« Hub bureau du nord », puis « Hub bureau »), jamais un mot coupé ;
@@ -384,8 +396,11 @@ struct PlacesPluginVue: View {
                 if pl.duree != nil { piedPlace(pl, chaud: chaud, avecPrecision: false, avecIcone: false) }
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
+        .padding(.horizontal, Plan.margePlaceH).padding(.vertical, 5)
+        // Minimums à zéro : un texte trop large ne fait jamais grossir la case, donc deux cases ne se touchent jamais.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background { fond(pl) }
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous).inset(by: -1))
     }
 
     private func piedPlace(_ pl: PlaceCarte, chaud: Bool, avecPrecision: Bool, avecIcone: Bool = true) -> some View {
@@ -489,12 +504,30 @@ struct ListePluginVue: View {
         }
     }
 
+    /// Une ligne garde toujours son nom : quand la place manque, les étiquettes perdent leur mot et gardent leur pictogramme.
     private func ligne(_ l: LigneCarte) -> some View {
+        ViewThatFits(in: .horizontal) {
+            contenuLigne(l, mots: true)
+            contenuLigne(l, mots: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: Plan.hauteurLigne)
+        .overlay(alignment: .top) { Rectangle().fill(p.trait).frame(height: 1) }
+    }
+
+    /// Le rang prend la place de ses chiffres, pas plus : le reste va au nom.
+    private var largeurRang: CGFloat {
+        lignes.compactMap(\.rang).max().map { CGFloat(String($0).count) * 9 + 2 } ?? 0
+    }
+
+    private func contenuLigne(_ l: LigneCarte, mots: Bool) -> some View {
         let chaud = l.statut == .warn || l.statut == .fail
         let grise = l.etiquettes.contains(.suspendu)
-        return HStack(spacing: 8) {
-            Text(verbatim: l.rang.map(String.init) ?? "").font(Typo.sans(Plan.policeMin, weight: .medium)).monospacedDigit()
-                .foregroundStyle(p.textDim).chiffreAnime(l.rang).frame(width: 26, alignment: .leading)
+        return HStack(spacing: 6) {
+            if largeurRang > 0 {
+                Text(verbatim: l.rang.map(String.init) ?? "").font(Typo.sans(Plan.policeMin, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(p.textDim).chiffreAnime(l.rang).frame(width: largeurRang, alignment: .leading)
+            }
             if let i = l.icone {
                 Image(systemName: i).font(.system(size: 13)).foregroundStyle(p.textDim).frame(width: 18)
             }
@@ -502,13 +535,14 @@ struct ListePluginVue: View {
              + Text(verbatim: l.precision.map { " · " + $0 } ?? "").foregroundStyle(p.textDim))
                 .font(Typo.sans(Plan.policeTexte)).lineLimit(1).truncationMode(.tail)
                 .texteQuiChange(l.precision)
-            Spacer(minLength: 6)
+                .frame(minWidth: 0, idealWidth: Plan.largeurNomLisible, maxWidth: .infinity, alignment: .leading)
             ForEach(l.etiquettes, id: \.self) { e in
                 let (symbole, mot) = Plan.etiquette(e)
                 HStack(spacing: 3) {
                     Image(systemName: symbole).font(.system(size: 11, weight: .semibold))
-                    Text(verbatim: mot).font(Typo.sans(Plan.policeMin, weight: .semibold))
+                    if mots { Text(verbatim: mot).font(Typo.sans(Plan.policeMin, weight: .semibold)) }
                 }
+                .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: mot))
                 .foregroundStyle(p.textMuted).padding(.horizontal, 7).padding(.vertical, 1)
                 .background(p.surfaceDeep, in: Capsule()).fixedSize()
             }
@@ -523,8 +557,6 @@ struct ListePluginVue: View {
                     .remplacementSymbole()
             }
         }
-        .frame(height: Plan.hauteurLigne)
-        .overlay(alignment: .top) { Rectangle().fill(p.trait).frame(height: 1) }
     }
 }
 
@@ -545,6 +577,59 @@ struct PhrasePluginVue: View {
              + Text(verbatim: m.suite ?? "").foregroundStyle(p.textMuted))
                 .font(Typo.sans(PlanCarteDetailPlugin.policeTexte)).lineLimit(lignes)
                 .texteQuiChange(phrase)
+        }
+    }
+}
+
+/// Le pied en tout petit, sous « Retour » : les barres, puis le chiffre et son mot en dessous. Trop long à côté de la phrase, il perd ses
+/// barres, JAMAIS son mot : un nombre seul ne dit rien, et c'est la phrase qui rétrécit. Un toucher ouvre tout ce que le pied sait.
+struct PiedReduitVue: View {
+    static let hauteurBarres: CGFloat = 18
+    let p: Palette
+    let pied: [PieceCarte]
+    let reduit: PlanCarteDetailPlugin.PiedReduit
+    var toucher: ((ElementTouche) -> Void)? = nil
+
+    private var chiffre: ChiffreCarte? {
+        guard let i = reduit.chiffres, case .chiffres(let c)? = pied[safe: i] else { return nil }
+        return c.first
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 8) { barres; texte }
+            texte
+        }
+        .frame(height: PlanCarteDetailPlugin.hauteurPhrase, alignment: .trailing)
+        .touchable(toucher == nil ? nil : ElementSynthetique.piedEntier, libelle: chiffre.map { "\($0.valeur) \($0.libelle)" } ?? L("Statistiques"),
+                   debord: (PlanCarteDetailPlugin.cibleMin - PlanCarteDetailPlugin.hauteurPhrase) / 2, toucher: toucher)
+    }
+
+    @ViewBuilder private var barres: some View {
+        if let i = reduit.barres, case .barres(let valeurs, _, let surlignee, _, _)? = pied[safe: i] {
+            let large = valeurs.count <= 14
+            HStack(alignment: .bottom, spacing: large ? 2 : 1) {
+                ForEach(Array(PlanCarteDetailPlugin.hauteursBarres(valeurs).enumerated()), id: \.offset) { j, h in
+                    // Non mesuré : un point, jamais une barre à zéro.
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(j == surlignee ? p.accent : p.textDim.opacity(h == nil ? 0.2 : 0.5))
+                        .frame(width: large ? 6 : 3,
+                               height: max(1, (h ?? 0) * Self.hauteurBarres / PlanCarteDetailPlugin.hauteurBarres))
+                }
+            }
+            .frame(height: Self.hauteurBarres, alignment: .bottom)
+        }
+    }
+
+    @ViewBuilder private var texte: some View {
+        if let c = chiffre {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(verbatim: c.valeur).font(Typo.sans(PlanCarteDetailPlugin.policeMin, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(p.textMuted).chiffreAnime(c.valeur)
+                Text(verbatim: c.libelle).font(Typo.sans(PlanCarteDetailPlugin.policeMin)).foregroundStyle(p.textDim)
+                    .texteQuiChange(c.libelle)
+            }
+            .lineLimit(1).fixedSize()
         }
     }
 }
@@ -607,7 +692,7 @@ struct PiecePiedVue: View {
                                 .frame(height: Plan.hauteurBarres, alignment: .bottom)
                                 .contentShape(Rectangle())
                                 .onHover { dedans in if let e { survol?(e, dedans) } }
-                                .touchable(toucher == nil ? nil : e, libelle: libelles?[safe: i] ?? "barre \(i + 1)",
+                                .touchable(toucher == nil ? nil : e, libelle: libelles?[safe: i] ?? L("barre \(i + 1)"),
                                            toucher: toucher)
                         }
                     }

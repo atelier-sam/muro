@@ -84,6 +84,9 @@ public struct ManifestePlugin: Equatable, Sendable {
     /// Ce que le plugin peut faire faire au Dashboard sur le toucher de la personne (contrat v2, V1 §1.3) : des requêtes
     /// `POST` ou `PUT` écrites d'avance, que la réponse ne fait que citer par leur identifiant.
     public let commandes: [CommandePlugin]
+    /// Les lectures qu'un module `wasm` demande par leur identifiant (contrat v2) : `GET`, ou `POST` au corps FIXE, écrites
+    /// d'avance. Vide pour les autres transports.
+    public let lectures: [LectureDeclareePlugin]
     /// Le temps réel (contrat v2, V1.7 bis) : un serveur que l'HÔTE écoute pour ce plugin, avec un jeton cité par son
     /// nom. `nil` : le plugin se relit à son rythme, comme avant. Couvert par l'approbation (empreinte du manifeste).
     public let abonnement: AbonnementPlugin?
@@ -99,6 +102,9 @@ public struct ManifestePlugin: Equatable, Sendable {
     /// DESSINE rien (sécurité : il ne peut rien peindre sur le mur ; processeur : chaque effet est déjà mesuré). Facultative
     /// et lue sans jamais refuser le manifeste ; couverte par l'approbation (empreinte du manifeste). Vide pour un schéma 1.
     public let choregraphie: ChoregraphieDeclaree
+    /// Le nom dans l'autre langue de la bibliothèque, s'il s'y dit autrement (contrat v2). La bibliothèque ne montre que des noms
+    /// écrits dans le manifeste. `nil` : le même, ou un schéma 1.
+    public let nomTraduit: String?
 
     /// Un manifeste lu sur disque ne dépasse pas 64 Ko : il se lit à l'écran d'approbation.
     public static let tailleMax = 65_536
@@ -108,7 +114,8 @@ public struct ManifestePlugin: Equatable, Sendable {
     public static let jetonDossier = "{dossier}"
     public static let relectureMin = 10
     public static let relectureMax = 86_400
-    public static let relectureParDefaut = 60
+    /// Relecture d'un manifeste qui n'en dit aucune.
+    public static let relectureParDefaut = 300
     static let maxActionsAutorisees = 8
 
     public init(schema: Int = versionContratPlugin, id: String, nom: String, version: String,
@@ -117,7 +124,7 @@ public struct ManifestePlugin: Equatable, Sendable {
                 actionsAutorisees: [ActionAutorisee] = [], reglages: [ReglagePlugin] = [],
                 secrets: [SecretPlugin] = [], entetes: [String: String] = [:], commandes: [CommandePlugin] = [],
                 abonnement: AbonnementPlugin? = nil, points: PointsPlugin = .aucun, connecteurs: [String] = [],
-                choregraphie: ChoregraphieDeclaree = .vide) {
+                choregraphie: ChoregraphieDeclaree = .vide, lectures: [LectureDeclareePlugin] = [], nomTraduit: String? = nil) {
         self.schema = schema; self.id = id; self.nom = nom; self.version = version
         self.composant = composant; self.formes = formes; self.transport = transport
         self.relectureSecondes = relectureSecondes
@@ -126,10 +133,12 @@ public struct ManifestePlugin: Equatable, Sendable {
         self.secrets = secrets
         self.entetes = entetes
         self.commandes = commandes
+        self.lectures = lectures
         self.abonnement = abonnement
         self.points = points
         self.connecteurs = connecteurs
         self.choregraphie = choregraphie
+        self.nomTraduit = nomTraduit
     }
 
     // MARK: Lecture
@@ -139,21 +148,31 @@ public struct ManifestePlugin: Equatable, Sendable {
         return try depuis(objet: racine)
     }
 
-    static func depuis(objet o: [String: Any]) throws(ErreurContrat) -> ManifestePlugin {
-        let schema = try verifierSchema(o)
+    static func depuis(objet brut: ObjetJSON) throws(ErreurContrat) -> ManifestePlugin {
+        // Un manifeste court ne dit pas sa version : c'est la première, celle qui n'ouvre aucun champ de la 2.
+        let schema = try verifierSchema(brut, absent: versionContratPluginMin)
+        let o = try EquivalencesPlugin.enFrancais(brut, EquivalencesPlugin.manifeste)
 
         guard let idBrut = JSONLu.chaine(o["id"]) else { throw ErreurContrat(.idManquant) }
         guard idValide(idBrut) else { throw ErreurContrat(.idInvalide, String(idBrut.prefix(60))) }
 
         let nom = TextePlugin.assainir(JSONLu.chaine(o["nom"]) ?? "", max: TextePlugin.Borne.nom)
         guard !nom.isEmpty else { throw ErreurContrat(.nomManquant) }
+        var nomTraduit: String?
+        if schema >= 2, let brutTraduit = o["nom_traduit"] {
+            let t = TextePlugin.assainir(JSONLu.chaine(brutTraduit) ?? "", max: TextePlugin.Borne.nom)
+            guard !t.isEmpty else { throw ErreurContrat(.nomManquant, "nom_traduit") }
+            nomTraduit = t
+        }
         let version = try lireVersion(o["version"])
 
         guard let composantBrut = JSONLu.chaine(o["composant"]), let composant = ComposantPlugin(rawValue: composantBrut) else {
             throw ErreurContrat(.composantInconnu, JSONLu.chaine(o["composant"]).map { String($0.prefix(40)) })
         }
 
-        guard let formesBrutes = JSONLu.tableau(o["formes"]), !formesBrutes.isEmpty else {
+        // Absentes : toutes celles du composant, la plus petite d'abord. Une liste vide, elle, reste une erreur de l'auteur.
+        guard let formesBrutes = o["formes"] == nil ? composant.formesSupportees.map(\.rawValue) : JSONLu.tableau(o["formes"]),
+              !formesBrutes.isEmpty else {
             throw ErreurContrat(.formesManquantes)
         }
         var formes: [FormePlugin] = []
@@ -194,6 +213,9 @@ public struct ManifestePlugin: Equatable, Sendable {
         // Les commandes se lisent en dernier : elles citent des réglages et des jetons déjà jugés.
         var commandes: [CommandePlugin] = []
         if schema >= 2 { commandes = try CommandePlugin.lire(o["commandes"], reglages: reglages, secrets: secrets) }
+        // Les lectures déclarées dépendent du transport (ses sites) et citent réglages et jetons.
+        var lectures: [LectureDeclareePlugin] = []
+        if schema >= 2 { lectures = try LectureDeclareePlugin.lire(o["lectures"], transport: transport, reglages: reglages, secrets: secrets) }
         // L'abonnement cite lui aussi un jeton et un réglage d'adresse : il se lit après eux.
         var abonnement: AbonnementPlugin?
         if schema >= 2 { abonnement = try AbonnementPlugin.lire(o["abonnement"], reglages: reglages, secrets: secrets) }
@@ -210,7 +232,16 @@ public struct ManifestePlugin: Equatable, Sendable {
                                formes: formes, transport: transport, relectureSecondes: relecture,
                                actionsAutorisees: actions, reglages: reglages, secrets: secrets, entetes: entetes,
                                commandes: commandes, abonnement: abonnement, points: points, connecteurs: connecteurs,
-                               choregraphie: choregraphie)
+                               choregraphie: choregraphie, lectures: lectures, nomTraduit: nomTraduit)
+    }
+
+    /// Une adresse de ce manifeste cite-t-elle l'ORIGINE de ce réglage (`{reglage.cle.origine}`) ? Le protocole par défaut de ce
+    /// réglage vaut alors aussi pour ses jetons (`JetonsPlugin.sites`).
+    public func citeLOrigine(de cle: String) -> Bool {
+        let gabarit = "\(ReglagePlugin.prefixeJeton)\(cle)\(ReglagePlugin.suffixeOrigine)}"
+        var adresses = commandes.map(\.url) + lectures.map(\.url)
+        if case .http(let url) = transport { adresses.append(url) }
+        return adresses.contains { $0.hasPrefix(gabarit) }
     }
 
     /// Huit connecteurs au plus : un plugin qui en demanderait davantage ne se lirait plus à l'écran d'approbation.
@@ -237,10 +268,14 @@ public struct ManifestePlugin: Equatable, Sendable {
     // MARK: Pièces
 
     /// Le champ « schema » : entier, présent, au plus la version que ce Dashboard comprend. Rend la version
-    /// DÉCLARÉE : c'est elle qui ouvre (2) ou non (1) les champs de la version 2.
+    /// DÉCLARÉE : c'est elle qui ouvre (2) ou non (1) les champs de la version 2. `absent` : la version d'un document qui n'en
+    /// dit aucune (nil : elle est obligatoire).
     @discardableResult
-    static func verifierSchema(_ o: [String: Any]) throws(ErreurContrat) -> Int {
-        guard let brut = o["schema"] else { throw ErreurContrat(.schemaManquant) }
+    static func verifierSchema(_ o: ObjetJSON, absent: Int? = nil) throws(ErreurContrat) -> Int {
+        guard let brut = o["schema"] else {
+            guard let absent else { throw ErreurContrat(.schemaManquant) }
+            return absent
+        }
         guard let n = JSONLu.entier(brut), n >= 1 else { throw ErreurContrat(.schemaIllisible) }
         if n > versionContratPlugin { throw ErreurContrat(.schemaTropRecent, "v\(n)") }
         return n
@@ -312,6 +347,7 @@ public struct ManifestePlugin: Equatable, Sendable {
             var analysable = url
             if schema >= 2 { analysable = try ReglagePlugin.substituerPourAnalyse(url, reglages: reglages) }
             guard let adresse = AdressePlugin.analyser(analysable) else { throw ErreurContrat(.urlInvalide, String(url.prefix(80))) }
+            if CiblePlugin.contientUneRemontee(analysable) { throw ErreurContrat(.urlInvalide, "« .. » : \(url.prefix(80))") }
             guard adresse.schema == "http" || adresse.schema == "https" else {
                 throw ErreurContrat(.urlSchemaRefuse, adresse.schema)
             }
@@ -494,9 +530,11 @@ public struct ManifestePlugin: Equatable, Sendable {
                                     "transport": transportJSON, "relecture_s": relectureSecondes,
                                     "actions_autorisees": actions]
         // Les champs de la version 2 n'apparaissent que remplis : l'arbre d'un manifeste de schéma 1 ne change pas.
+        if let nomTraduit { arbre["nom_traduit"] = nomTraduit }
         if !reglages.isEmpty { arbre["reglages"] = reglages.map(\.normalise) }
         if !secrets.isEmpty { arbre["secrets"] = secrets.map(\.normalise) }
         if !commandes.isEmpty { arbre["commandes"] = commandes.map(\.normalise) }
+        if !lectures.isEmpty { arbre["lectures"] = lectures.map(\.normalise) }
         if let abonnement { arbre["abonnement"] = abonnement.normalise }
         if !points.estVide { arbre["points"] = points.normalise }
         if !connecteurs.isEmpty { arbre["connecteurs"] = connecteurs }

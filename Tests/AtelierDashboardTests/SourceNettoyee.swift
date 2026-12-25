@@ -113,12 +113,29 @@ enum SourceNettoyee {
             }
         }
 
+        /// Où se ferme l'expression régulière `#/…/#` qui s'ouvre ici, sur la même ligne.
+        func finDExpression() -> Int? {
+            var k = i + 2
+            while k + 1 < c.count, !c[k].isNewline {
+                if c[k] == "/", c[k + 1] == "#" { return k }
+                k += 1
+            }
+            return nil
+        }
+
         mutating func lireCode() {
             let ch = c[i]
             let dansInterpolation = !interpolations.isEmpty
             // Dans une interpolation, l'expression fait partie de la chaîne : effacée comme elle.
             let garder = !dansInterpolation || garderChaines
 
+            // Une expression régulière `#/…/#` : ses accolades et ses guillemets ne sont pas du code. Son contenu s'efface.
+            if ch == "#", suivant() == "/", let fin = finDExpression() {
+                emettre(2, garder: garder)
+                emettre(fin - i)
+                emettre(2, garder: garder)
+                return
+            }
             if ch == "/", suivant() == "/" { mode = .commentaireLigne; emettre(2); return }
             if ch == "/", suivant() == "*" { mode = .commentaireBloc(profondeur: 1); emettre(2); return }
 

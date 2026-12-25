@@ -23,6 +23,11 @@ enum MesuresTuile {
     /// Sous cette hauteur (le plein mur avec son en-tête et ses titres : 137 pt), l'ampoule et le gros chiffre d'une lampe
     /// rétrécissent : sinon, avec la pièce sous le nom, le texte du bas montait de 5 pt sur l'ampoule (mesuré le 23/11).
     static let hauteurCompacte: CGFloat = 150
+    /// Jusqu'à cette hauteur (les tuiles d'un écran en hauteur, 76 à 104 pt), le texte occupe toute la tuile : un niveau
+    /// peint en hauteur le traverserait forcément. La tuile prend alors la couleur de la lampe et le niveau est une barre
+    /// fine en bas.
+    static let hauteurBarre: CGFloat = 110
+    static let epaisseurBarre: CGFloat = 4
     /// Sous cette largeur (une tuile de la grande forme, 170 pt), le thermostat resserre son bas : consigne, mesure et boutons
     /// réunis tenaient sur 171 pt pour 142 de place, et la mesure était coupée.
     static let largeurEtroite: CGFloat = 190
@@ -245,7 +250,7 @@ struct RemplissageLumineux: View {
 
     /// La teinte et l'opacité du haut du dégradé : la teinte de la lampe (saturée en sombre, `teinteHaut`), à l'opacité que
     /// permettent les encres et la surface du thème, la même règle en clair et en sombre.
-    private var haut: (teinte: TeinteLampe, opacite: Double) {
+    var haut: (teinte: TeinteLampe, opacite: Double) {
         func rgb(_ c: Color) -> TeinteLampe { let s = c.srgb; return TeinteLampe(rouge: s.r, vert: s.g, bleu: s.b) }
         let brute = RemplissageLampe.teinteHaut(teinte, claire: p.estClair)
         return (brute, RemplissageLampe.opaciteHautRetenue(teinte: brute, surface: rgb(p.surface),
@@ -309,6 +314,32 @@ struct LisereLumineux: View {
     }
 }
 
+/// La tuile BASSE d'une lampe allumée : un aplat de sa teinte (la même opacité que le haut du dégradé, donc le même
+/// contraste du texte), et son niveau en barre fine au pied, sous le nom. Un niveau nul ne laisse aucune trace.
+struct AplatLampe: View {
+    let p: Palette
+    let teinte: TeinteLampe
+    let niveau: Double
+    let taille: CGSize
+
+    var body: some View {
+        let haut = RemplissageLumineux(p: p, teinte: teinte, niveau: niveau, taille: taille).haut
+        let course = max(0, taille.width - 2 * MesuresTuile.marge)
+        ZStack(alignment: .bottomLeading) {
+            haut.teinte.couleur.opacity(haut.opacite)
+                .animationMouvement(.fondu, value: teinte)
+            Capsule()
+                .fill(teinte.bord(claire: p.estClair))
+                .frame(width: course * CGFloat(min(max(niveau, 0), 100) / 100), height: MesuresTuile.epaisseurBarre)
+                .padding(.leading, MesuresTuile.marge)
+                .padding(.bottom, (MesuresTuile.marge - MesuresTuile.epaisseurBarre) / 2)
+        }
+        .frame(width: taille.width, height: taille.height)
+        .opacity(Double(min(1, max(niveau, 0))))
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Lampe : remplissage
 
 struct DessinLampeRemplissage: View {
@@ -325,7 +356,11 @@ struct DessinLampeRemplissage: View {
     var body: some View {
         SurfaceTuile(p: p, taille: taille, elevation: elevation, attenuee: attenuee) {
             // Le remplissage, UNIFORME sur toute la largeur : rien n'est peint par-dessus, rien n'en est retiré.
-            RemplissageLumineux(p: p, teinte: teinte, niveau: allume ? niveau : 0, taille: taille, lisere: false)
+            if basse {
+                AplatLampe(p: p, teinte: teinte, niveau: allume ? niveau : 0, taille: taille)
+            } else {
+                RemplissageLumineux(p: p, teinte: teinte, niveau: allume ? niveau : 0, taille: taille, lisere: false)
+            }
         } contenu: {
             contenuTuile
                 // Le liseré du bord, dans la couche du texte mais DERRIÈRE lui (un arrière-plan du contenu), pour s'interrompre
@@ -333,7 +368,7 @@ struct DessinLampeRemplissage: View {
                 // tout à son arrondi. Le contenu est posé dans la marge : le liseré, lui, vise la tuile entière.
                 .backgroundPreferenceValue(BlocTexteLampeCle.self) { ancre in
                     GeometryReader { g in
-                        LisereLumineux(p: p, teinte: teinte, niveau: allume ? niveau : 0, taille: taille,
+                        LisereLumineux(p: p, teinte: teinte, niveau: allume && !basse ? niveau : 0, taille: taille,
                                        decoupe: ancre.map {
                                            RemplissageLampe.decoupe(bloc: g[$0].offsetBy(dx: MesuresTuile.marge, dy: MesuresTuile.marge))
                                        })
@@ -343,6 +378,8 @@ struct DessinLampeRemplissage: View {
                 }
         }
     }
+
+    private var basse: Bool { taille.height <= MesuresTuile.hauteurBarre }
 
     /// Le contenu SEUL, sans fond ni liseré : l'ampoule en haut à gauche, le chiffre et le nom TOUJOURS en bas à gauche, à une
     /// place qui ne dépend pas du niveau (le remplissage vit dans le fond, que `SurfaceTuile` peint SOUS le contenu : son bord

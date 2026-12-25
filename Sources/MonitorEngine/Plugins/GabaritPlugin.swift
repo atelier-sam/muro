@@ -5,7 +5,8 @@
 //
 //  - dans le chemin ou la requête, la valeur est ENCODÉE (tout octet hors `A-Z a-z 0-9 - . _ ~` devient `%XX`) :
 //    une saisie `a/../b` ou `x&admin=1` ne change ni le chemin ni les paramètres que le plugin a écrits ;
-//  - comme TOUT le site, la valeur est une adresse déjà normalisée par `AdresseReglage` (site et port éventuel) ;
+//  - comme TOUT le site, la valeur est une adresse déjà jugée par `AdresseReglee` (site et port éventuel) ; en tête de l'adresse,
+//    `{reglage.cle.origine}` y met aussi son protocole ;
 //  - rien d'une réponse du plugin n'entre ici : le gabarit ne lit que ce que la personne a saisi.
 //
 // L'adresse obtenue est ensuite relue par l'analyseur strict ET confrontée aux sites permis de l'exemplaire
@@ -34,6 +35,8 @@ public enum GabaritPlugin {
         case tropLong
         case adresseRefusee
         case hoteNonAutorise(String)
+        /// Une lecture qui, une fois remplie, agirait : un service du serveur, ou un `POST` sous `/api/` hors du modèle.
+        case serviceEnLecture
 
         public var phrase: String {
             switch self {
@@ -43,6 +46,7 @@ public enum GabaritPlugin {
             case .tropLong: "L'adresse du plugin, une fois remplie, dépasse \(TextePlugin.Borne.url) caractères."
             case .adresseRefusee: "L'adresse du plugin, une fois remplie, n'est pas une adresse http ou https valable."
             case .hoteNonAutorise(let h): "Le site « \(h) » n'est pas l'un de ceux que cet exemplaire a le droit de joindre."
+            case .serviceEnLecture: "Une lecture n'appelle pas un service du serveur (/api/services/…), et en POST n'a que /api/template sous /api/ : rien n'est lu."
             }
         }
     }
@@ -57,23 +61,33 @@ public enum GabaritPlugin {
         while let debut = reste.range(of: ReglagePlugin.prefixeJeton) {
             let apres = reste[debut.upperBound...]
             guard let fin = apres.firstIndex(of: "}") else { break }
-            let cle = String(apres[..<fin])
+            let cle = ReglagePlugin.lireCitation(String(apres[..<fin])).cle
             if ReglagePlugin.cleValide(cle), !vues.contains(cle) { vues.append(cle) }
             reste = apres[apres.index(after: fin)...]
         }
         return vues
     }
 
-    /// Le jeton est-il TOUT le site de cette adresse (`http://{reglage.serveur}/api`) ?
+    /// Le jeton est-il TOUT le site de cette adresse (`http://{reglage.serveur}/api`, `{reglage.serveur.origine}/api`) ?
     static func siteEstUnJeton(_ url: String) -> Bool {
+        if url.hasPrefix(ReglagePlugin.prefixeJeton) { return true }
         guard let debut = url.range(of: "://") else { return false }
         return url[debut.upperBound...].hasPrefix(ReglagePlugin.prefixeJeton)
     }
 
-    /// Les réglages que l'adresse de lecture d'un manifeste `http` cite (vide pour les autres transports).
+    /// L'adresse commence-t-elle par `{reglage.cle.origine}` : protocole et site viennent de la personne ?
+    public static func commenceParUneOrigine(_ url: String) -> Bool {
+        guard url.hasPrefix(ReglagePlugin.prefixeJeton), let fin = url.firstIndex(of: "}") else { return false }
+        return ReglagePlugin.lireCitation(String(url[url.index(url.startIndex, offsetBy: ReglagePlugin.prefixeJeton.count)..<fin])).origine
+    }
+
+    /// Les réglages que la LECTURE du plugin cite : l'adresse d'un transport `http`, et celles des lectures déclarées d'un
+    /// module `wasm`. Sans eux, la requête ne se forme pas.
     public static func reglagesCites(_ manifeste: ManifestePlugin) -> Set<String> {
-        guard manifeste.schema >= 2, case .http(let url) = manifeste.transport else { return [] }
-        return Set(cles(dans: url))
+        guard manifeste.schema >= 2 else { return [] }
+        var cites = Set(manifeste.lectures.flatMap { cles(dans: $0.url) })
+        if case .http(let url) = manifeste.transport { cites.formUnion(cles(dans: url)) }
+        return cites
     }
 
     // MARK: Encodage
@@ -109,13 +123,8 @@ public enum GabaritPlugin {
         let u = Array(url.unicodeScalars)
         let prefixe = Array(ReglagePlugin.prefixeJeton.unicodeScalars)
 
-        var debutSite: Int?
-        if u.count >= 3 {
-            for i in 0...(u.count - 3) where u[i] == ":" && u[i + 1] == "/" && u[i + 2] == "/" { debutSite = i + 3; break }
-        }
-        let finSite = debutSite.map { d in
-            u[d...].firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? u.count
-        }
+        let site = ReglagePlugin.site(dans: u)
+        let debutSite = site?.lowerBound, finSite = site?.upperBound
         // Le CHEMIN : de la fin du site au premier « ? » ou « # ». Sans site lisible, tout ce qui précède la requête est
         // tenu pour du chemin (le plus strict : un jeton y serait déjà refusé à la lecture du manifeste).
         let debutChemin = finSite ?? 0
@@ -130,17 +139,19 @@ public enum GabaritPlugin {
                       let fermeture = u[(i + prefixe.count)...].firstIndex(of: "}") else {
                     return .failure(.gabaritInvalide(ReglagePlugin.extrait(String(String.UnicodeScalarView(u[i...])), 40)))
                 }
-                let cle = String(String.UnicodeScalarView(u[(i + prefixe.count)..<fermeture]))
+                let (cle, origine) = ReglagePlugin.lireCitation(String(String.UnicodeScalarView(u[(i + prefixe.count)..<fermeture])))
+                // Une origine ne se remplit qu'en tête : ailleurs, le manifeste a été refusé pour elle.
+                if origine, i != 0 { return .failure(.gabaritInvalide(cle + ReglagePlugin.suffixeOrigine)) }
                 guard let reglage = reglages.first(where: { $0.cle == cle }) else { return .failure(.gabaritInvalide(cle)) }
                 guard let v = valeur(reglage) else { return .failure(.reglageManquant(reglage.libelle)) }
                 let finJeton = fermeture + 1
                 if let d = debutSite, let f = finSite, i >= d, i < f {
                     // Tout le site : une adresse, relue à l'instant (le fichier a pu être édité à la main).
                     guard reglage.type == .adresse, i == d, finJeton == f, case .texte(let s) = v,
-                          case .success(let a) = AdresseReglage.normaliser(s) else {
+                          case .success(let a) = AdresseReglee.lire(s) else {
                         return .failure(.valeurIllisible(reglage.libelle))
                     }
-                    sortie.append(contentsOf: a.ecriture.unicodeScalars)
+                    sortie.append(contentsOf: (origine ? a.origine : a.site.ecriture).unicodeScalars)
                 } else {
                     // « . » et « .. » survivent à l'encodage (le point n'est pas réservé) et, dans un chemin, un serveur
                     // les lit comme « ce dossier » et « le dossier parent » : `/api/{reglage.x}/etat` deviendrait
@@ -205,7 +216,14 @@ extension ExemplairePlugin {
         guard manifeste.schema >= 2 else { return .aucune }
         var reglages: [String: Any] = [:]
         for r in manifeste.reglages {
-            if let v = valeur(de: r) { reglages[r.cle] = v.json }
+            guard let v = valeur(de: r) else { continue }
+            // Une adresse passe par son SITE seul, protocole écrit ou non : c'est ce qu'un plugin a toujours reçu, et un module
+            // compilé avant le protocole refuserait « https://… ». Une valeur illisible passe telle quelle, comme avant.
+            if r.type == .adresse, case .texte(let s) = v, case .success(let a) = AdresseReglee.lire(s) {
+                reglages[r.cle] = a.site.ecriture
+            } else {
+                reglages[r.cle] = v.json
+            }
         }
         var arbre: [String: Any] = ["schema": manifeste.schema, "exemplaire": id, "reglages": reglages]
         guard var seule = Self.uneLigne(arbre) else { return .tropLongue }
@@ -295,11 +313,24 @@ extension ExemplairePlugin {
             if let a = AdressePlugin.analyser(lisible) { ajouter(HoteAutorise(hote: a.hote, port: a.port)) }
         }
         for r in manifeste.reglages where r.type == .adresse {
-            if case .texte(let s)? = valeur(de: r), case .success(let a) = AdresseReglage.normaliser(s) {
-                ajouter(HoteAutorise(hote: a.hote, port: a.port))
-            }
+            if let a = adresse(choisiePour: r) { ajouter(HoteAutorise(hote: a.site.hote, port: a.site.port)) }
         }
         return hotes
+    }
+
+    /// L'adresse que la personne a donnée pour ce réglage, relue à l'instant ; `nil` : pas une adresse, vide ou illisible.
+    func adresse(choisiePour r: ReglagePlugin) -> AdresseReglee? {
+        guard r.type == .adresse, case .texte(let s)? = valeur(de: r), case .success(let a) = AdresseReglee.lire(s) else { return nil }
+        return a
+    }
+
+    /// L'adresse d'une LECTURE DÉCLARÉE de cet exemplaire : gabarits remplis par l'hôte, puis jugée comme toute lecture de la
+    /// boîte (site déclaré du module, ou site choisi par la personne).
+    public func adresseDeLectureDeclaree(manifeste: ManifestePlugin, lecture: LectureDeclareePlugin) -> Result<String, GabaritPlugin.Echec> {
+        juger(url: lecture.url, manifeste: manifeste, permis: hotesAutorises(manifeste: manifeste)).flatMap { adresse in
+            // Rejugée une fois remplie : « /api/{reglage.x}/lock/unlock » ne devient un service qu'avec la valeur du réglage.
+            CiblePlugin.lectureQuiAgirait(adresse, post: lecture.methode == .post) == nil ? .success(adresse) : .failure(.serviceEnLecture)
+        }
     }
 
     /// L'adresse que l'exemplaire lit : gabarits remplis, relue par l'analyseur strict, schéma http ou https, et site

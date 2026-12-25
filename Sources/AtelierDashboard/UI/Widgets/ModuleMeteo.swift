@@ -23,8 +23,10 @@ struct ModuleMeteo: ModuleUnite {
     var kind: WidgetKind { .weather }
     var idUnite: String { "meteo" }
     var titre: String { L("Météo") }
+    var resume: String? { L("Le temps chez toi, heure par heure.") }
     var symbole: String { "cloud.sun" }
     var formes: [Forme] { [.medium, .small, .colonne, .tall] }
+    var plafond: Etendue { Etendue(colonnes: 3, lignes: 2) }
     /// Hors du mur, mais la première à COMBLER une case vide : le produit public montre la musique, la météo et les rendez-vous
     /// parce que ce sont les cartes utiles à tout le monde, pas une liste de services vide.
     var poseParDefaut: PoseParDefaut? {
@@ -33,12 +35,18 @@ struct ModuleMeteo: ModuleUnite {
     /// Elle remplit sa case : ses heures sont posées en bas.
     func remplitSaCase(_ forme: Forme) -> Bool { true }
     /// Sans lieu choisi, elle n'a rien à dire : la pastille de l'en-tête propose d'en choisir un.
+    var largeurMinimaleDeCarte: CGFloat { 640 }
+    var largeurMinimaleDeCarteDebout: CGFloat { 560 }
     var presenceParDefaut: PresenceCarte { .siADire }
     func aQuelqueChoseADire(_ d: DisplayState, now: Date) -> Bool { !d.weather.lieuManquant }
+    /// Des prévisions, le bouton qui fait choisir un lieu, ou « Pas de réponse ».
+    func aUnContenu(_ d: DisplayState) -> Bool {
+        d.weather.lieuManquant || !d.weather.avis.isEmpty || !d.weather.hourly.isEmpty || !d.weather.daily.isEmpty
+    }
     /// Un mur déjà rangé avant qu'elle existe ne bouge pas : elle attend dans la liste.
     var attendSurUnMurDejaRange: Bool { true }
     var page: PageUnite { .aucune(raison: "une tuile, une pastille de l'en-tête et leur carte") }
-    /// La météo est relevée par `AppModel` (Open-Meteo, au lieu des réglages) dans `DisplayState.weather`.
+    /// La météo est relevée par `AppModel` (le fournisseur du produit, au lieu des réglages) dans `DisplayState.weather`.
     @MainActor var etat: EtatUnite { .aucun(raison: "relevée par AppModel dans DisplayState.weather, au lieu des réglages") }
     var reglages: ReglagesUnite {
         ReglagesUnite(apporte: L("un widget"),

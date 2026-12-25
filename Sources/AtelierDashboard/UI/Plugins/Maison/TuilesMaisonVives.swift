@@ -62,7 +62,7 @@ struct TuileNiveauVive: View {
         let lu = LectureNiveau.lire(element)
         let volet: Bool = { if case .volet = element.genre { return true } else { return false } }()
         let pas = element.regler.map { c.pasDe($0) } ?? 1
-        _seance = State(initialValue: SeanceNiveau(id: element.id, hauteur: Double(taille.height), pas: pas,
+        _seance = State(initialValue: SeanceNiveau(id: element.id, entite: element.entite, hauteur: Double(taille.height), pas: pas,
                                                    niveau: lu?.niveau ?? 0, volet: volet, envoyeur: c.envoyeur))
     }
 
@@ -160,7 +160,7 @@ struct TuileInterrupteurVive: View {
         self.element = element
         self.emplacement = emplacement
         self.taille = taille
-        _seance = State(initialValue: SeanceBouton(id: element.id, envoyeur: c.envoyeur))
+        _seance = State(initialValue: SeanceBouton(id: element.id, entite: element.entite, envoyeur: c.envoyeur))
     }
 
     var body: some View {
@@ -194,7 +194,7 @@ struct TuileSceneVive: View {
         self.element = element
         self.emplacement = emplacement
         self.taille = taille
-        _seance = State(initialValue: SeanceBouton(id: element.id, envoyeur: c.envoyeur))
+        _seance = State(initialValue: SeanceBouton(id: element.id, entite: element.entite, envoyeur: c.envoyeur))
     }
 
     private var boutons: [BoutonSceneRiche] { if case .scene(let b, _) = element.genre { return b } else { return [] } }
@@ -237,7 +237,7 @@ struct TuileThermostatVive: View {
         self.element = element
         self.emplacement = emplacement
         self.taille = taille
-        _seance = State(initialValue: SeanceConsigne(id: element.id, envoyeur: c.envoyeur))
+        _seance = State(initialValue: SeanceConsigne(id: element.id, entite: element.entite, envoyeur: c.envoyeur))
     }
 
     var body: some View {

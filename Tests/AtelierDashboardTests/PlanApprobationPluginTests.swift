@@ -139,7 +139,7 @@ final class PlanApprobationPluginTests: XCTestCase {
         // La version (1.0.0 → 2.0.0, notée à l'approbation), le manifeste, le programme.
         XCTAssertEqual(plan.changements.count, 3)
         XCTAssertTrue(plan.changements[0].contains("1.0.0") && plan.changements[0].contains("2.0.0"), "la version vient en premier : \(plan.changements[0])")
-        XCTAssertTrue(plan.changements.contains { $0.contains("plugin.json") })
+        XCTAssertTrue(plan.changements.contains { $0 == "Sa description technique a changé." })
         XCTAssertTrue(plan.changements.contains { $0.contains("lire.sh") && $0.contains("a changé") })
         XCTAssertNil(plan.descente, "une version qui monte n'est pas une descente")
         XCTAssertNil(plan.phraseCaseDescente)
@@ -189,7 +189,7 @@ final class PlanApprobationPluginTests: XCTestCase {
     }
 
     func testChaqueEtatADesMotsDistincts() {
-        let etats: [PlanApprobationPlugin.Etat] = [.aApprouver, .suspendu, .refuse, .approuve, .desactive, .invalide]
+        let etats: [PlanApprobationPlugin.Etat] = [.aApprouver, .suspendu, .refuse, .approuve, .desactive, .invalide, .retire]
         XCTAssertEqual(Set(etats.map(PlanApprobationPlugin.titre)).count, etats.count)
     }
 
@@ -216,7 +216,8 @@ final class PlanApprobationWasmTests: XCTestCase {
     func testLaBoiteDitLeModuleSesBornesEtSesSites() {
         let l = PlanApprobationPlugin.lancement(.wasm(module: "maison.wasm", hotes: ["nas.local:8123", "api.open-meteo.com"]),
                                                 relecture: 300, sitesChoisis: ["Serveur"])
-        XCTAssertEqual(l.count, 3, "\(l)")
+        XCTAssertEqual(l.count, 4, "\(l)")
+        XCTAssertEqual(l[3], "Une lecture peut agir si ton serveur a un webhook ouvert au GET.")
         XCTAssertTrue(l[0].contains("module maison.wasm") && l[0].contains("boîte de l'app") && l[0].contains("toutes les 5 min"), l[0])
         XCTAssertTrue(l[1].contains("2 s de calcul") && l[1].contains("32 Mo") && l[1].contains("30 s"), l[1])
         XCTAssertTrue(l[2].contains("« nas.local:8123 »") && l[2].contains("« api.open-meteo.com »"), l[2])
@@ -227,6 +228,22 @@ final class PlanApprobationWasmTests: XCTestCase {
     func testUnModuleSansSiteDitQuIlNeLitRien() {
         let l = PlanApprobationPlugin.lancement(.wasm(module: "calcul.wasm", hotes: []), relecture: 60)
         XCTAssertTrue(l[2].contains("ne lit aucun site"), l[2])
+        XCTAssertEqual(l.count, 3, "sans site, aucune lecture ne peut agir")
+    }
+
+    /// Chaque commande dit, avant l'accord, si l'app demandera au moment du geste.
+    func testChaqueCommandeDitSiElleDemandera() throws {
+        func commande(_ service: String) -> [String: Any] {
+            ["id": service.replacingOccurrences(of: "/", with: "_"), "libelle": "x", "methode": "POST", "url": "http://nas.local/api/services/\(service)",
+             "corps": ["entity_id": "\(service.split(separator: "/")[0]).a"]]
+        }
+        let services = ["lock/unlock", "light/toggle", "switch/toggle", "scene/turn_on", "select/select_option", "button/press"]
+        let m = try ManifestePlugin.depuis(json: JSONSerialization.data(withJSONObject: [
+            "schema": 2, "id": "maison", "nom": "Maison", "version": "1.0.0", "composant": "stat", "formes": ["small"], "transport": Self.wasm,
+            "commandes": services.map(commande)] as [String: Any]))
+        let demande = "L'app te demandera d'abord.", part = "Part dès que tu touches, sans autre question"
+        XCTAssertEqual(PlanApprobationPlugin.commandes(m).map(\.depart),
+                       [nil, demande, part + "."] + Array(repeating: part + ", même si l'appareil commande une porte.", count: 3) + [demande])
     }
 
     func testUnNomDeSiteHostileEstAssainiSurLEcran() {
@@ -245,5 +262,89 @@ final class PlanApprobationWasmTests: XCTestCase {
         let lignes = PlanApprobationPlugin.jetons(m)
         XCTAssertTrue(lignes.contains { $0.contains("Authorization") }, "\(lignes)")
         XCTAssertTrue(lignes.contains { $0.contains("si le module lit") && $0.contains("en clair") }, "\(lignes)")
+    }
+
+    // MARK: Ce qu'on ne voit pas ne s'approuve pas
+
+    private func manifeste(_ transport: [String: Any], securise: Bool? = nil, avecRequetes: Bool = false) throws -> ManifestePlugin {
+        let entetes = ["Authorization": "Bearer {secret.jeton}", "X-HTTP-Method-Override": "DELETE"]
+        var o: [String: Any] = [
+            "schema": 2, "id": "maison", "nom": "Maison", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+            "transport": transport.merging(["entetes": entetes]) { a, _ in a },
+            "reglages": [["cle": "serveur", "type": "adresse", "libelle": "Serveur", "requis": true]],
+            "secrets": [["nom": "jeton", "libelle": "Jeton maison", "hotes": "adresse:serveur"]],
+        ]
+        if avecRequetes {
+            let requete: [String: Any] = ["id": "etats", "methode": "POST", "corps": ["a": 1], "entetes": entetes,
+                                          "url": "{reglage.serveur.origine}/relais/" + String(repeating: "a", count: 1_500) + "?fin=1"]
+            o["lectures"] = [requete]
+            o["commandes"] = [requete.merging(["libelle": "Agir"]) { a, _ in a }]
+        }
+        if let securise {
+            o["abonnement"] = ["type": "homeassistant", "hote": "adresse:serveur", "secret": "jeton", "securise": securise, "attributs": ["brightness"]] as [String: Any]
+        }
+        return try ManifestePlugin.depuis(json: JSONSerialization.data(withJSONObject: o))
+    }
+
+    private static let wasm: [String: Any] = ["type": "wasm", "module": "m.wasm"]
+    private static func http(_ protocole: String) -> [String: Any] { ["type": "http", "url": "\(protocole)/api"] }
+
+    func testLAdresseEntiereEtTousLesEntetesDUneRequeteSeLisent() throws {
+        let m = try manifeste(Self.wasm, avecRequetes: true)
+        for r in [PlanApprobationPlugin.lectures(m).last, PlanApprobationPlugin.commandes(m).last] {
+            let requete = try XCTUnwrap(r?.requete)
+            XCTAssertTrue(requete.contains("aaa?fin=1\n"), "la fin d'une longue adresse est coupée")
+            XCTAssertTrue(requete.contains("X-HTTP-Method-Override: DELETE"), "un en-tête sans jeton reste caché : \(requete.suffix(120))")
+            XCTAssertEqual(r?.contenu, #"{"a":1}"#)
+        }
+        XCTAssertTrue(PlanApprobationPlugin.entetesDuTransport(m).joined().contains("X-HTTP-Method-Override: DELETE"))
+        // L'adresse d'une source HTTP non plus n'est pas coupée.
+        let longue = "https://exemple.fr/" + String(repeating: "b", count: 1_500) + "?fin=1"
+        XCTAssertTrue(PlanApprobationPlugin.lancement(.http(url: longue), relecture: 60).joined().contains("bbb?fin=1"))
+    }
+
+    /// Un champ laissé vide envoie le défaut du manifeste : l'accord le dit, pour chaque requête qui le cite, et pour elle seule.
+    func testLeDefautDesReglagesCitesSeLit() throws {
+        let m = try ManifestePlugin.depuis(json: JSONSerialization.data(withJSONObject: [
+            "schema": 2, "id": "maison", "nom": "Maison", "version": "1.0.0", "composant": "stat", "formes": ["small"],
+            "transport": ["type": "http", "url": "http://nas.local/{reglage.ville}"],
+            "reglages": [["cle": "ville", "type": "texte", "libelle": "Ville", "defaut": "Paris"], ["cle": "appareil", "type": "texte", "libelle": "Appareil", "defaut": "switch.portail"],
+                         ["cle": "autre", "type": "texte", "libelle": "Autre", "defaut": "x"]],
+            "commandes": [["id": "agir", "libelle": "Agir", "methode": "POST", "url": "http://nas.local/x", "corps": ["entity_id": "{reglage.appareil}"]]],
+        ] as [String: Any]))
+        XCTAssertEqual(PlanApprobationPlugin.commandes(m).last?.defauts, ["Si tu laisses « Appareil » vide, c'est \"switch.portail\" qui part."])
+        XCTAssertEqual(PlanApprobationPlugin.entetesDuTransport(m), ["Si tu laisses « Ville » vide, c'est \"Paris\" qui part."])
+    }
+
+    func testUnModuleQuiLitEnPOSTNEstPasDitEnGETSeulement() {
+        let seul = PlanApprobationPlugin.lancement(.wasm(module: "m.wasm", hotes: ["a.fr"]), relecture: 60)[2]
+        XCTAssertTrue(seul.contains("(GET,"), seul)
+        let avec = PlanApprobationPlugin.lancement(.wasm(module: "m.wasm", hotes: ["a.fr"]), relecture: 60, lecturesDeclarees: true)[2]
+        XCTAssertFalse(avec.contains("(GET,"), avec)
+        XCTAssertTrue(avec.contains("les lectures écrites plus bas"), avec)
+    }
+
+    func testLAccordDitQuandLeJetonPeutPartirSansChiffrement() throws {
+        let attention = { (m: ManifestePlugin) in PlanApprobationPlugin.jetons(m).filter { $0.contains("sans chiffrement") } }
+        XCTAssertEqual(attention(try manifeste(Self.http("{reglage.serveur.origine}"))).count, 1)
+        XCTAssertEqual(attention(try manifeste(Self.http("https://{reglage.serveur}"))).count, 0)
+        XCTAssertEqual(attention(try manifeste(Self.http("https://{reglage.serveur}"), securise: false)).count, 1, "l'écoute en ws")
+        XCTAssertEqual(attention(try manifeste(Self.http("https://{reglage.serveur}"), securise: true)).count, 0)
+        XCTAssertEqual(attention(try manifeste(Self.http("{reglage.serveur.origine}"), securise: false)).count, 1, "dit une seule fois")
+    }
+
+    func testLeFormulaireDitQuandLeJetonPartiraSansChiffrement() throws {
+        func enClair(_ m: ManifestePlugin, _ tape: String) -> Bool {
+            let b = BrouillonExemplaire(plugin: "maison", saisies: ["serveur": tape])
+            return PlanFormulaireExemplaire.champsJetons(manifeste: m, brouillon: b, poses: []).first?.enClair != nil
+        }
+        let origine = try manifeste(Self.http("{reglage.serveur.origine}"))
+        for (tape, attendu) in [("nas.local:8123", true), ("10.1.2.3", true), ("http://ha.exemple.fr", true), (" 10.0.0.2 ", true),
+                                ("ha.exemple.fr", false), ("https://nas.local:8123", false), ("", false), ("pas une adresse", false)] {
+            XCTAssertEqual(enClair(origine, tape), attendu, "« \(tape) »")
+        }
+        XCTAssertTrue(enClair(try manifeste(Self.http("http://{reglage.serveur}")), "ha.exemple.fr"), "le plugin écrit http:// lui-même")
+        XCTAssertFalse(enClair(try manifeste(Self.http("https://{reglage.serveur}")), "nas.local"))
+        XCTAssertTrue(enClair(try manifeste(Self.http("https://{reglage.serveur}"), securise: false), "nas.local"), "l'écoute part en ws")
     }
 }

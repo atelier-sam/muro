@@ -160,10 +160,7 @@ struct CartePluginVue: View {
     private func stat(_ d: DonneesStat) -> some View {
         let g = PlanCartePlugin.stat(forme)
         let valeur = HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(verbatim: d.valeur)
-                .font(Typo.number(g.valeur)).foregroundStyle(p.text)
-                .minimumScaleFactor(0.3).lineLimit(1)
-                .chiffreAnime(d.valeur)   // le chiffre défile (et sans fuite de glyphes : `ChiffreAnime`)
+            ChiffresRubanAjustes(texte: d.valeur, taille: g.valeur, minimum: 0.3).foregroundStyle(p.text)
             if let unite = d.unite {
                 Text(verbatim: unite).font(Typo.sans(max(13, g.libelle), weight: .semibold)).foregroundStyle(p.textMuted)
                     .lineLimit(1)
@@ -274,9 +271,7 @@ struct CartePluginVue: View {
             return AnyView(VStack(alignment: .leading, spacing: 12) {
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: centre).font(Typo.number(forme == .wide ? 46 : 40)).foregroundStyle(p.text)
-                        .minimumScaleFactor(0.4).lineLimit(1)
-                        .chiffreAnime(centre)
+                    ChiffresRubanAjustes(texte: centre, taille: forme == .wide ? 46 : 40).foregroundStyle(p.text)
                     Spacer(minLength: 8)
                     if let libelle = d.libelle {
                         Text(verbatim: libelle).font(Typo.sans(17, weight: .medium)).foregroundStyle(p.textMuted).lineLimit(1)
@@ -308,8 +303,7 @@ struct CartePluginVue: View {
             Circle().trim(from: 0, to: d.fraction)
                 .stroke(couleur, style: StrokeStyle(lineWidth: epaisseur, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(verbatim: centre).font(Typo.number(diametre * 0.24)).foregroundStyle(p.text)
-                .minimumScaleFactor(0.4).lineLimit(1).chiffreAnime(centre).padding(.horizontal, epaisseur + 2)
+            ChiffresRubanAjustes(texte: centre, taille: diametre * 0.24).foregroundStyle(p.text).padding(.horizontal, epaisseur + 2)
         }
         .frame(width: diametre, height: diametre)
         .accessibilityElement(children: .ignore)

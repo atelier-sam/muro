@@ -192,6 +192,7 @@ enum PlanAlertes {
         let candidats = catalogue.trier(mesures.filter { id in
             guard let s = store.states[id] else { return false }
             return s.status == "down" && s.pendingDownAlert && !s.downAlertSent
+                && !attendLaFinDuDelai(s, maintenant: maintenant, reglages: reglages)
         })
         guard !candidats.isEmpty else { return .rien }
         let imminent = mesures.contains { id in
@@ -205,28 +206,36 @@ enum PlanAlertes {
         return .envoyer(ids: candidats)
     }
 
-    /// Les services dont l'alerte down tomberait dans le cooldown partagé : `dernierEnvoi` = le plus récent des
-    /// envois connus (state.json distant, partagé avec le serveur, et plancher local qui survit quand le serveur est
-    /// injoignable, cf `TelegramClient.sendAlertWithCooldown`).
-    static func enCooldown(_ ids: [String], dernierEnvoi: (String) -> TimeInterval,
-                           cooldownSecondes: TimeInterval, maintenant: TimeInterval) -> Set<String> {
-        guard cooldownSecondes > 0 else { return [] }
-        return Set(ids.filter { id in
-            let dernier = dernierEnvoi(id)
-            return dernier > 0 && (maintenant - dernier) < cooldownSecondes
-        })
+    /// Une rechute dans le délai ATTEND sa fin, elle ne se perd pas : l'alerte part alors si le service est toujours en
+    /// panne, et un retour entre-temps l'annule sans un mot. Jusqu'au 24/12 elle était retirée : 5 pannes de plus d'une
+    /// heure en deux jours n'ont prévenu personne. Jugé sur le plancher LOCAL : le magasin partagé ne se relit pas à
+    /// chaque cycle pendant une heure.
+    static func attendLaFinDuDelai(_ s: ServiceRuntimeState, maintenant: TimeInterval, reglages: ReglagesAlertes) -> Bool {
+        reglages.cooldownSecondes > 0 && s.lastAlertTs > 0 && (maintenant - s.lastAlertTs) < reglages.cooldownSecondes
     }
 
-    /// Les messages down de `ids` (sortis de `decisionDown(...) == .envoyer`). Ceux en cooldown sont sautés
-    /// VOLONTAIREMENT (alerte retirée, aucun drapeau : pas de « revenu » non plus). Les autres : un message groupé
-    /// dès `seuilGroupe`, sinon un message chacun.
-    static func messagesDown(ids: [String], enCooldown: Set<String>, store: inout RuntimeStore,
+    /// Les services dont l'alerte down tomberait dans le cooldown partagé, avec leur dernier envoi connu : `dernierEnvoi` =
+    /// le plus récent (state.json distant, partagé avec le serveur, et plancher local qui survit quand le serveur est
+    /// injoignable, cf `TelegramClient.sendAlertWithCooldown`).
+    static func enCooldown(_ ids: [String], dernierEnvoi: (String) -> TimeInterval,
+                           cooldownSecondes: TimeInterval, maintenant: TimeInterval) -> [String: TimeInterval] {
+        guard cooldownSecondes > 0 else { return [:] }
+        return ids.reduce(into: [:]) { froids, id in
+            let dernier = dernierEnvoi(id)
+            if dernier > 0 && (maintenant - dernier) < cooldownSecondes { froids[id] = dernier }
+        }
+    }
+
+    /// Les messages down de `ids` (sortis de `decisionDown(...) == .envoyer`). Ceux en cooldown attendent sa fin : l'alerte
+    /// reste à envoyer, et le plancher local prend l'heure du dernier envoi connu (`attendLaFinDuDelai`). Les autres : un
+    /// message groupé dès `seuilGroupe`, sinon un message chacun.
+    static func messagesDown(ids: [String], enCooldown: [String: TimeInterval], store: inout RuntimeStore,
                              catalogue: CatalogueAlertes, reglages: ReglagesAlertes) -> [MessagePrevu] {
         var alertables: [String] = []
         for id in ids {
-            if enCooldown.contains(id) {
+            if let dernier = enCooldown[id] {
                 var s = store.get(id)
-                s.pendingDownAlert = false
+                s.lastAlertTs = max(s.lastAlertTs, dernier)
                 store.set(id, s)
             } else {
                 alertables.append(id)
@@ -316,7 +325,7 @@ enum PlanAlertes {
     /// Reporte l'issue d'un envoi sur les services dont parle le message.
     /// - down envoyé : l'utilisateur est prévenu (`downAlertSent`), plancher local du cooldown posé (`lastAlertTs`) ;
     /// - down en échec réseau : l'alerte reste à envoyer, rejouée au cycle suivant ;
-    /// - down sauté (cooldown, notification coupée) : retiré, sans drapeau ;
+    /// - down en cooldown : il attend la fin du délai ; notification coupée : retiré, sans drapeau ;
     /// - « revenu » envoyé ou coupé : l'épisode est clos ; en échec réseau : rejoué tant que le service reste ok.
     static func appliquer(_ issue: TelegramClient.AlertOutcome, a message: MessagePrevu, store: inout RuntimeStore,
                           maintenant: TimeInterval, source: String) {
@@ -328,9 +337,9 @@ enum PlanAlertes {
                 s.pendingDownAlert = false
                 s.lastAlertTs = maintenant
                 s.lastAlertSource = source
-            case (.down, .failedToSend):
+            case (.down, .failedToSend), (.down, .skippedCooldown):
                 s.pendingDownAlert = true
-            case (.down, .skippedCooldown), (.down, .skippedDisabled):
+            case (.down, .skippedDisabled):
                 s.pendingDownAlert = false
             case (.retour, .failedToSend):
                 break
@@ -345,13 +354,14 @@ enum PlanAlertes {
 
     /// Les services nommés par le message consolidé d'une panne massive (ou par « panne partiellement résorbée ») :
     /// leur alerte retenue ou rejouée ne part plus à part. Annoncée : l'utilisateur est prévenu, leur retour se dira dans la
-    /// résolution consolidée (ou par le plan si elle ne part pas). Non annoncée (cooldown du message de masse) :
-    /// alerte retirée sans drapeau, comme un cooldown par service.
+    /// résolution consolidée (ou par le plan si elle ne part pas). Non annoncée (cooldown du message de masse) : personne
+    /// n'est prévenu, donc l'alerte reste à envoyer ; elle part à part si le service est encore en panne après la masse.
     static func absorberDansPanneMassive(_ ids: [String], annoncee: Bool, store: inout RuntimeStore) {
+        guard annoncee else { return }
         for id in ids {
             var s = store.get(id)
             s.pendingDownAlert = false
-            if annoncee { s.downAlertSent = true }
+            s.downAlertSent = true
             store.set(id, s)
         }
     }

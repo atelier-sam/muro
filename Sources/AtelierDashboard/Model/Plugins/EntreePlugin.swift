@@ -34,6 +34,13 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
     /// Le format de ces capacités (`EnregistrementPlugin.formatCapacites`, 1 pour un accord d'avant la V5) : ce que l'accord
     /// savait noter, donc ce qu'on peut lui dire « ajouté » (`CapacitesPlugin.ajoutsDicibles`).
     var formatCapacitesApprouvees = CapacitesPlugin.formatCourant
+    /// La marque du dossier. ⚠ N'importe qui l'écrit : elle ne sert qu'à choisir le nom de la langue parmi ceux du manifeste. Pour dire
+    /// de qui vient un plugin : `provenance`.
+    var origine: OrigineCatalogue?
+    /// Ce que l'app a prouvé de sa provenance, à la dernière découverte (`ProvenancesPlugins`).
+    var provenance: ProvenancePlugin
+    /// Qui publiait la version de l'accord.
+    var publicationApprouvee: PublicationApprouvee?
     var lecture: LecturePluginRecue = .aucune
     /// Dernière lecture commencée : la boucle ne relit qu'après `relecture_s`.
     var derniereTentative: Date?
@@ -49,6 +56,7 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
          empreinte: EmpreintePlugin? = nil, probleme: ErreurEmpreinte? = nil, alerteEchec: Bool = false,
          versionApprouvee: String? = nil, capacitesApprouvees: [String]? = nil,
          formatCapacitesApprouvees: Int = CapacitesPlugin.formatCourant,
+         origine: OrigineCatalogue? = nil, provenance: ProvenancePlugin? = nil, publicationApprouvee: PublicationApprouvee? = nil,
          lecture: LecturePluginRecue = .aucune, derniereTentative: Date? = nil, jetonsPoses: Set<String> = []) {
         self.decouvert = decouvert
         self.exemplaire = exemplaire ?? .virtuel(plugin: decouvert.id)
@@ -59,9 +67,22 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
         self.versionApprouvee = versionApprouvee
         self.capacitesApprouvees = capacitesApprouvees
         self.formatCapacitesApprouvees = formatCapacitesApprouvees
+        self.origine = origine
+        self.provenance = provenance ?? .nonVerifiee(version: decouvert.manifeste?.version ?? "")
+        self.publicationApprouvee = publicationApprouvee
         self.lecture = lecture
         self.derniereTentative = derniereTentative
         self.jetonsPoses = jetonsPoses
+    }
+
+    /// Ce qui a changé depuis l'accord dans la publication : l'auteur, le dépôt, le nom d'un jeton, un réglage à taper de plus.
+    var changementsPublication: [ChangementPublication] {
+        guard let m = manifeste, let avant = publicationApprouvee else { return [] }
+        guard let p = provenance.publication else {
+            // On savait de qui venait la version acceptée, plus celle-ci : cela aussi se dit.
+            return [.origineInconnue] + avant.changements(auteur: avant.auteur, source: avant.source, manifeste: m)
+        }
+        return avant.changements(auteur: p.auteur, source: p.source, manifeste: m)
     }
 
     /// La clé de l'exemplaire : unique parmi toutes les entrées.
@@ -71,8 +92,9 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
     var manifeste: ManifestePlugin? { decouvert.manifeste }
     var ref: WidgetRef { .plugin(decouvert.id, exemplaire: exemplaire.id) }
 
-    /// Le nom lu par la personne : celui du manifeste, sinon le nom du dossier.
-    var nom: String { manifeste?.nom ?? decouvert.id }
+    /// Le nom lu par la personne : celui de la bibliothèque dans la langue en service, sinon celui du manifeste, sinon le nom du
+    /// dossier. Tout ce qui nomme un plugin passe par ici : un autre nom sur la page d'accord ferait approuver un inconnu.
+    var nom: String { manifeste?.nom(pour: origine) ?? decouvert.id }
 
     /// Le nom de l'exemplaire à côté de celui du plugin : « Sonde · Salon ». Le principal SANS nom n'ajoute rien (un plugin de
     /// schéma 1, ou un exemplaire jamais nommé : le titre d'avant). Le principal que la personne a NOMMÉ le dit comme les
@@ -100,6 +122,7 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
 
     /// Les formes que le manifeste déclare, la préférée d'abord, dans le vocabulaire du mur.
     var formes: [Forme] { FormesPlugin.formes(manifeste) }
+    var plafond: Etendue { FormesPlugin.plafond(manifeste?.composant) }
 
     /// Le mur peut-il poser cet exemplaire ? Approuvé, allumé, manifeste inchangé, au moins une forme, et rien
     /// qui reste à régler.
@@ -135,6 +158,11 @@ struct EntreePlugin: Equatable, Sendable, Identifiable {
 
 /// Les formes d'un manifeste, dans le vocabulaire de l'hôte : le contrat et `Forme` portent les mêmes six noms.
 enum FormesPlugin {
+    /// La liste tient sur deux colonnes à 3 × 2 ; les autres composants n'ont rien de plus à montrer au-delà de 2 × 2.
+    static func plafond(_ composant: ComposantPlugin?) -> Etendue {
+        composant == .list ? Etendue(colonnes: 3, lignes: 2) : .plafondParDefaut
+    }
+
     static func formes(_ manifeste: ManifestePlugin?) -> [Forme] {
         (manifeste?.formes ?? []).compactMap { Forme(rawValue: $0.rawValue) }
     }

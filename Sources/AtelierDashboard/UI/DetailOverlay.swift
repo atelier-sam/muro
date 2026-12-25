@@ -48,6 +48,14 @@ struct DetailOverlay: View {
         }
     }
 
+    @Environment(\.planCanevas) private var plan
+
+    /// En hauteur, une carte qui sait se mettre debout prend la largeur du canevas sans réduction : son texte garde sa taille.
+    private var largeurMinimale: CGFloat {
+        let module = RegistreModules.module(kind)
+        return (plan.enHauteur ? module?.largeurMinimaleDeCarteDebout : module?.largeurMinimaleDeCarte) ?? 960
+    }
+
     var body: some View {
         let detail = detail
         // La carte a GRANDI depuis sa source jusqu'à la PLEINE PAGE (le morph, `MorphInstantane`, joué par
@@ -86,6 +94,7 @@ struct DetailOverlay: View {
         }
         .padding(34)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contenuPlein(minimum: largeurMinimale)
         .background(p.bg)
         .ignoresSafeArea()
     }
@@ -115,6 +124,8 @@ struct ServicesDetail: View {
     let flux: BandeauFlux?
 
     @State private var etat: EtatServicesDetail
+    /// Debout, les lignes se touchent au doigt : plus hautes, en cartes.
+    @Environment(\.planCanevas) private var plan
 
     /// `etat` : l'état de départ, que seul un test fournit ; la carte vivante part d'un état vide.
     init(p: Palette, services: [ServiceItem], flux: BandeauFlux? = nil, etat: EtatServicesDetail = EtatServicesDetail()) {
@@ -157,19 +168,19 @@ struct ServicesDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Circle().fill(s.status.color(p)).frame(width: 10, height: 10)
-                Text(s.name).font(Typo.sans(17, weight: .medium)).foregroundStyle(p.text).lineLimit(1)
+                Text(s.name).font(Typo.sans(plan.enHauteur ? 21 : 17, weight: .medium)).foregroundStyle(p.text).lineLimit(1)
                 Spacer()
-                Text(s.meta).font(Typo.sans(13)).foregroundStyle(p.textDim).lineLimit(1)
+                Text(s.meta).font(Typo.sans(plan.enHauteur ? 16 : 13)).foregroundStyle(p.textDim).lineLimit(1)
                 Image(systemName: open ? "chevron.up" : "chevron.down")
                     .font(.system(size: 12)).foregroundStyle(p.textDim)
             }
-            .padding(.vertical, 11).padding(.horizontal, 14)
+            .padding(.vertical, plan.enHauteur ? 22 : 11).padding(.horizontal, plan.enHauteur ? 18 : 14)
             .contentShape(Rectangle())
             .onTapGesture { Mouvement.changer(.fonduCourt) { etat.selected = open ? nil : s.name; etat.logs = "" } }
 
             if open { actions(s) }
         }
-        .background((open ? p.surfaceDeep : .clear), in: RoundedRectangle(cornerRadius: 12))
+        .background(open ? p.surfaceDeep : (plan.enHauteur ? p.surface : .clear), in: RoundedRectangle(cornerRadius: plan.enHauteur ? 18 : 12))
     }
 
     @ViewBuilder private func actions(_ s: ServiceItem) -> some View {
@@ -191,7 +202,7 @@ struct ServicesDetail: View {
                     actBtn(L("Logs"), "text.alignleft") {
                         etat.busy = true
                         Task { let l = await ServiceActions.logs(container: c)
-                            await MainActor.run { etat.busy = false; etat.logs = l ?? "(logs indisponibles)" } }
+                            await MainActor.run { etat.busy = false; etat.logs = l ?? L("(logs indisponibles)") } }
                     }
                     actBtn(L("Restart"), "arrow.clockwise", danger: true) { etat.confirmRestart = c }
                 }
@@ -255,14 +266,53 @@ struct MusicDetail: View {
     let now: NowPlaying
     var onControl: (SpotifyAction) -> Void = { _ in }
 
+    /// Debout, la file d'attente passe sous le lecteur.
+    @Environment(\.planCanevas) private var plan
+    /// Écran couché de 540 pt de haut (le mur de référence compris) : la grande pochette poussait les commandes hors de la carte,
+    /// et leur colonne trop étroite rognait la pochette et le titre à gauche (24/12).
+    private var resserree: Bool { plan.canevas.height <= PlanCanevas.reference.canevas.height }
+    /// La file ne vient que de la plateforme de Spotify : un produit qui ne lui parle pas n'en réserve pas la place.
+    var avecFile = ProduitDashboard.spotify != nil
+
     var body: some View {
-        HStack(alignment: .top, spacing: 40) {
-            // GAUCHE : pochette + lecteur.
+        if avecFile || !now.upNext.isEmpty { avecLaFile } else { seul }
+    }
+
+    /// Sans file d'attente : la pochette en grand, et tout le reste face à elle (dessous, sur un écran en hauteur).
+    private var seul: some View {
+        let cadre = plan.enHauteur ? AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 44))
+        let pochette: CGFloat = plan.enHauteur ? 420 : (resserree ? 300 : 380)
+        return cadre {
+            CoverArt(url: now.artURL, corner: 22).frame(width: pochette, height: pochette)
+                .shadow(color: .black.opacity(0.4), radius: 26, y: 12)
             VStack(alignment: .leading, spacing: 16) {
-                CoverArt(url: now.artURL, corner: 22).frame(width: 300, height: 300)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(now.title.isEmpty ? L("Rien en lecture") : now.title)
+                        .font(Typo.serif(38)).foregroundStyle(p.text).lineLimit(2).minimumScaleFactor(0.6)
+                    Text([now.artist, now.album].filter { !$0.isEmpty }.joined(separator: " — "))
+                        .font(Typo.sans(20)).foregroundStyle(p.textMuted).lineLimit(1)
+                }
+                seekBar.padding(.top, 6)
+                controls
+            }
+            .frame(maxWidth: plan.enHauteur ? .infinity : 480, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: plan.enHauteur ? .top : .center)
+        .padding(.vertical, 12)
+    }
+
+    private var avecLaFile: some View {
+        let cadre = plan.enHauteur ? AnyLayout(VStackLayout(alignment: .center, spacing: 28))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 40))
+        let pochette: CGFloat = plan.enHauteur ? 420 : (resserree ? 170 : 300)
+        return cadre {
+            // GAUCHE : pochette + lecteur.
+            VStack(alignment: .leading, spacing: resserree ? 12 : 16) {
+                CoverArt(url: now.artURL, corner: 22).frame(width: pochette, height: pochette)
                     .shadow(color: .black.opacity(0.4), radius: 26, y: 12)
                 Text(now.title.isEmpty ? L("Rien en lecture") : now.title)
-                    .font(Typo.serif(34)).foregroundStyle(p.text).lineLimit(2).minimumScaleFactor(0.6)
+                    .font(Typo.serif(resserree ? 28 : 34)).foregroundStyle(p.text).lineLimit(resserree ? 1 : 2).minimumScaleFactor(0.6)
                 Text([now.artist, now.album].filter { !$0.isEmpty }.joined(separator: " — "))
                     .font(Typo.sans(20)).foregroundStyle(p.textMuted).lineLimit(1)
                 seekBar
@@ -270,7 +320,8 @@ struct MusicDetail: View {
                 if let pl = now.playlist { Text(L("Depuis · \(pl)")).font(Typo.sans(15, weight: .medium)).foregroundStyle(p.accent) }
                 Spacer(minLength: 0)
             }
-            .frame(width: 360)
+            // Alignée à gauche : un contenu plus large que la colonne déborde à droite, jamais hors de la carte.
+            .frame(width: plan.enHauteur || resserree ? 420 : 360, alignment: resserree ? .leading : .center)
 
             // DROITE : file d'attente.
             VStack(alignment: .leading, spacing: 12) {
@@ -388,10 +439,17 @@ private struct QueueRow: View {
 }
 
 // Détail Météo : conditions actuelles + bande horaire 24 h (scroll horizontal) +
-// prévisions 7 jours. Lecture pure Open-Meteo, aucune auth.
+// prévisions 7 jours, telles que le fournisseur du produit les donne.
 struct WeatherDetail: View {
     let p: Palette
     let w: WeatherInfo
+
+    @Environment(\.planCanevas) private var plan
+    /// Écran couché de 540 pt de haut : tout se resserre pour que les sept jours tiennent sans défiler.
+    private var resserree: Bool { plan.canevas.height <= PlanCanevas.reference.canevas.height }
+
+    /// Une journée entière se partage la largeur (37 pt par heure) ; au-delà, la bande défile.
+    private var heuresEtalees: Bool { resserree && w.hourly.count <= 24 }
 
     private var maxHi: Int { w.daily.map(\.hi).max() ?? 1 }
     private var minLo: Int { w.daily.map(\.lo).min() ?? 0 }
@@ -408,35 +466,36 @@ struct WeatherDetail: View {
             }
             .frame(maxWidth: .infinity)
         } else if w.hourly.isEmpty && w.daily.isEmpty {
-            VStack { Spacer(); Text(L("Prévisions indisponibles.")).font(Typo.sans(17)).foregroundStyle(p.textDim); Spacer() }
+            VStack { Spacer(); Text(w.avis.isEmpty ? L("Prévisions indisponibles.") : w.avis).font(Typo.sans(17)).foregroundStyle(p.textDim); Spacer() }
                 .frame(maxWidth: .infinity)
+        } else if plan.enHauteur {
+            MeteoDebout(p: p, w: w)
         } else {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: resserree ? 12 : 26) {
                 // En-tête : grosse température + ressenti.
                 HStack(alignment: .center, spacing: 22) {
-                    Image(systemName: w.icon).font(.system(size: 58)).symbolRenderingMode(.multicolor)
+                    IconeMeteo(p: p, nom: w.icon, corps: resserree ? 36 : 58)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(w.temp).font(Typo.serif(56)).foregroundStyle(p.text)
-                        Text(w.place + (w.feels.isEmpty ? "" : " · ressenti \(w.feels)"))
+                        Text(w.temp).font(Typo.serif(resserree ? 36 : 56)).foregroundStyle(p.text)
+                        Text(w.place + (w.feels.isEmpty ? "" : " · " + L("ressenti \(w.feels)")))
                             .font(Typo.sans(16)).foregroundStyle(p.textMuted)
+                        if !w.avis.isEmpty { Text(w.avis).font(Typo.sans(16)).foregroundStyle(p.accent) }
                     }
                     Spacer()
                 }
 
                 // Bande horaire 24 h.
                 if !w.hourly.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: resserree ? 6 : 10) {
                         Text(L("PROCHAINES 24 H")).font(Typo.sans(12, weight: .semibold)).tracking(1.2).foregroundStyle(p.textDim)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 18) {
-                                ForEach(w.hourly) { h in
-                                    VStack(spacing: 7) {
-                                        Text(h.hour).font(Typo.sans(13)).foregroundStyle(p.textMuted)
-                                        Image(systemName: h.icon).font(.system(size: 20)).symbolRenderingMode(.multicolor).frame(height: 24)
-                                        Text("\(h.temp)°").font(Typo.number(16)).foregroundStyle(p.text)
-                                        Text(h.precip > 5 ? "\(h.precip)%" : " ")
-                                            .font(Typo.number(11)).foregroundStyle(p.accent)
-                                    }
+                        if heuresEtalees {
+                            HStack(spacing: 0) {
+                                ForEach(w.hourly) { h in heure(h).frame(maxWidth: .infinity) }
+                            }
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 18) {
+                                    ForEach(w.hourly) { h in heure(h) }
                                 }
                             }
                         }
@@ -445,9 +504,9 @@ struct WeatherDetail: View {
 
                 // 7 jours, avec barre hi/lo proportionnelle.
                 if !w.daily.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("7 JOURS").font(Typo.sans(12, weight: .semibold)).tracking(1.2).foregroundStyle(p.textDim)
-                        VStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: resserree ? 6 : 10) {
+                        Text(L("7 JOURS")).font(Typo.sans(12, weight: .semibold)).tracking(1.2).foregroundStyle(p.textDim)
+                        VStack(spacing: resserree ? 1 : 4) {
                             ForEach(w.daily) { d in dayRow(d) }
                         }
                     }
@@ -458,13 +517,29 @@ struct WeatherDetail: View {
         }
     }
 
+    private func heure(_ h: HourPoint) -> some View {
+        VStack(spacing: resserree ? 4 : 7) {
+            Text(h.hour).font(Typo.sans(13)).foregroundStyle(p.textMuted)
+            IconeMeteo(p: p, nom: h.icon, corps: 20).frame(height: 24)
+            Text("\(h.temp)°").font(Typo.number(16)).foregroundStyle(p.text)
+            if case .quantite = h.pluie {
+                // « 1,2 mm » est plus large que la colonne d'une heure.
+                Text(h.pluie.seVoit ? h.pluie.texte() : " ").font(Typo.number(11)).foregroundStyle(p.accent)
+                    .lineLimit(1).minimumScaleFactor(h.pluie.echelleDuTexte)
+            } else {
+                Text(h.pluie.seVoit ? h.pluie.texte(colle: true) : " ")
+                    .font(Typo.number(11)).foregroundStyle(p.accent)
+            }
+        }
+    }
+
     private func dayRow(_ d: DayPoint) -> some View {
         HStack(spacing: 14) {
             Text(d.day).font(Typo.sans(16, weight: .medium)).foregroundStyle(p.text)
                 .frame(width: 56, alignment: .leading)
-            Image(systemName: d.icon).font(.system(size: 18)).symbolRenderingMode(.multicolor).frame(width: 28)
-            Text(d.precip > 5 ? "\(d.precip)%" : "").font(Typo.number(12)).foregroundStyle(p.accent)
-                .frame(width: 38, alignment: .leading)
+            IconeMeteo(p: p, nom: d.icon, corps: 18).frame(width: 28)
+            Text(d.pluie.seVoit ? d.pluie.texte(colle: true) : "").font(Typo.number(12)).foregroundStyle(p.accent)
+                .frame(width: d.pluie.largeurDuTexte(38), alignment: .leading)
             Text("\(d.lo)°").font(Typo.number(15)).foregroundStyle(p.textMuted).frame(width: 34, alignment: .trailing)
             // Barre min→max sur l'amplitude de la semaine.
             GeometryReader { geo in
@@ -482,6 +557,6 @@ struct WeatherDetail: View {
             .frame(height: 18)
             Text("\(d.hi)°").font(Typo.number(15)).foregroundStyle(p.text).frame(width: 34, alignment: .leading)
         }
-        .padding(.vertical, 5).padding(.horizontal, 8)
+        .padding(.vertical, resserree ? 1 : 5).padding(.horizontal, 8)
     }
 }

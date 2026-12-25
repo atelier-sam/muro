@@ -88,6 +88,7 @@ final class JetonsModeleTests: XCTestCase {
     // MARK: - Le formulaire pose le jeton au trousseau, jamais au fichier
 
     func testUnJetonTapeVaAuTrousseauEtLeFichierNeLeVoitJamais() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         let v = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         let salon = try XCTUnwrap(v.exemplaire, "refus : \(v.refus)")
@@ -128,6 +129,7 @@ final class JetonsModeleTests: XCTestCase {
     // MARK: - Le principal hérite d'un jeton déjà posé, un exemplaire neuf non
 
     func testLePrincipalHeriteDUnJetonDejaPoseMaisUnExemplaireNeufDoitLeDonner() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         XCTAssertTrue(trousseau.poser(JETON, plugin: "lampe", exemplaire: "principal", nom: "jeton"))
         await m.decouvrir()
@@ -149,6 +151,7 @@ final class JetonsModeleTests: XCTestCase {
     // MARK: - Un ajout qui échoue ne laisse aucun jeton derrière lui
 
     func testUnAjoutRefuseApresLaPoseNeLaisseAucunJetonAuTrousseau() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         for i in 1...ExemplairePlugin.maxParPlugin {
             let v = m.ajouterExemplaire(plugin: "lampe", nom: "L\(i)", saisies: ["entite": "e\(i)", "secret.jeton": "jeton-fictif-\(i)"])
@@ -178,6 +181,7 @@ final class JetonsModeleTests: XCTestCase {
     // MARK: - Retoucher, effacer, retirer
 
     func testRetoucherSansSaisirGardeLeJetonEtEnSaisirUnLeRemplace() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         // Une retouche sans jeton saisi : le jeton posé reste, l'exemplaire reste prêt.
@@ -200,6 +204,7 @@ final class JetonsModeleTests: XCTestCase {
     }
 
     func testEffacerUnJetonRendLExemplaireARegler() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         XCTAssertEqual(m.entree("lampe#principal")?.etatExemplaire, .pret)
@@ -215,6 +220,7 @@ final class JetonsModeleTests: XCTestCase {
     }
 
     func testUnRetraitQuiNeSEcritPasGardeLeJetonDeLExemplaire() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         XCTAssertTrue(trousseau.estPose(plugin: "lampe", exemplaire: "principal", nom: "jeton"))
@@ -226,6 +232,7 @@ final class JetonsModeleTests: XCTestCase {
     }
 
     func testRetirerUnExemplaireEffaceSesJetonsEtGardeCeuxDesAutres() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Cave", saisies: ["entite": "light.cave", "secret.jeton": "jeton-cave-fictif"])
@@ -239,6 +246,7 @@ final class JetonsModeleTests: XCTestCase {
 
     /// Re-revue Codex de 19e6b1d (A6) : un trousseau qui refuse de se vider ne doit pas laisser annoncer un retrait net.
     func testUnRetraitDontLeTrousseauNeSeVidePasLeDitSansBloquerLeRetrait() async throws {
+        try TrousseauOuvert.exiger()
         let racine = "fr.exemple.dashboard.test.modele-refus-\(UUID().uuidString)."
         trousseau = JetonsPlugin(racine: racine, viderService: { _ in false })
         // Le faux trousseau ne vide rien : ce que le test pose au vrai trousseau d'essai s'efface à la main, après.
@@ -260,6 +268,7 @@ final class JetonsModeleTests: XCTestCase {
     // MARK: - Ce que reçoit le lecteur
 
     func testLeLecteurNeRecoitQueLesReglagesJamaisLeJeton() async throws {
+        try TrousseauOuvert.exiger()
         let m = try await installerEtApprouver()
         _ = m.ajouterExemplaire(plugin: "lampe", nom: "Salon", saisies: ["entite": "light.salon", "secret.jeton": JETON])
         await m.lire(["lampe#principal"])

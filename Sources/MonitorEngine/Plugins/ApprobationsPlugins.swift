@@ -9,7 +9,8 @@
 //     file d'attente ne vaut rien pour ce qui part après : revue Codex du 09/11). Ni l'un ni l'autre n'est visible
 //     hors du module : il n'existe pas de chemin « lancer quand même ».
 //  2. Un changement du manifeste OU de l'un des fichiers empreints suspend le plugin : l'écran d'approbation
-//     revient, avec la liste de ce qui a changé. Aucune approbation n'est « mise à jour en silence ».
+//     revient, avec la liste de ce qui a changé. Aucune approbation n'est « mise à jour en silence » ; seul le FORMAT dans
+//     lequel elle note les capacités d'un plugin inchangé se relève (`releverLeFormat`).
 //  3. Un registre illisible ne vaut jamais approbation : il est mis de côté (`.illisible`) et tout redemande.
 //  4. (V1.9) L'approbation lie (id, version, SHA-256). La version est NOTÉE, jamais ce qui autorise : seule l'empreinte
 //     suspend. Une version plus ancienne que celle approuvée ne s'approuve que par un geste explicite
@@ -48,13 +49,17 @@ public struct EnregistrementPlugin: Codable, Equatable, Sendable {
     /// catalogue (V5) à dire « mise à jour à capacités égales ». `nil` : non noté.
     public var capacites: [String]?
     /// V5 : le format de `capacites` (`CapacitesPlugin.formatCourant` à l'écriture). Absent du fichier = 1 (une approbation
-    /// d'avant la V5, qui ne notait ni points, ni connecteurs, ni connexions). Jamais réécrit après coup : une approbation
-    /// existante garde son format tant que la personne ne réapprouve pas.
+    /// d'avant la V5, qui ne notait ni points, ni connecteurs, ni connexions). Relevé en silence dans UN cas : le plugin est
+    /// inchangé à l'octet depuis l'accord, et seuls les corps de ses commandes manquaient à la liste
+    /// (`ApprobationsPlugins.releverLeFormat`).
     public var formatCapacites: Int
+    /// Qui publiait ce plugin, et les textes qu'il demandait de saisir, à l'accord. `nil` : il ne venait pas de la bibliothèque.
+    public var publication: PublicationApprouvee?
 
     public init(decision: Decision, empreinte: EmpreintePlugin, leEpoch: Int, actif: Bool = true,
                 alerteEchec: Bool = false, version: String? = nil, capacites: [String]? = nil,
-                formatCapacites: Int = CapacitesPlugin.formatCourant) {
+                formatCapacites: Int = CapacitesPlugin.formatCourant, publication: PublicationApprouvee? = nil) {
+        self.publication = publication
         self.decision = decision; self.empreinte = empreinte; self.leEpoch = leEpoch; self.actif = actif
         self.alerteEchec = alerteEchec; self.version = version; self.capacites = capacites
         self.formatCapacites = formatCapacites
@@ -72,9 +77,12 @@ public struct EnregistrementPlugin: Codable, Equatable, Sendable {
         version = try c.decodeIfPresent(String.self, forKey: .version)
         capacites = try c.decodeIfPresent([String].self, forKey: .capacites)
         formatCapacites = try c.decodeIfPresent(Int.self, forKey: .formatCapacites) ?? 1
+        // Écrite dans un autre format, elle vaut « non notée » : la mise à jour suivante se relit en entier. La refuser rendrait tout
+        // le registre illisible, et chaque plugin redemanderait.
+        publication = try? c.decodeIfPresent(PublicationApprouvee.self, forKey: .publication)
     }
 
-    private enum Cles: String, CodingKey { case decision, empreinte, leEpoch, actif, alerteEchec, version, capacites, formatCapacites }
+    private enum Cles: String, CodingKey { case decision, empreinte, leEpoch, actif, alerteEchec, version, capacites, formatCapacites, publication }
 }
 
 // MARK: - Le verdict
@@ -90,6 +98,8 @@ public enum EtatApprobation: Equatable, Sendable {
     case suspendu([ChangementPlugin])
     /// Refusé, manifeste inchangé : ignoré sans bruit.
     case refuse
+    /// La bibliothèque a retiré cette version : arrêté, jamais approuvable, avec la raison (`RetraitsInstalles.swift`).
+    case retire(ArretPlugin)
 
     public var lancable: Bool { self == .approuve }
 }
@@ -100,8 +110,23 @@ public enum EvaluationApprobation: Sendable {
     /// `version` : la version du manifeste d'aujourd'hui (V1.9). Elle ne décide de RIEN : seule l'empreinte suspend ou
     /// autorise. Elle sert à dire, parmi les changements d'un plugin suspendu, que la version a monté ou DESCENDU (la phrase
     /// nomme les deux numéros), et rend la descente reconnaissable pour l'écran d'approbation.
+    /// `arret` : le retrait noté pour ce plugin. Il passe avant tout accord, sauf si la version a changé depuis (elle redemande
+    /// alors un accord par son empreinte) ou si la personne avait déjà refusé le plugin.
+    ///
+    /// `lecturesDeclarees` : le manifeste d'aujourd'hui porte-t-il des `lectures` ? Un accord donné par une app qui ignorait ce
+    /// champ ne vaut pas pour elles, même à empreinte identique : la personne ne les a jamais vues.
     public static func evaluer(_ enregistrement: EnregistrementPlugin?, courante: EmpreintePlugin?,
-                               incalculable: ErreurEmpreinte? = nil, version: String? = nil) -> EtatApprobation {
+                               incalculable: ErreurEmpreinte? = nil, version: String? = nil,
+                               lecturesDeclarees: Bool = false, arret: ArretPlugin? = nil) -> EtatApprobation {
+        let etat = sansRetrait(enregistrement, courante: courante, incalculable: incalculable, version: version,
+                               lecturesDeclarees: lecturesDeclarees)
+        if let arret, arret.version == version, etat != .refuse { return .retire(arret) }
+        return etat
+    }
+
+    private static func sansRetrait(_ enregistrement: EnregistrementPlugin?, courante: EmpreintePlugin?,
+                                    incalculable: ErreurEmpreinte?, version: String?,
+                                    lecturesDeclarees: Bool) -> EtatApprobation {
         guard let e = enregistrement else { return .nonApprouve }
         switch e.decision {
         case .refuse:
@@ -124,6 +149,7 @@ public enum EvaluationApprobation: Sendable {
                 }
                 return .suspendu(diff)
             }
+            if lecturesDeclarees, e.formatCapacites < CapacitesPlugin.formatDesLectures { return .suspendu([.lecturesJamaisMontrees]) }
             return e.actif ? .approuve : .desactive
         }
     }
@@ -195,6 +221,7 @@ public enum RefusLancement: Error, Equatable, Sendable {
         case .etat(.desactive): "Ce plugin est désactivé."
         case .etat(.refuse): "Ce plugin a été refusé."
         case .etat(.suspendu(let c)): "Ce plugin est suspendu : \(c.map(\.phrase).joined(separator: " "))"
+        case .etat(.retire(let a)): a.phrase
         case .etat(.approuve): "Lancement autorisé."
         case .empreinte(let e): e.phrase
         case .transportNonExec: "Ce plugin ne se lance pas comme un programme (transport http, file ou wasm)."
@@ -209,6 +236,11 @@ public final class ApprobationsPlugins: @unchecked Sendable {
     struct Fichier: Codable {
         var version = 1
         var plugins: [String: EnregistrementPlugin] = [:]
+        /// Les plugins arrêtés par la bibliothèque, à part des décisions de la personne : « Oublier » n'efface pas un retrait.
+        /// Optionnel : un registre d'avant les retraits n'a pas ce champ, et reste lisible.
+        var retraits: [String: ArretPlugin]?
+        /// Les empreintes de modules retirées, présentes ici ou non : un module donné plus tard, hors ligne, s'arrête aussi.
+        var modulesRetires: ModulesRetires?
     }
 
     private let url: URL
@@ -253,6 +285,23 @@ public final class ApprobationsPlugins: @unchecked Sendable {
 
     public func tous() -> [String: EnregistrementPlugin] { verrou.withLock { contenu.plugins } }
 
+    /// Les plugins arrêtés par un retrait de la bibliothèque.
+    public func arrets() -> [String: ArretPlugin] { verrou.withLock { contenu.retraits ?? [:] } }
+
+    /// Les empreintes de modules que la bibliothèque a retirées.
+    public func modulesRetires() -> ModulesRetires? { verrou.withLock { contenu.modulesRetires } }
+
+    /// Le verdict sur ce plugin, avec tout ce que le registre en sait. Un module retiré l'est sous n'importe quel nom ; un programme
+    /// `exec` n'est jamais un module.
+    private func juger(_ id: String, courante: EmpreintePlugin?, incalculable: ErreurEmpreinte? = nil,
+                       manifeste: ManifestePlugin) -> EtatApprobation {
+        let (accord, note, retires) = verrou.withLock { (contenu.plugins[id], contenu.retraits?[id], contenu.modulesRetires) }
+        var arret = note?.version == manifeste.version ? note : nil
+        if arret == nil, let courante, case .wasm = manifeste.transport { arret = retires?.arret(courante, version: manifeste.version) }
+        return EvaluationApprobation.evaluer(accord, courante: courante, incalculable: incalculable, version: manifeste.version,
+                                            lecturesDeclarees: !manifeste.lectures.isEmpty, arret: arret)
+    }
+
     /// L'état d'un plugin découvert, empreintes recalculées à l'instant.
     public func etat(de plugin: PluginDecouvert) -> (etat: EtatApprobation, empreinte: EmpreintePlugin?, probleme: ErreurEmpreinte?) {
         guard case .valide(let manifeste, let octets) = plugin.lecture else { return (.nonApprouve, nil, nil) }
@@ -260,9 +309,9 @@ public final class ApprobationsPlugins: @unchecked Sendable {
             let courante = try EmpreintesPlugin.calculer(
                 octetsManifeste: octets, transportResolu: manifeste.transportResolu(dossier: plugin.dossier.path),
                 dossier: plugin.dossier.path)
-            return (EvaluationApprobation.evaluer(enregistrement(plugin.id), courante: courante, version: manifeste.version), courante, nil)
+            return (juger(plugin.id, courante: courante, manifeste: manifeste), courante, nil)
         } catch {
-            return (EvaluationApprobation.evaluer(enregistrement(plugin.id), courante: nil, incalculable: error), nil, error)
+            return (juger(plugin.id, courante: nil, incalculable: error, manifeste: manifeste), nil, error)
         }
     }
 
@@ -308,7 +357,7 @@ public final class ApprobationsPlugins: @unchecked Sendable {
             }
         }
         let courante = EmpreintePlugin(manifeste: EmpreintesPlugin.sha256(octets), fichiers: preparation.fichiers)
-        let etat = EvaluationApprobation.evaluer(enregistrement(plugin.id), courante: courante, version: manifeste.version)
+        let etat = juger(plugin.id, courante: courante, manifeste: manifeste)
         guard etat.lancable else {
             if let d = preparation.dossierPrive { InstantanesPlugins.nettoyer(d) }
             return .failure(.etat(etat))
@@ -374,8 +423,7 @@ public final class ApprobationsPlugins: @unchecked Sendable {
             return .failure(refus)
         }
         let courante = EmpreintePlugin(manifeste: EmpreintesPlugin.sha256(relu.octets), fichiers: preparation.fichiers)
-        let etat = EvaluationApprobation.evaluer(enregistrement(relu.plugin.id), courante: courante,
-                                                 version: relu.manifeste.version)
+        let etat = juger(relu.plugin.id, courante: courante, manifeste: relu.manifeste)
         guard etat.lancable else { return abandonner(.etat(etat)) }
         guard let copie = preparation.copies[original], let sha256 = preparation.fichiers[original] else {
             return abandonner(.empreinte(.illisible(original, "la copie privée du module manque")))
@@ -400,10 +448,18 @@ public final class ApprobationsPlugins: @unchecked Sendable {
     /// sauf `accepterDescente` : le geste explicite à part (case de l'écran). La règle vit ICI, pas dans la vue : tout appelant
     /// la subit, et une vue qui oublierait la case ne l'ouvrirait pas. Sans `version` (un appelant qui ne la connaît pas), la
     /// descente ne se juge pas et rien n'est noté.
+    ///
+    /// Une version retirée par la bibliothèque ne s'approuve pas, par aucun geste (`ErreurApprobation.versionRetiree`).
     public func approuver(id: String, empreinte: EmpreintePlugin, leEpoch: Int, actif: Bool = true,
                           alerteEchec: Bool = false, version: String? = nil, capacites: CapacitesPlugin? = nil,
-                          accepterDescente: Bool = false) throws {
+                          publication: PublicationApprouvee? = nil, accepterDescente: Bool = false) throws {
         try modifier { contenu in
+            if let arret = contenu.retraits?[id], version == nil || version == arret.version {
+                throw ErreurApprobation.versionRetiree(arret)
+            }
+            if Self.estUnModule(capacites?.elements), let arret = contenu.modulesRetires?.arret(empreinte, version: version ?? "") {
+                throw ErreurApprobation.versionRetiree(arret)
+            }
             if let ancien = contenu.plugins[id], ancien.decision == .approuve, !accepterDescente,
                let notee = ancien.version, let nouvelle = version,
                PolitiqueVersionPlugin.sens(approuvee: notee, courante: nouvelle) == .descend {
@@ -411,7 +467,25 @@ public final class ApprobationsPlugins: @unchecked Sendable {
             }
             contenu.plugins[id] = EnregistrementPlugin(decision: .approuve, empreinte: empreinte, leEpoch: leEpoch,
                                                        actif: actif, alerteEchec: alerteEchec, version: version,
-                                                       capacites: capacites?.elements)
+                                                       capacites: capacites?.elements, publication: publication)
+        }
+    }
+
+    /// Un accord porte-t-il sur un module ? Ses capacités le disent ; sans elles, on le suppose, un retrait ne se rate pas.
+    private static func estUnModule(_ capacites: [String]?) -> Bool { capacites?.contains { $0.hasPrefix("boite:") } ?? true }
+
+    /// Relève le format des capacités d'un accord en service, sans rien demander : le plugin est resté, à l'octet près, celui que la
+    /// personne a approuvé (`verdict` le dit), seule la façon de NOTER ce qu'il peut faire a changé. Sans cela, la première mise
+    /// à jour du catalogue après celle de l'app demanderait de tout relire à tort ; et sans la condition, une mise à jour au
+    /// corps changé passerait pour la même. Rien n'est écrit si l'accord a bougé entre-temps : la décision de la personne prime.
+    public func releverLeFormat(de plugin: PluginDecouvert, verdict: EtatApprobation) {
+        guard verdict == .approuve || verdict == .desactive, let m = plugin.manifeste, let vu = enregistrement(plugin.id),
+              let capacites = CapacitesPlugin.releve(vu.capacites, format: vu.formatCapacites, manifeste: m) else { return }
+        // Une écriture ratée se retente à la découverte suivante : d'ici là, l'accord vaut toujours, au format d'avant.
+        try? modifier { contenu in
+            guard contenu.plugins[plugin.id] == vu else { return }
+            contenu.plugins[plugin.id]?.capacites = capacites
+            contenu.plugins[plugin.id]?.formatCapacites = CapacitesPlugin.formatCourant
         }
     }
 
@@ -442,6 +516,36 @@ public final class ApprobationsPlugins: @unchecked Sendable {
 
     public func oublier(id: String) throws {
         try modifier { $0.plugins[id] = nil }
+    }
+
+    /// Note les arrêts demandés par la bibliothèque et lève ceux qu'elle a levés. Une version dont le retrait est levé reste
+    /// ÉTEINTE : la personne la rallume. Un disque plein n'empêche pas l'arrêt : il vaut alors jusqu'à la fin du processus.
+    public func appliquer(_ c: ChangementsRetraits) throws {
+        func poser(_ f: inout Fichier) {
+            var retraits = f.retraits ?? [:]
+            for id in c.leves {
+                // L'accord d'une autre version a été donné depuis l'arrêt : l'éteindre déferait le geste de la personne. Un accord qui
+                // ne dit pas sa version peut être celui de la version arrêtée : il s'éteint.
+                guard let note = retraits.removeValue(forKey: id), let accord = f.plugins[id],
+                      accord.version == nil || accord.version == note.version else { continue }
+                f.plugins[id]?.actif = false
+            }
+            retraits.merge(c.arrets) { _, nouveau in nouveau }
+            f.retraits = retraits
+            if let neufs = c.modules {
+                // Un module libéré reste éteint lui aussi, sous chaque nom où la personne l'avait accepté.
+                let liberes = Set((f.modulesRetires?.par ?? [:]).keys).subtracting(neufs.par.keys)
+                for (id, accord) in f.plugins
+                where Self.estUnModule(accord.capacites) && !liberes.isDisjoint(with: accord.empreinte.fichiers.values) {
+                    f.plugins[id]?.actif = false
+                }
+                f.modulesRetires = neufs
+            }
+        }
+        do { try modifier(poser) } catch {
+            verrou.withLock { poser(&contenu) }
+            throw error
+        }
     }
 
     private func modifier(_ changement: (inout Fichier) throws -> Void) throws {

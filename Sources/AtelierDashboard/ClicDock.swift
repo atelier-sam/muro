@@ -36,10 +36,39 @@ enum ClicDock {
     /// Ouvre les Réglages à une page et une fiche (« Reconnecter » d'une tuile dont le connecteur est retiré). Posé au même
     /// endroit, pour la même raison.
     @MainActor static var ouvrirReglagesA: (@MainActor (CibleReglages) -> Void)?
+    /// Une page demandée avant que la porte soit posée (un lien qui LANCE l'app) : servie dès qu'elle l'est.
+    @MainActor private static var enAttente: CibleReglages?
+
+    @MainActor static func ouvrirQuandPret(_ cible: CibleReglages) {
+        guard let ouvrir = ouvrirReglagesA else { enAttente = cible; return }
+        ouvrir(cible)
+    }
+
+    @MainActor static func servirLAttente() {
+        guard let cible = enAttente else { return }
+        enAttente = nil
+        ouvrirReglagesA?(cible)
+    }
 }
 
-/// Le délégué AppKit de l'app, branché par `@NSApplicationDelegateAdaptor`. Il ne sert QU'AU clic du Dock.
+/// Le délégué AppKit de l'app, branché par `@NSApplicationDelegateAdaptor`. Il sert au clic du Dock et aux liens `muro://`.
 final class DelegueApp: NSObject, NSApplicationDelegate {
+    /// Les liens arrivent ici et pas par `onOpenURL` : SwiftUI ouvrirait une seconde fenêtre du mur à chaque lien. Seul un paquet
+    /// qui déclare le schéma (`Scripts/dev-build.sh`) en reçoit.
+    @MainActor
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard !ModeBanc.actif else { return }
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(recevoirLien(_:reponse:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @MainActor @objc
+    private func recevoirLien(_ evenement: NSAppleEventDescriptor, reponse: NSAppleEventDescriptor) {
+        guard let lien = evenement.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let cible = AiguillageLiens.cible(lien) else { return }
+        ClicDock.ouvrirQuandPret(cible)
+    }
+
     @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let mur = FenetreMurale.fenetre
@@ -78,6 +107,7 @@ struct PoseClicDock: ViewModifier {
             ClicDock.ouvrirReglagesA = { cible in
                 FenetreReglages.show(cible: cible, settings: settings)
             }
+            ClicDock.servirLAttente()
         }
     }
 }

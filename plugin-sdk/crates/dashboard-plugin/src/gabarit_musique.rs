@@ -318,7 +318,7 @@ impl ErreurGabarit {
             ErreurGabarit::TailleExcessive(n) => format!("Le gabarit dépasse 16 Ko ({n} octets)."),
             ErreurGabarit::Invalide(d) => format!("Le gabarit est mal écrit : {d}."),
             ErreurGabarit::SchemaTropRecent(v) => format!(
-                "Ce gabarit est d'une version plus récente (v{v}) que celle de ce Dashboard (v{VERSION_GABARIT})."
+                "Ce gabarit est d'une version plus récente (v{v}) que celle de cette app (v{VERSION_GABARIT})."
             ),
             ErreurGabarit::BlocInconnu(nom) => {
                 let blocs: Vec<&str> = Bloc::TOUS.iter().map(|b| b.nom()).collect();

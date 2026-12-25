@@ -40,6 +40,32 @@ struct PlanMaisonTests {
                                    active: "s0"))
     }
 
+    // MARK: La page empilée (écran en hauteur)
+
+    @Test("debout, les pièces s'empilent : tuiles à hauteur fixe, rien hors de la carte, tout élément posé ou compté")
+    func deboutLesPiecesSEmpilent() {
+        let grille = PlanCanevas.pour(CGSize(width: 480, height: 854)).grille
+        let elements = (0..<20).map { lampe("l\($0)", piece: "Pièce \($0 / 3)") }
+        let taille = CGSize(width: 540, height: 900)
+        let plan = PlanMaison.plan(elements: elements, forme: .large, grille: grille, taille: taille)
+        #expect(plan.debout)
+        for e in plan.emplacements {
+            let cadre = e.cadre ?? .zero
+            #expect(cadre.height == PlanMaison.hauteurTuileDebout)
+            #expect(cadre.maxX <= taille.width + 0.01 && cadre.maxY <= taille.height + 0.01)
+        }
+        for (i, a) in plan.emplacements.enumerated() {
+            for b in plan.emplacements.dropFirst(i + 1) {
+                #expect(!(a.cadre ?? .zero).intersects(b.cadre ?? .zero))
+            }
+        }
+        #expect(plan.emplacements.filter { $0.id != "autres" }.count + plan.reste == elements.count)
+        // Le mur 16:9 garde sa grille.
+        #expect(!PlanMaison.plan(elements: elements, forme: .full).debout)
+        #expect(!PlanMaison.plan(elements: elements, forme: .large).debout)
+        #expect(!PlanMaison.plan(elements: elements, forme: .tall).debout)
+    }
+
     // MARK: La grille de chaque forme
 
     @Test("chaque forme a sa grille de tuiles ; le plein mur en a quatre de large, comme la maquette")

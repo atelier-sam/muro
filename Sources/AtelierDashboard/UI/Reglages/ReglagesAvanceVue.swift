@@ -25,9 +25,6 @@ struct ReglagesAvanceVue: View {
     @State private var enCours = false
     /// Recopié du service au premier affichage : Sparkle n'est pas observable.
     @State private var majAutomatiques = false
-    /// Le montant dont on attend la page de paiement : ses boutons se grisent en attendant.
-    @State private var donEnCours: Int?
-    @State private var refusDon: String?
 
     var body: some View {
         PageReglages(titre: SectionReglages.avance.titre, sousTitre: SectionReglages.avance.resume) {
@@ -35,7 +32,6 @@ struct ReglagesAvanceVue: View {
                 VStack(spacing: 18) {
                     if let service = MisesAJour.service { carteMisesAJour(service) }
                     carteListe
-                    if let soutien = Soutien.courant { carteSoutien(soutien) }
                 }
             } else {
                 HStack(alignment: .top, spacing: 18) {
@@ -45,7 +41,7 @@ struct ReglagesAvanceVue: View {
             }
         }
         // Le sablier de la régénération et la ligne de journal arrivent et repartent en fondu (audit H5), au-dessus des `if`.
-        .porte(.reglagesBlocs, value: [enCours, !journal.isEmpty, raisonBascule != nil, refusDon != nil])
+        .porte(.reglagesBlocs, value: [enCours, !journal.isEmpty, raisonBascule != nil])
         .task { if PilotageRegeneration.decouverte != nil { charge = await pilotage.estCharge() } }
     }
 
@@ -79,29 +75,6 @@ struct ReglagesAvanceVue: View {
             .reglage("avance.majAutomatiques")
         }
         .onAppear { majAutomatiques = service.automatiques }
-    }
-
-    private func carteSoutien(_ soutien: SoutienProduit) -> some View {
-        let nom = IdentiteProduit.courante.nomAffiche
-        return CarteReglages {
-            EtiquetteReglage(titre: L("Soutenir \(nom)"))
-            LigneReglage(premiere: true) {
-                NomSousReglage(nom: L("Faire un don"),
-                               sous: refusDon ?? L("Une seule fois, pour aider à continuer. Paiement par Stripe, dans le navigateur."))
-            } droite: {
-                HStack(spacing: 8) {
-                    ForEach(SoutienProduit.montants, id: \.self) { euros in
-                        BoutonReglage(titre: "\(euros) €") {
-                            donEnCours = euros
-                            Task { refusDon = await soutien.donner(euros: euros); donEnCours = nil }
-                        }
-                        .disabled(donEnCours != nil)
-                        .accessibilityLabel(L("Donner \(euros) €"))
-                    }
-                }
-            }
-            .reglage("avance.don")
-        }
     }
 
     private var carteDecouverte: some View {
@@ -223,7 +196,7 @@ struct PilotageRegeneration: Sendable {
     /// que d'un code non nul, et l'interrupteur revenait en arrière sans un mot. On compare ce qui est demandé à ce qui est relu.
     static func raison(demande: Bool, charge: Bool, sortie: SortieProcessus?, erreur: String?) -> String? {
         guard demande != charge else { return nil }
-        if let ligne = sortie?.derniereLigneStderr { return "launchctl : \(ligne)" }
+        if let ligne = sortie?.derniereLigneStderr { return L("launchctl : \(ligne)") }
         if let erreur { return L("launchctl n'a pas pu être lancé : \(erreur)") }
         if !FileManager.default.fileExists(atPath: plist) {
             return L("Le fichier du LaunchAgent est absent : ~/Library/LaunchAgents/\(etiquette).plist.")

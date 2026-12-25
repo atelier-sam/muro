@@ -15,7 +15,7 @@
 //! ```
 //! Hôte → application :
 //! ```json
-//! {"type":"pret","version":"0.1.0","wit":"dashboard:plugin@2.0.0","moteur":"wasmtime 51.0.0 (pulley64)"}
+//! {"type":"pret","version":"0.1.0","wit":"dashboard:plugin@2.0.0","moteur":"wasmtime 51.0.2 (pulley64)"}
 //! {"type":"http","id":7,"lecture":1,"url":"https://…","entetes":["authorization"]}
 //! {"type":"journal","id":7,"message":"…"}
 //! {"type":"fin","id":7,"resultat":{"type":"reponse","texte":"{…}"},"calcul_ms":3,"duree_ms":212,"lectures":1,"journal":null}

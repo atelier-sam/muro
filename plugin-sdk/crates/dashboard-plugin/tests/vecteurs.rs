@@ -110,6 +110,54 @@ fn adresses_tiennent_tous_les_vecteurs() {
     }
 }
 
+/// Une adresse saisie par la personne : le site, le protocole écrit, et l'origine que rend `{reglage.cle.origine}`.
+#[test]
+fn adresses_reglees_tiennent_tous_les_vecteurs() {
+    let tous = cas("adresses-reglage.json");
+    assert!(tous.len() >= 40, "le fichier de vecteurs a perdu des cas");
+    for c in &tous {
+        let lue = adresse::AdresseReglee::lire(c["saisie"].as_str().expect("saisie"));
+        let Some(a) = c["attendu"].as_object() else {
+            assert!(lue.is_none(), "{} : devait être refusée", nom(c));
+            continue;
+        };
+        let lue = lue.unwrap_or_else(|| panic!("{} : refusée, devait être acceptée", nom(c)));
+        assert_eq!(Some(lue.site().as_str()), a["site"].as_str(), "{} : site", nom(c));
+        assert_eq!(lue.ecrit.map(adresse::Protocole::as_str), a["ecrit"].as_str(), "{} : protocole écrit", nom(c));
+        assert_eq!(Some(lue.origine().as_str()), a["origine"].as_str(), "{} : origine", nom(c));
+    }
+}
+
+/// L'entité d'un élément entre-t-elle dans une commande qui déclare ces familles ?
+#[test]
+fn entites_d_une_commande_tiennent_tous_les_vecteurs() {
+    let brut = std::fs::read(dossier().join("entites-commande.json")).expect("fichier de vecteurs illisible");
+    let v: Value = serde_json::from_slice(&brut).expect("vecteurs : JSON invalide");
+    let permis: Vec<&str> = v["domaines"].as_array().expect("domaines").iter().filter_map(Value::as_str).collect();
+    assert_eq!(permis, dashboard_plugin::Domaine::TOUS.iter().map(|d| d.as_str()).collect::<Vec<_>>());
+    let tous = v["cas"].as_array().expect("cas");
+    assert!(tous.len() >= 20, "le fichier de vecteurs a perdu des cas");
+    for c in tous {
+        let commande = &manifeste_du_filtre(&json!({
+            "autorisees": [], "commandes": [{"id": "basculer", "domaines": c["domaines"]}],
+        }))
+        .commandes[0];
+        let entite = c["entite"].as_str().expect("entite");
+        assert_eq!(Some(commande.pilote(entite)), c["attendu"].as_bool(), "{} : {entite:?}", nom(c));
+    }
+}
+
+/// Le corps d'une lecture déclarée part, s'affiche et s'empreint sous cette forme : elle doit être la même des deux côtés.
+#[test]
+fn json_canonique_tient_tous_les_vecteurs() {
+    let tous = cas("json-canonique.json");
+    assert!(tous.len() >= 10, "le fichier de vecteurs a perdu des cas");
+    for c in &tous {
+        let lu = json::lire(c["entree_texte"].as_str().expect("entree_texte").as_bytes(), 1_048_576).expect("JSON");
+        assert_eq!(Some(json::canonique(&lu).as_str()), c["attendu"].as_str(), "{}", nom(c));
+    }
+}
+
 #[test]
 fn textes_tiennent_tous_les_vecteurs() {
     let tous = cas("textes.json");
@@ -130,18 +178,19 @@ fn manifestes_tiennent_tous_les_vecteurs() {
     let v2 = cas("manifestes-v2.json");
     assert!(v2.len() >= 160, "le fichier de vecteurs v2 a perdu des cas");
     tous.extend(v2);
+    // Toutes les fautes d'un coup : une règle qui dérive en fait tomber plusieurs, et leur liste dit laquelle.
+    let mut fautes: Vec<String> = Vec::new();
     for c in &tous {
         let attendu = &c["attendu"];
-        match Manifeste::depuis_json(&octets(c)) {
-            Ok(m) => {
-                let ok = attendu
-                    .get("ok")
-                    .unwrap_or_else(|| panic!("{} : accepté, devait être refusé ({})", nom(c), attendu["erreur"]));
-                assert!(egaux(&m.normalise(), ok), "{} : arbre différent : {}", nom(c), m.normalise());
-            }
-            Err(e) => assert_eq!(attendu["erreur"].as_str(), Some(e.code.as_str()), "{} : {:?}", nom(c), e),
+        match (Manifeste::depuis_json(&octets(c)), attendu.get("ok")) {
+            (Ok(m), Some(ok)) if egaux(&m.normalise(), ok) => {}
+            (Ok(m), Some(_)) => fautes.push(format!("{} : arbre différent : {}", nom(c), m.normalise())),
+            (Ok(_), None) => fautes.push(format!("{} : accepté, devait être refusé ({})", nom(c), attendu["erreur"])),
+            (Err(e), _) if attendu["erreur"].as_str() == Some(e.code.as_str()) => {}
+            (Err(e), _) => fautes.push(format!("{} : {e:?}", nom(c))),
         }
     }
+    assert!(fautes.is_empty(), "{} vecteurs :\n{}", fautes.len(), fautes.join("\n"));
 }
 
 #[test]
@@ -167,7 +216,7 @@ fn reponses_tiennent_tous_les_vecteurs() {
 #[test]
 fn chaque_code_d_erreur_a_un_vecteur() {
     let mut vus = BTreeSet::new();
-    for fichier in ["manifestes.json", "manifestes-v2.json", "reponses.json", "json.json"] {
+    for fichier in ["manifestes.json", "manifestes-v2.json", "reponses.json", "json.json", "equivalences.json"] {
         for c in cas(fichier) {
             if let Some(code) = c["attendu"]["erreur"].as_str() {
                 vus.insert(code.to_owned());
@@ -191,20 +240,16 @@ fn chaque_code_d_erreur_a_un_vecteur() {
 fn manifeste_du_filtre(c: &Value) -> Manifeste {
     // Un vecteur peut nommer des `commandes` (leurs identifiants) : le manifeste les déclare alors en schéma 2, avec
     // une requête quelconque (seul l'identifiant compte pour le filtre).
-    let ids: Vec<&str> =
-        c["commandes"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    // Un objet `{id, domaines}` déclare une commande sur l'élément touché.
+    let commandes: Vec<Value> = c["commandes"].as_array().into_iter().flatten().map(commande_du_filtre).collect();
     let mut m = json!({
         "schema": 1, "id": "vecteur", "nom": "Vecteur", "version": "1.0.0", "composant": "stat", "formes": ["small"],
         "transport": {"type": "exec", "argv": ["/usr/local/bin/vecteur"]},
         "actions_autorisees": c["autorisees"],
     });
-    if !ids.is_empty() {
+    if !commandes.is_empty() {
         m["schema"] = json!(2);
-        m["commandes"] = Value::Array(
-            ids.iter()
-                .map(|id| json!({"id": id, "libelle": "Bouton", "methode": "POST", "url": "http://nas.local:8123/api/x"}))
-                .collect(),
-        );
+        m["commandes"] = Value::Array(commandes);
     }
     // Ou des `points` (V2 §2.4) : le manifeste les déclare tels quels, en schéma 2.
     if c.get("points").is_some() {
@@ -212,6 +257,22 @@ fn manifeste_du_filtre(c: &Value) -> Manifeste {
         m["points"] = c["points"].clone();
     }
     Manifeste::depuis_json(&serde_json::to_vec(&m).expect("m")).expect("les autorisées d'un vecteur sont valides")
+}
+
+/// Une commande sur l'élément touché appelle un service d'une de ses familles.
+fn service_de(domaines: &Value) -> Value {
+    json!(format!("http://nas.local:8123/api/services/{}/toggle", domaines[0].as_str().expect("famille")))
+}
+
+fn commande_du_filtre(k: &Value) -> Value {
+    let id = k.as_str().or_else(|| k["id"].as_str()).expect("id de commande");
+    let mut o = json!({"id": id, "libelle": "Bouton", "methode": "POST", "url": "http://nas.local:8123/api/x"});
+    if let Some(d) = k.get("domaines") {
+        o["domaines"] = d.clone();
+        o["url"] = service_de(d);
+        o["corps"] = json!({"entity_id": "{element.entite}"});
+    }
+    o
 }
 
 fn demandee(a: &Value) -> ActionDemandee {
@@ -264,6 +325,7 @@ fn chaque_refus_du_filtre_a_un_vecteur_et_une_phrase() {
         AppInvalide,
         AppHorsManifeste,
         CommandeHorsManifeste,
+        CommandeSurElement,
     ] {
         assert!(vus.contains(code.as_str()), "refus sans vecteur : {}", code.as_str());
         let phrase = filtre::Refus { code, detail: Some("x".to_owned()) }.phrase();
@@ -516,6 +578,11 @@ fn commandes_du_vecteur(c: &Value, racine: &Value) -> Vec<dashboard_plugin::Comm
             if let Some(p) = k.get("parametre") {
                 o["corps"] = json!({"v": "{valeur.v}"});
                 o["parametres"] = json!({"v": p});
+            }
+            if let Some(d) = k.get("domaines") {
+                o["corps"]["entity_id"] = json!("{element.entite}");
+                o["domaines"] = d.clone();
+                o["url"] = service_de(d);
             }
             o
         })
@@ -780,7 +847,11 @@ fn une_carte_ecrite_par_le_sdk_se_relit_a_l_identique() {
         let reponse = Reponse::nouvelle(1_700_000_000, Statut::Ok, donnees).avec_carte(carte);
         assert_eq!(reponse.schema, 2, "{} : avec_carte passe en schéma 2", nom(c));
         let relue = Reponse::depuis_json(reponse.en_json().as_bytes(), Composant::Stat).expect("relue").carte;
-        if attendue.phrase.is_none() && attendue.frise.is_none() && attendue.colonnes.is_empty() && attendue.pied.is_empty() {
+        if attendue.phrase.is_none()
+            && attendue.frise.is_none()
+            && attendue.colonnes.is_empty()
+            && attendue.pied.is_empty()
+        {
             // Une carte qui n'avait QUE des écartées n'a plus rien à ouvrir une fois écrite.
             assert_eq!(relue, None, "{} : rien à ouvrir", nom(c));
         } else {
@@ -803,7 +874,8 @@ fn les_places_d_une_ligne_tiennent_les_vecteurs() {
             "generated_at_epoch": 1_700_000_000, "status": "ok", "donnees": {"lignes": [c["ligne"]]},
         }))
         .expect("réponse");
-        let r = Reponse::depuis_json(&octets, Composant::List).unwrap_or_else(|e| panic!("{} : refusée : {e:?}", nom(c)));
+        let r =
+            Reponse::depuis_json(&octets, Composant::List).unwrap_or_else(|e| panic!("{} : refusée : {e:?}", nom(c)));
         let obtenu = r.normalise()["donnees"]["lignes"][0].clone();
         assert!(egaux(&obtenu, &c["attendu"]), "{} : ligne différente : {obtenu}", nom(c));
         // Écrite par le SDK puis relue : la même ligne.

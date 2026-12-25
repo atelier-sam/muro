@@ -1,120 +1,132 @@
-//! Home Assistant : une lampe, une prise, un capteur et deux scènes, en objets que le Dashboard dessine et pilote.
-//! Exemple du kit des auteurs (PLAN V2 § 2.2).
+//! Home Assistant : les pièces, lampes, prises, volets, thermostats, serrures, lecteurs et ambiances d'une maison, sans
+//! une seule entité à recopier. Muro les dessine et les pilote ; le module ne fait que les décrire.
 //!
-//! Le module LIT : `GET http://<serveur>/api/states/<entite>` pour chaque entité réglée (trois lectures au plus, sur les
-//! seize d'un rendu). Il ne PILOTE jamais : un geste sur la carte (basculer la lampe, régler sa luminosité, lancer une
-//! scène) part par une commande du manifeste, que le Dashboard forme lui-même d'après les réglages de la personne. Rien
-//! de ce que le module répond n'entre dans une commande.
+//! Le module LIT par une lecture DÉCLARÉE du manifeste (`http::lire`) : l'adresse, le jeton et le corps y sont écrits, il
+//! n'en choisit rien. Il ne PILOTE jamais : un geste part par une commande du manifeste, que Muro remplit avec l'entité de
+//! l'élément que la personne a touché. Le transport ne déclare aucun en-tête : le module ne peut donc envoyer le jeton
+//! nulle part, pas même vers une autre adresse du même serveur.
 //!
-//! Le jeton longue durée de Home Assistant n'entre jamais dans le module : la lecture demande l'en-tête
-//! `authorization` par son NOM (`http::get_avec`), le Dashboard le forme d'après le manifeste et ne l'envoie qu'au site
-//! choisi dans le réglage « serveur » (`"hotes": "adresse:serveur"`).
+//! Deux façons de lire, choisies par un RÉGLAGE (`read_rooms`) et jamais essayées l'une après l'autre :
+//! - `POST /api/template` rend les pièces et cache les entités masquées. Home Assistant le réserve aux comptes
+//!   administrateurs ;
+//! - `GET /api/states` répond à tout compte, mais ne dit pas les pièces.
 //!
-//! Tout ce qui ne lit rien est pur, dans [`etat`] (des états à la carte) et dans [`Config`] ici. `rendre` ne fait que
-//! les enchaîner autour des lectures.
+//! Pourquoi ne pas se replier tout seul : Home Assistant compte chaque refus comme un essai de connexion raté, prévient la
+//! personne et, quand elle l'a réglé ainsi (`ip_ban_enabled`), finit par BANNIR l'adresse. Un essai refusé à chaque
+//! relecture mettrait ce Mac à la porte.
 //!
-//! Le serveur est joint en `http://`, sur le réseau local, comme Home Assistant l'est par défaut (port 8123). Un
-//! Home Assistant derrière `https://` demande d'écrire `https://` dans ce manifeste, lectures et commandes ensemble.
+//! Tout ce qui ne lit rien est pur, dans [`maison`].
 //!
 //! Construire : `dashboard-plugin build exemples/home-assistant`
-//! Essayer sans réseau : `dashboard-plugin run exemples/home-assistant --reglage serveur=maison.local:8123 --reglage
-//! lampe=light.salon --reglage prise=switch.bureau --reglage capteur=sensor.temperature_salon --reglage
-//! scene_calme=scene.lecture --reglage scene_soiree=scene.soiree --reponses exemples/home-assistant/essai/reponses.json`
+//! Essayer sans réseau : `dashboard-plugin run exemples/home-assistant --reglage server=ha.local:8123
+//! --reponses exemples/home-assistant/essai/reponses.json`
 
-pub mod etat;
+pub mod maison;
 
 use dashboard_plugin_pdk::prelude::*;
-use etat::{DOMAINE_SCENE, Lecture, Probleme, Role, commandes};
+use maison::{Carte, Maison};
+
+/// La lecture avec les pièces, telle que le manifeste la nomme.
+pub const LECTURE_MAISON: &str = "home";
+/// La lecture sans les pièces.
+pub const LECTURE_ETATS: &str = "states";
 
 fn rendre(entree: &Entree) -> Result<Reponse, Erreur> {
     let config = Config::depuis(entree)?;
-    let mut lectures: Vec<Lecture> = Vec::with_capacity(3);
-    for (role, id) in config.entites() {
-        let reponse = http::get_avec(&adresse_d_etat(&config.serveur, id), &["authorization"])?;
-        let lu = etat::juger(role, id, reponse.statut, &reponse.corps);
-        // Un jeton refusé l'est pour chaque entité : la carte entière le dit, une fois, au lieu de trois lignes ambre.
-        if let Err(Probleme::Jeton(code)) = lu {
-            return Err(Erreur::Configuration(phrase_jeton(code)));
-        }
-        lectures.push((role, id.to_owned(), lu));
-    }
-    Ok(reponse(maintenant(), &etat::carte(&lectures, &config.scenes)))
+    let lue = http::lire(config.lecture()).map_err(|e| Erreur::Service(phrase_echec(&e)))?;
+    juger_statut(lue.statut, config.avec_pieces)?;
+    let maison = if config.avec_pieces { Maison::du_modele(&lue.corps) } else { Maison::des_etats(&lue.corps) }
+        .map_err(Erreur::Service)?;
+    let carte = maison::carte(&maison, &config.pieces).map_err(Erreur::Configuration)?;
+    Ok(reponse(maintenant(), &carte))
 }
 
 dashboard_plugin_pdk::exporter!(rendre);
 
-/// Ce que la personne a réglé, jugé : le serveur, les entités par rôle, les scènes remplies.
+/// Ce que la personne a réglé. L'adresse n'y est pas : le module n'en a pas l'usage, c'est Muro qui la remplit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// `site` ou `site:port`, normalisé comme le Dashboard le juge.
-    pub serveur: String,
-    /// La lampe (obligatoire).
-    pub lampe: String,
-    /// La prise, si elle est réglée.
-    pub prise: Option<String>,
-    /// Le capteur, s'il est réglé.
-    pub capteur: Option<String>,
-    /// Les commandes des scènes dont le réglage est rempli, dans l'ordre du manifeste.
-    pub scenes: Vec<&'static str>,
+    /// Lire les pièces (`/api/template`, compte administrateur).
+    pub avec_pieces: bool,
+    /// Les pièces à montrer, dans l'ordre voulu ; vide : toutes.
+    pub pieces: Vec<String>,
 }
 
 impl Config {
-    /// Lit et juge les réglages. Un réglage facultatif vide est absent ; un réglage écrit doit être juste.
+    /// Lit les réglages.
     ///
     /// # Errors
-    /// `Erreur::Configuration` : serveur absent ou illisible, lampe absente, une entité mal écrite ou d'un autre domaine.
+    /// `Erreur::Configuration` : des pièces demandées sans les lire. Se taire montrerait toute la maison à la place.
     pub fn depuis(entree: &Entree) -> Result<Config, Erreur> {
-        let serveur = entree.site("serveur")?;
-        let lampe = etat::entite(Role::Lampe.domaine(), "lampe", entree.texte_requis("lampe")?)
-            .map_err(Erreur::Configuration)?;
-        let facultative = |domaine: &str, cle: &str| -> Result<Option<String>, Erreur> {
-            match entree.texte(cle).map(str::trim).filter(|t| !t.is_empty()) {
-                None => Ok(None),
-                Some(brut) => etat::entite(domaine, cle, brut).map(Some).map_err(Erreur::Configuration),
-            }
-        };
-        let prise = facultative(Role::Prise.domaine(), "prise")?;
-        let capteur = facultative(Role::Capteur.domaine(), "capteur")?;
-        let mut scenes = Vec::new();
-        for cle in commandes::SCENES {
-            // La commande d'une scène porte le nom de son réglage : un seul nom pour les deux.
-            if facultative(DOMAINE_SCENE, cle)?.is_some() {
-                scenes.push(cle);
-            }
+        let avec_pieces = entree.booleen("read_rooms").unwrap_or(true);
+        let pieces: Vec<String> = entree
+            .texte("rooms")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !avec_pieces && !pieces.is_empty() {
+            return Err(Erreur::Configuration(
+                "“Rooms to show” only works with “Read rooms” turned on: clear the list, or turn it on".to_owned(),
+            ));
         }
-        Ok(Config { serveur, lampe, prise, capteur, scenes })
+        Ok(Config { avec_pieces, pieces })
     }
 
-    /// Les entités à lire, dans l'ordre de la carte.
-    pub fn entites(&self) -> impl Iterator<Item = (Role, &str)> {
-        [
-            Some((Role::Lampe, self.lampe.as_str())),
-            self.prise.as_deref().map(|p| (Role::Prise, p)),
-            self.capteur.as_deref().map(|c| (Role::Capteur, c)),
-        ]
-        .into_iter()
-        .flatten()
+    /// La lecture déclarée à demander.
+    #[must_use]
+    pub fn lecture(&self) -> &'static str {
+        if self.avec_pieces { LECTURE_MAISON } else { LECTURE_ETATS }
     }
 }
 
-/// `http://<serveur>/api/states/<entite>`. L'identifiant est déjà jugé (`[a-z0-9_]` et un point) : rien à encoder.
-#[must_use]
-pub fn adresse_d_etat(serveur: &str, entite: &str) -> String {
-    format!("http://{serveur}/api/states/{entite}")
+/// Un statut qui n'est pas un succès, dit par ce qu'il faut faire.
+///
+/// # Errors
+/// `Erreur::Configuration` pour ce que la personne peut corriger, `Erreur::Service` sinon.
+pub fn juger_statut(statut: u16, avec_pieces: bool) -> Result<(), Erreur> {
+    match statut {
+        200..=299 => Ok(()),
+        // Le même 401 dit « jeton faux » et « compte sans droit d'administrateur » : les deux remèdes se disent.
+        401 | 403 if avec_pieces => Err(Erreur::Configuration(format!(
+            "Home Assistant refused the token ({statut}). Create a new long-lived token in your profile. If your account \
+             isn't an administrator, turn off “Read rooms”"
+        ))),
+        401 | 403 => Err(Erreur::Configuration(format!(
+            "Home Assistant refused the token ({statut}). Create a new long-lived token in your profile"
+        ))),
+        404 => Err(Erreur::Configuration("this address answers, but it isn't Home Assistant (404)".to_owned())),
+        400 if avec_pieces => Err(Erreur::Service(
+            "Home Assistant couldn't list your rooms (400). Update it, or turn off “Read rooms”".to_owned(),
+        )),
+        autre => Err(Erreur::Service(format!("Home Assistant answered with an error ({autre})"))),
+    }
 }
 
-/// La phrase d'un jeton refusé : ce qu'il faut faire, pas seulement le code.
+/// Une lecture sans réponse. La raison du système suit : elle distingue un nom introuvable d'un certificat refusé.
 #[must_use]
-pub fn phrase_jeton(code: u16) -> String {
-    format!(
-        "Home Assistant refuse le jeton ({code}) : crée un jeton longue durée dans ton profil Home Assistant et colle-le \
-         dans les jetons de ce plugin"
-    )
+pub fn phrase_echec(e: &EchecLecture) -> String {
+    match e {
+        EchecLecture::Injoignable(raison) => {
+            format!("can't reach Home Assistant: check the address and the port, often 8123 ({raison})")
+        }
+        EchecLecture::DelaiDepasse => "Home Assistant didn't answer in time".to_owned(),
+        EchecLecture::TropGrosse => {
+            "Home Assistant's answer is over 1 MB. Turn on “Read rooms”: that answer is much smaller".to_owned()
+        }
+        EchecLecture::Redirection(s) => {
+            format!("Home Assistant redirects to another address ({s}): enter the final one, with https:// if needed")
+        }
+        EchecLecture::Refusee(raison) => format!("Muro refused this read: {raison}"),
+        EchecLecture::TropDeLectures => "too many reads".to_owned(),
+    }
 }
 
 /// La réponse : la liste de repli, puis chaque objet riche.
 #[must_use]
-pub fn reponse(maintenant: i64, carte: &etat::Carte) -> Reponse {
+pub fn reponse(maintenant: i64, carte: &Carte) -> Reponse {
     carte.elements.iter().cloned().fold(
         Reponse::nouvelle(maintenant, carte.statut, Donnees::List(carte.liste.clone())),
         Reponse::avec_commande_riche,
@@ -126,100 +138,75 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
     use super::*;
-    use dashboard_plugin_pdk::contrat;
-    use etat::{Lu, Mesure};
+    use dashboard_plugin_pdk::contrat::{self, Composant, Manifeste};
 
     fn entree(reglages: &str) -> Entree {
         Entree::depuis_json(&format!(r#"{{"exemplaire":"principal","reglages":{reglages},"schema":2}}"#)).unwrap()
     }
 
-    fn configuration(e: &Entree) -> Result<Config, String> {
-        Config::depuis(e).map_err(|e| match e {
-            Erreur::Configuration(p) => p,
-            autre => unreachable!("{autre:?}"),
-        })
-    }
-
-    const TOUT: &str = r#"{"serveur":" Maison.Local:8123 ","lampe":"light.salon","prise":"switch.bureau",
-        "capteur":"sensor.temperature_salon","scene_calme":"scene.lecture","scene_soiree":"scene.soiree"}"#;
-
     #[test]
-    fn la_configuration_complete_se_lit_dans_l_ordre_de_la_carte() {
-        let c = configuration(&entree(TOUT)).unwrap();
-        assert_eq!(c.serveur, "maison.local:8123", "le site normalisé, comme le Dashboard le juge");
-        let lues: Vec<(Role, &str)> = c.entites().collect();
-        assert_eq!(
-            lues,
-            [(Role::Lampe, "light.salon"), (Role::Prise, "switch.bureau"), (Role::Capteur, "sensor.temperature_salon")]
-        );
-        assert_eq!(c.scenes, commandes::SCENES);
-        assert_eq!(adresse_d_etat(&c.serveur, "light.salon"), "http://maison.local:8123/api/states/light.salon");
+    fn les_pieces_se_lisent_par_defaut_et_se_choisissent_dans_l_ordre() {
+        let c = Config::depuis(&entree(r#"{"server":"ha.local:8123"}"#)).unwrap();
+        assert_eq!(c, Config { avec_pieces: true, pieces: Vec::new() });
+        assert_eq!(c.lecture(), LECTURE_MAISON);
+        let c = Config::depuis(&entree(r#"{"rooms":" Kitchen , ,Living room,"}"#)).unwrap();
+        assert_eq!(c.pieces, ["Kitchen", "Living room"]);
+        let c = Config::depuis(&entree(r#"{"read_rooms":false}"#)).unwrap();
+        assert_eq!(c.lecture(), LECTURE_ETATS);
     }
 
     #[test]
-    fn la_lampe_seule_suffit_et_un_reglage_vide_est_absent() {
-        let c = configuration(&entree(
-            r#"{"serveur":"maison.local:8123","lampe":"light.salon","prise":"  ","scene_soiree":"scene.soiree"}"#,
-        ))
-        .unwrap();
-        assert_eq!(c.entites().count(), 1);
-        assert_eq!(c.scenes, ["scene_soiree"]);
+    fn choisir_des_pieces_sans_les_lire_se_dit() {
+        let e = Config::depuis(&entree(r#"{"read_rooms":false,"rooms":"Kitchen"}"#)).unwrap_err();
+        assert!(matches!(&e, Erreur::Configuration(p) if p.contains("Read rooms")), "{e:?}");
     }
 
     #[test]
-    fn un_reglage_faux_se_dit_par_son_nom() {
-        let sans_lampe = configuration(&entree(r#"{"serveur":"maison.local:8123"}"#)).unwrap_err();
-        assert!(sans_lampe.contains("lampe"), "{sans_lampe}");
-        let mauvais_domaine =
-            configuration(&entree(r#"{"serveur":"maison.local:8123","lampe":"light.salon","prise":"light.cuisine"}"#))
-                .unwrap_err();
-        assert!(mauvais_domaine.contains("« prise »") && mauvais_domaine.contains("switch"), "{mauvais_domaine}");
-        let scene =
-            configuration(&entree(r#"{"serveur":"maison.local:8123","lampe":"light.salon","scene_calme":"calme"}"#))
-                .unwrap_err();
-        assert!(scene.contains("scene_calme"), "{scene}");
-        let serveur =
-            configuration(&entree(r#"{"serveur":"http://maison.local:8123/","lampe":"light.salon"}"#)).unwrap_err();
-        assert!(serveur.contains("serveur"), "{serveur}");
+    fn chaque_refus_dit_quoi_faire() {
+        let phrase = |statut, pieces| match juger_statut(statut, pieces).unwrap_err() {
+            Erreur::Configuration(p) | Erreur::Service(p) | Erreur::Interne(p) => p,
+        };
+        assert!(juger_statut(200, true).is_ok());
+        let p = phrase(401, true);
+        assert!(p.contains("refused the token (401)") && p.contains("administrator"), "{p}");
+        assert!(!phrase(401, false).contains("administrator"), "sans les pièces, le droit n'est pas en cause");
+        assert!(phrase(404, true).contains("isn't Home Assistant"));
+        assert!(phrase(400, true).contains("Update it"));
+        assert!(phrase(502, false).contains("(502)"));
+        let p = phrase_echec(&EchecLecture::Injoignable("could not resolve host".to_owned()));
+        assert!(p.contains("can't reach Home Assistant") && p.contains("could not resolve host"), "{p}");
+    }
+
+    fn manifeste() -> Manifeste {
+        Manifeste::depuis_json(include_bytes!("../plugin.json")).unwrap()
     }
 
     #[test]
-    fn un_jeton_refuse_dit_quoi_faire() {
-        let p = phrase_jeton(401);
-        assert!(p.contains("401") && p.contains("jeton longue durée"), "{p}");
+    fn le_manifeste_porte_les_deux_lectures_et_aucun_en_tete_de_transport() {
+        let m = manifeste();
+        assert_eq!(m.lectures.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), [LECTURE_MAISON, LECTURE_ETATS]);
+        // Sans en-tête de transport, le module ne peut pas faire partir le jeton hors des lectures déclarées.
+        assert!(matches!(&m.transport, contrat::manifeste::Transport::Wasm { entetes, hotes, .. }
+            if entetes.is_empty() && hotes.is_empty()));
+        assert!(m.commandes.iter().all(|c| !c.domaines.is_empty()), "chaque commande nomme ses familles");
     }
 
-    /// Le manifeste publié : chaque commande que la carte cite y existe, avec ou sans valeur comme il faut. Sans ce
-    /// témoin, une commande renommée d'un côté seulement ferait refuser l'objet par le Dashboard, carte par carte.
+    /// Sans ce témoin, une commande renommée d'un seul côté laisserait chaque tuile sans geste.
     #[test]
-    fn la_carte_ne_cite_que_des_commandes_du_manifeste() {
-        let manifeste = contrat::Manifeste::depuis_json(include_bytes!("../plugin.json")).unwrap();
-        let lectures: Vec<Lecture> = vec![
-            (
-                Role::Lampe,
-                "light.salon".to_owned(),
-                Ok(Lu::Lampe { nom: "Salon".to_owned(), allumee: true, niveau: 40, couleur: None }),
-            ),
-            (Role::Prise, "switch.bureau".to_owned(), Ok(Lu::Prise { nom: "Bureau".to_owned(), allumee: true })),
-            (
-                Role::Capteur,
-                "sensor.temperature_salon".to_owned(),
-                Ok(Lu::Capteur {
-                    nom: "Température".to_owned(),
-                    mesure: Mesure::Nombre { brut: "21.5".to_owned(), valeur: 21.5, unite: Some("°C".to_owned()) },
-                    classe: Some("temperature".to_owned()),
-                }),
-            ),
-        ];
-        for scenes in [&commandes::SCENES[..], &commandes::SCENES[..1]] {
-            let r =
-                reponse(1_795_608_000, &etat::carte(&lectures, scenes)).resoudre_commandes_riches(&manifeste.commandes);
-            let relue = Reponse::depuis_json(r.en_json().as_bytes(), contrat::Composant::List).unwrap();
-            assert_eq!(relue.schema, contrat::VERSION_CONTRAT, "des objets riches : schéma 2");
-            assert_eq!(relue.commandes_riches.len(), 4);
-            for e in &relue.commandes_riches {
-                assert_eq!(e.refus, None, "{} : {:?}", e.id, e.refus.as_ref().map(contrat::riche::RefusRiche::phrase));
-            }
+    fn la_maison_enregistree_ne_cite_que_des_commandes_du_manifeste_pour_leurs_familles() {
+        let lue = Maison::du_modele(include_bytes!("../essai/home.json")).unwrap();
+        let carte = maison::carte(&lue, &[]).unwrap();
+        let r = reponse(1_798_000_000, &carte).resoudre_commandes_riches(&manifeste().commandes);
+        let relue = Reponse::depuis_json(r.en_json().as_bytes(), Composant::List).unwrap();
+        assert_eq!(relue.commandes_riches.len(), carte.elements.len(), "aucun élément perdu à la relecture");
+        for e in &relue.commandes_riches {
+            assert_eq!(e.refus, None, "{} : {:?}", e.id, e.refus.as_ref().map(contrat::riche::RefusRiche::phrase));
         }
+        let mut citees: Vec<&str> = carte.elements.iter().flat_map(ElementRiche::commandes_citees).collect();
+        citees.sort_unstable();
+        citees.dedup();
+        let mut declarees: Vec<String> = manifeste().commandes.into_iter().map(|c| c.id).collect();
+        declarees.sort_unstable();
+        assert_eq!(citees, declarees, "la maison d'essai éprouve chaque commande du manifeste");
     }
 }

@@ -11,6 +11,7 @@ import MonitorEngine
 // `rangementActif`), puis dessine 1 280 × 720 px :
 //  - la page du mur dans les six situations de la maquette (◷ maintenant, ♪, ⏰, ⚠, ✋, ☾), `mur-<situation>.png` ;
 //  - l'arrangeur sur la situation « maintenant », `arrangeur.png`.
+// `--taille 2560x1080` : la même chose à la forme d'un autre écran (`PlanCanevas`), en pixels.
 // Mêmes règles que `--capture-banc` : rien à l'écran, ni réseau ni moteur, PNG écrits puis sortie (64 usage, 70 dessin, 73
 // écriture). Les plugins sont déclarés par leurs MANIFESTES (lus, jamais écrits) ; sans leurs données (aucune lecture), une
 // carte de plugin est son aperçu, et elle est comptée comme ayant à dire (sinon une carte ◐ n'apparaîtrait jamais).
@@ -20,7 +21,7 @@ import MonitorEngine
 enum CaptureMur {
     static let drapeau = "--capture-mur"
 
-    struct Demande: Equatable { let fichier: URL; let dossier: URL }
+    struct Demande: Equatable { let fichier: URL; let dossier: URL; var taille = CaptureBanc.tailleMur }
 
     /// nil = pas ce mode ; `.failure` = mode demandé sans ses deux chemins (pur).
     static func analyser(_ argv: [String]) -> Result<Demande, ErreurRenduPlugin>? {
@@ -28,7 +29,9 @@ enum CaptureMur {
         guard i + 2 < argv.count, !argv[i + 1].hasPrefix("--"), !argv[i + 2].hasPrefix("--") else {
             return .failure(.usage("\(drapeau) attend la copie de mur.json puis le dossier où écrire les captures."))
         }
-        return .success(Demande(fichier: URL(fileURLWithPath: argv[i + 1]), dossier: URL(fileURLWithPath: argv[i + 2], isDirectory: true)))
+        guard let taille = CaptureBanc.tailleDemandee(argv) else { return .failure(.usage(CaptureBanc.phraseTaille)) }
+        return .success(Demande(fichier: URL(fileURLWithPath: argv[i + 1]), dossier: URL(fileURLWithPath: argv[i + 2], isDirectory: true),
+                                taille: taille))
     }
 
     static func siDemande(_ argv: [String]) -> Int32? {
@@ -68,7 +71,8 @@ enum CaptureMur {
         }))
         let mur = ModeleDispositionMur(magasin: MagasinDispositionMur(fichier: copie), preferencesP3: nil, murNeuf: .parDefaut,
                                        rangementActif: true)
-        mur.declarer(plugins: Dictionary(uniqueKeysWithValues: plugins.map { ($0.ref, $0.formes) }))
+        mur.declarer(plugins: Dictionary(uniqueKeysWithValues: plugins.map { ($0.ref, $0.formes) }),
+                     plafonds: Dictionary(uniqueKeysWithValues: plugins.map { ($0.ref, $0.plafond) }))
         guard let rangement = mur.rangement else { throw ErreurRenduPlugin.usage("le mur ne s'est pas rangé (fichier illisible ?)") }
         print("RANGEMENT :")
         for (i, c) in rangement.enumerated() {
@@ -89,17 +93,18 @@ enum CaptureMur {
             a.time = a.start.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
             maintenant.appointments = [a] + maintenant.appointments
         }
+        let plan = PlanCanevas.pour(demande.taille)
         for s in SituationsMur.toutes(maintenant: maintenant) + extremes(now: now) {
-            let r = mur.composer(aDire: SituationsMur.aDire(s.etat, now: now, plugins: pluginsADire),
-                                 urgentes: SituationsMur.urgentes(s.etat, now: now))
-            print("\(s.symbole) \(s.nom) : " + r.poses.map { "\($0.ref.cle) \($0.forme.rawValue) (\($0.colonne),\($0.ligne))" }
+            let vu = mur.affichage(plan, aDire: SituationsMur.aDire(s.etat, now: now, plugins: pluginsADire),
+                                   urgentes: SituationsMur.urgentes(s.etat, now: now), vides: SituationsMur.vides(s.etat))
+            guard let r = vu.composition else { continue }
+            print("\(s.symbole) \(s.nom) : " + vu.premiere.placements.map { "\($0.ref.cle) \($0.forme.rawValue) (\($0.colonne),\($0.ligne))" }
                 .joined(separator: " · ") + (r.attendent.isEmpty ? "" : " — attendent : " + r.attendent.map(\.cle).joined(separator: ", ")))
-            let disposition = RangementMur.disposition(r, servies: mur.disposition.poses)
-            let vue = AnyView(agrandir(PageMurApercu(p: .day, d: s.etat, modules: modules, disposition: disposition)))
-            try ecrire(vue, nom: "mur-\(s.id)", dans: demande.dossier)
+            let vue = AnyView(CaptureBanc.poser(PageMurApercu(p: .day, d: s.etat, modules: modules, affichage: vu), taille: demande.taille))
+            try ecrire(vue, nom: "mur-\(s.id)", demande)
         }
-        let arrangeur = ArrangerRangementVue(p: .day, d: maintenant, modules: modules, mur: mur, pluginsADire: pluginsADire)
-        try ecrire(AnyView(agrandir(arrangeur)), nom: "arrangeur", dans: demande.dossier)
+        let arrangeur = ArrangerRangementVue(p: .day, d: maintenant, modules: modules, mur: mur, pluginsADire: pluginsADire, taille: plan.canevas, ecran: plan)
+        try ecrire(AnyView(CaptureBanc.poser(arrangeur, taille: demande.taille)), nom: "arrangeur", demande)
         return 0
     }
 
@@ -129,19 +134,9 @@ enum CaptureMur {
                 SituationMur(id: "pannes-6-rdv", symbole: "⚠", nom: "6 pannes et un RDV", etat: deuxAlertes)]
     }
 
-    /// Le canevas de la dalle (960 × 540 pt) agrandi à 1 280 px, comme `CaptureBanc`.
-    private static func agrandir(_ vue: some View) -> some View {
-        vue.environment(\.instantFige, Date(timeIntervalSinceReferenceDate: 800_000_000))
-            .frame(width: 960, height: 540)
-            .scaleEffect(CaptureBanc.tailleMur.width / 960)
-            .frame(width: CaptureBanc.tailleMur.width, height: CaptureBanc.tailleMur.height)
-            .clipped()
-            .environment(\.colorScheme, .light)
-    }
-
-    private static func ecrire(_ vue: AnyView, nom: String, dans dossier: URL) throws {
-        guard let png = CaptureBanc.dessiner(vue, taille: CaptureBanc.tailleMur, sombre: false) else { throw ErreurRenduPlugin.dessin }
-        let url = dossier.appending(path: "\(nom).png")
+    private static func ecrire(_ vue: AnyView, nom: String, _ demande: Demande) throws {
+        guard let png = CaptureBanc.dessiner(vue, taille: demande.taille, sombre: false) else { throw ErreurRenduPlugin.dessin }
+        let url = demande.dossier.appending(path: "\(nom).png")
         do { try png.write(to: url, options: .atomic) }
         catch { throw ErreurRenduPlugin.ecriture(chemin: url.path, raison: error.localizedDescription) }
         print(url.path)
@@ -153,12 +148,14 @@ enum CaptureMur {
             .appending(path: "Library/Application Support/AtelierDashboard/plugins", directoryHint: .isDirectory)
         let dossiers = ((try? FileManager.default.contentsOfDirectory(atPath: racine.path)) ?? []).sorted()
         return dossiers.compactMap { nom in
-            guard let data = try? Data(contentsOf: racine.appending(path: "\(nom)/plugin.json")),
+            let dossier = racine.appending(path: nom, directoryHint: .isDirectory)
+            guard let data = try? Data(contentsOf: dossier.appending(path: "plugin.json")),
                   let m = try? ManifestePlugin.depuis(json: data) else { return nil }
             let formes = m.formes.compactMap { Forme(rawValue: $0.rawValue) }
             guard !formes.isEmpty else { return nil }
-            return ModulePluginApercu(id: m.id, exemplaire: ExemplairePlugin.principal, nom: m.nom, composant: m.composant,
-                                      formes: formes)
+            return ModulePluginApercu(id: m.id, exemplaire: ExemplairePlugin.principal,
+                                      nom: m.nom(pour: InstallationCatalogue.lireMarque(dossier: dossier).origine),
+                                      composant: m.composant, formes: formes)
         }
     }
 }

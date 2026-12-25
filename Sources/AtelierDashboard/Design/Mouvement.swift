@@ -106,6 +106,13 @@ public enum Mouvement {
         case balayage
         /// Fondu 0,9 s (tâche #73) : l'onde du Dashboard qui entre (fondu, montée) ou sort (descente sous le bord).
         case decor
+        /// Ressort 0,5 / 1, sans rebond : un grand chiffre qui roule d'une ligne (`ChiffresRuban`). Un rebond montrerait un
+        /// morceau du chiffre suivant.
+        case chiffre
+        /// Ressort 0,34 / 1 : les chiffres de l'ouverture, qui comptent depuis zéro (jusqu'à dix lignes d'un trait).
+        case compteur
+        /// Ressort 0,6 / 1, sans rebond : l'heure qui va du réveil à sa place sur le mur, position et taille ensemble.
+        case voyage
 
         /// La forme normale du jeton.
         var forme: Forme {
@@ -127,6 +134,9 @@ public enum Mouvement {
             case .anneau: .sortie(duree: 0.9)
             case .balayage: .entreSortie(duree: 1.1)
             case .decor: .entreSortie(duree: 0.9)
+            case .chiffre: .ressort(reponse: 0.5, amortissement: 1)
+            case .compteur: .ressort(reponse: 0.34, amortissement: 1)
+            case .voyage: .ressort(reponse: 0.6, amortissement: 1)
             }
         }
 
@@ -357,7 +367,7 @@ public enum Mouvement {
     public static func changer<R>(_ jeton: Jeton, delai: Double = 0, _ corps: () throws -> R) rethrows -> R {
         noter(.jeton(jeton))
         var animation = jeton.animation(reduit: preference.reduit)
-        if delai > 0 { animation = animation.delay(delai) }
+        if delai > 0 { animation = animation.delay(delai * ralentiDeBanc) }
         return try withAnimation(animation, corps)
     }
 
@@ -403,6 +413,9 @@ public enum Mouvement {
         /// l'entoure glisse aussitôt vers la place du nouveau, au lieu d'attendre la fin du fondu puis de sauter. À poser
         /// sous un conteneur aligné en haut à gauche (le partant y reste à sa place), avec `.id(contenu)`.
         case relais
+        /// S'ouvre en LARGEUR, sans fondu ni échelle : la colonne de plus d'un nombre qui grandit (9:59 → 10:00). Ses voisines
+        /// glissent d'autant.
+        case largeur
     }
 
     /// Le décalage vertical (points) d'une remontée : la même valeur pour la remontée de SwiftUI et celle du morph.
@@ -511,9 +524,13 @@ extension View {
     /// L'animation d'un jeton quand `value` change : la porte des affichages pilotés par les DONNÉES. À poser AU-DESSUS
     /// du `if`/`switch` qui monte la vue (cf motif de `TousProjetsCarte`).
     /// `package` depuis P2d (les cartes des sessions, module privé des sessions).
-    public func animationMouvement<V: Equatable>(_ jeton: Mouvement.Jeton, value: V) -> some View {
-        modifier(AnimationMouvement(jeton: jeton, valeur: value))
+    public func animationMouvement<V: Equatable>(_ jeton: Mouvement.Jeton, value: V, delai: Double = 0) -> some View {
+        modifier(AnimationMouvement(jeton: jeton, valeur: value, delai: delai))
     }
+
+    /// Une vue dont la place est DÉJÀ interpolée par une vue `Animatable` au-dessus d'elle (le chiffre d'un ruban) : elle ne
+    /// l'anime pas une seconde fois. Sinon un chiffre plus étroit que le précédent glissait de côté pour se recentrer.
+    func sansAnimationPropre() -> some View { transaction { $0.animation = nil } }
 
     /// Comme `animationMouvement`, mais un jeton nil pose le changement d'un coup (tâche #73 : l'effet « aucun » d'une
     /// chorégraphie de la musique, choisi par un thème, un gabarit ou un plugin).
@@ -585,6 +602,7 @@ extension View {
 private struct AnimationMouvement<V: Equatable>: ViewModifier {
     let jeton: Mouvement.Jeton
     let valeur: V
+    var delai: Double = 0
     @Environment(\.mouvementReduit) private var reduit
     /// Une donnée qui change sur une page qu'on ne regarde pas (ou app occultée) ne s'anime pas : le carrousel garde les
     /// QUATRE pages montées et chaque image d'une animation SwiftUI repasse tout l'arbre, vue ou non (`PagesVivantes`).
@@ -592,7 +610,7 @@ private struct AnimationMouvement<V: Equatable>: ViewModifier {
     @Environment(\.animationsVivantes) private var vivantes
 
     func body(content: Content) -> some View {
-        content.animation(vivantes ? jeton.animation(reduit: reduit) : nil, value: valeur)
+        content.animation(vivantes ? jeton.animation(reduit: reduit).delay(delai * Mouvement.ralentiDeBanc) : nil, value: valeur)
     }
 }
 
@@ -621,7 +639,7 @@ private struct EffetApparition: ViewModifier {
             content.opacity(opacite)
         } else {
             switch style {
-            case .fondu, .aucune, .relais:
+            case .fondu, .aucune, .relais, .largeur:
                 content.opacity(opacite)
             case .remontee(let decalage):
                 content.offset(y: actif ? decalage : 0).opacity(opacite)
@@ -641,6 +659,8 @@ private struct TransitionApparition: Transition {
                 content.modifier(OpaciteRelais(visible: phase.isIdentity ? 1 : 0))
                     .environment(\.vueEnPartance, phase == .didDisappear)
             }
+        } else if style == .largeur {
+            OuvertureEnLargeur(part: phase.isIdentity ? 1 : 0) { content }.clipped()
         } else {
             content.modifier(EffetApparition(style: style, actif: !phase.isIdentity))
         }
@@ -661,6 +681,29 @@ private struct OpaciteRelais: ViewModifier, @preconcurrency Animatable {
     func body(content: Content) -> some View {
         let t = min(1, max(0, (visible - 0.45) / 0.55))
         content.opacity(t * t * (3 - 2 * t))
+    }
+}
+
+/// La largeur d'une colonne qui s'ouvre (`part` de 0 à 1), collée à droite : ce qui la suit glisse avec elle.
+private struct OuvertureEnLargeur: Layout {
+    var part: Double
+    var animatableData: Double {
+        get { part }
+        set { part = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let t = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return CGSize(width: t.width * part, height: t.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: .unspecified)
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? {
+        subviews.first.map { bounds.minY + $0.dimensions(in: .unspecified)[guide] }
     }
 }
 

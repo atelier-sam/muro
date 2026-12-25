@@ -13,17 +13,17 @@ import Foundation
 //      une ligne juste) et l'efface sinon (une ligne du morceau d'avant est fausse, pas vieillie) ;
 //   3. au changement de morceau, la file de l'ancien est retirée sans attendre la relecture ; la playlist reste à l'écran
 //      (le contexte est le plus souvent le même) mais NON confirmée : si la relecture ne rend rien, elle s'efface aussi.
-enum PlanAVenir {
+public enum PlanAVenir {
 
-    /// Ce que l'API Web de Spotify a rendu pour le morceau en cours.
-    struct Lecture: Equatable, Sendable {
-        var playlist: String?
+    /// Ce que la plateforme de Spotify a rendu pour le morceau en cours (`PlateformeSpotify`).
+    public struct Lecture: Equatable, Sendable {
+        public var playlist: String?
         /// « Titre — Artiste », dans l'ordre de la file.
-        var aVenir: [String]
+        public var aVenir: [String]
         /// Le nom de l'appareil qui joue (« Salon », « Mac mini… »), quand l'API le donne.
-        var appareil: String?
+        public var appareil: String?
 
-        init(playlist: String? = nil, aVenir: [String] = [], appareil: String? = nil) {
+        public init(playlist: String? = nil, aVenir: [String] = [], appareil: String? = nil) {
             self.playlist = playlist; self.aVenir = aVenir; self.appareil = appareil
         }
     }

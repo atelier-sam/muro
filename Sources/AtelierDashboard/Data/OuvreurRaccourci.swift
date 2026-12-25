@@ -9,6 +9,7 @@
 // La décision (`decider`) est pure : elle se teste sans ouvrir quoi que ce soit.
 
 import AppKit
+import MonitorEngine
 
 /// Ce qu'il faut faire d'un raccourci touché.
 enum GesteRaccourci: Equatable {
@@ -35,7 +36,7 @@ public struct OuvreurRaccourci {
 
     public static let systeme = OuvreurRaccourci()
 
-    static func phraseAbsente(_ r: Raccourci) -> String { "\(r.libelle) n'est plus installé." }
+    static func phraseAbsente(_ r: Raccourci) -> String { L("\(r.libelle) n'est plus installé.") }
 
     func decider(_ r: Raccourci) -> GesteRaccourci {
         switch r.action {
@@ -59,12 +60,12 @@ public struct OuvreurRaccourci {
             let libelle = r.libelle
             ouvrirApplication(url) { erreur in
                 guard let erreur else { return }
-                let phrase = "\(libelle) ne s'est pas ouvert : \(erreur.localizedDescription)"
+                let phrase = L("\(libelle) ne s'est pas ouvert : \(erreur.localizedDescription)")
                 Task { @MainActor in siEchec(phrase) }
             }
             return true
         case .ouvrirAdresse(let url):
-            if !ouvrirAdresse(url) { siEchec("Aucune application ne sait ouvrir \(url.absoluteString).") }
+            if !ouvrirAdresse(url) { siEchec(L("Aucune application ne sait ouvrir \(url.absoluteString).")) }
             return true
         case .page:
             return false

@@ -42,13 +42,13 @@ enum ErreurRenduPlugin: Error, Equatable {
     var phrase: String {
         switch self {
         case .usage(let m): m
-        case .lecture(let c, let r): "Impossible de lire « \(c) » : \(r)."
-        case .manifeste(let e): "Manifeste refusé : \(e.phrase) [\(e.code.rawValue)]"
-        case .reponse(let e): "Réponse refusée : \(e.phrase) [\(e.code.rawValue)]"
+        case .lecture(let c, let r): L("Impossible de lire « \(c) » : \(r).")
+        case .manifeste(let e): L("Manifeste refusé : \(e.phrase) [\(e.code.rawValue)]")
+        case .reponse(let e): L("Réponse refusée : \(e.phrase) [\(e.code.rawValue)]")
         case .formeNonDeclaree(let f, let d):
-            "Ce plugin ne déclare pas la forme « \(f) » ; il déclare : \(d.joined(separator: ", "))."
-        case .dessin: "Le dessin n'a pas pu être produit."
-        case .ecriture(let c, let r): "Impossible d'écrire « \(c) » : \(r)."
+            L("Ce plugin ne déclare pas la forme « \(f) » ; il déclare : \(d.joined(separator: ", ")).")
+        case .dessin: L("Le dessin n'a pas pu être produit.")
+        case .ecriture(let c, let r): L("Impossible d'écrire « \(c) » : \(r).")
         }
     }
 }
@@ -73,14 +73,14 @@ struct ArgumentsRenduPlugin: Equatable {
         func valeur(de nom: String) -> Result<String?, ErreurRenduPlugin> {
             guard let k = restants.firstIndex(of: nom) else { return .success(nil) }
             guard k + 1 < restants.count, !restants[k + 1].hasPrefix("--") else {
-                return .failure(.usage("\(nom) attend une valeur."))
+                return .failure(.usage(L("\(nom) attend une valeur.")))
             }
             let v = restants[k + 1]
             restants.removeSubrange(k...(k + 1))
             return .success(v)
         }
         guard let manifeste = restants.first, !manifeste.hasPrefix("--") else {
-            return .failure(.usage("--render-plugin attend le chemin d'un plugin.json (\(RenduPlugin.protocole))."))
+            return .failure(.usage(L("--render-plugin attend le chemin d'un plugin.json (\(RenduPlugin.protocole)).")))
         }
         restants.removeFirst()
         var a = ArgumentsRenduPlugin(manifeste: manifeste, sortie: "")
@@ -88,7 +88,7 @@ struct ArgumentsRenduPlugin: Equatable {
             a.reponse = try valeur(de: "--reponse").get()
             if let f = try valeur(de: "--forme").get() {
                 guard let forme = Forme(rawValue: f) else {
-                    return .failure(.usage("Forme inconnue « \(f) » (\(Forme.allCases.map(\.rawValue).joined(separator: ", ")))."))
+                    return .failure(.usage(L("Forme inconnue « \(f) » (\(Forme.allCases.map(\.rawValue).joined(separator: ", "))).")))
                 }
                 a.forme = forme
             }
@@ -96,15 +96,15 @@ struct ArgumentsRenduPlugin: Equatable {
                 switch t {
                 case "clair": a.sombre = false
                 case "sombre": a.sombre = true
-                default: return .failure(.usage("Thème inconnu « \(t) » (clair ou sombre)."))
+                default: return .failure(.usage(L("Thème inconnu « \(t) » (clair ou sombre).")))
                 }
             }
             if let m = try valeur(de: "--maintenant").get() {
-                guard let e = Int(m), e >= 0 else { return .failure(.usage("--maintenant attend un nombre de secondes.")) }
+                guard let e = Int(m), e >= 0 else { return .failure(.usage(L("--maintenant attend un nombre de secondes."))) }
                 a.maintenant = e
             }
             guard let sortie = try valeur(de: "--sortie").get(), !sortie.isEmpty else {
-                return .failure(.usage("--sortie attend le chemin du PNG à écrire."))
+                return .failure(.usage(L("--sortie attend le chemin du PNG à écrire.")))
             }
             a.sortie = sortie
         } catch let e as ErreurRenduPlugin {
@@ -112,7 +112,7 @@ struct ArgumentsRenduPlugin: Equatable {
         } catch {
             return .failure(.usage("\(error)"))
         }
-        if let inconnu = restants.first { return .failure(.usage("Argument inconnu : \(inconnu).")) }
+        if let inconnu = restants.first { return .failure(.usage(L("Argument inconnu : \(inconnu)."))) }
         return .success(a)
     }
 }

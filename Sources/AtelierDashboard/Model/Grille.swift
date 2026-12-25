@@ -96,8 +96,25 @@ struct Placement: Equatable, Sendable, Identifiable {
     var forme: Forme
     var colonne: Int
     var ligne: Int
+    /// Les cases réellement couvertes quand la carte est ÉTIRÉE au-delà de sa forme (un écran d'une autre forme que la
+    /// référence, `AdaptationMur.remplir`). `nil` : celles de sa forme.
+    var etendue: Etendue? = nil
 
     var id: WidgetRef { ref }
+    var cases: (colonnes: Int, lignes: Int) { etendue.map { ($0.colonnes, $0.lignes) } ?? forme.cases }
+}
+
+/// Un rectangle de cases.
+public struct Etendue: Equatable, Sendable {
+    public var colonnes: Int
+    public var lignes: Int
+
+    public init(colonnes: Int, lignes: Int) { self.colonnes = colonnes; self.lignes = lignes }
+
+    /// Le plafond d'un widget qui n'en déclare pas : la plus grande place où le mur l'agrandit de lui-même.
+    public static let plafondParDefaut = Etendue(colonnes: 2, lignes: 2)
+
+    func contient(_ forme: Forme) -> Bool { forme.cases.colonnes <= colonnes && forme.cases.lignes <= lignes }
 }
 
 /// Un empilement vertical de tuiles qui gardent leur hauteur naturelle (voir `Grille.bandes`).
@@ -163,15 +180,15 @@ enum Grille {
         var sortie: [Bande] = []
         var prochaineLigne = 0
         for t in tuiles {
-            let largeur = t.forme.cases.colonnes
-            let bas = t.ligne.ajoutSature(t.forme.cases.lignes)
+            let largeur = t.cases.colonnes
+            let bas = t.ligne.ajoutSature(t.cases.lignes)
             if let derniere = sortie.last, derniere.colonne == t.colonne, derniere.largeur == largeur,
                prochaineLigne == t.ligne {
                 sortie[sortie.count - 1].refs.append(t.ref)
                 sortie[sortie.count - 1].lignes = bas.ecartSature(derniere.ligne)
             } else {
                 sortie.append(Bande(colonne: t.colonne, ligne: t.ligne, largeur: largeur,
-                                    lignes: t.forme.cases.lignes, refs: [t.ref]))
+                                    lignes: t.cases.lignes, refs: [t.ref]))
             }
             prochaineLigne = bas
         }
@@ -179,7 +196,7 @@ enum Grille {
         // Cases prises par un widget, hors de la bande elle-même.
         func occupee(_ colonne: Int, _ ligne: Int) -> Bool {
             places.contains { p in
-                let (w, h) = p.forme.cases
+                let (w, h) = p.cases
                 return (p.colonne..<p.colonne.ajoutSature(w)).contains(colonne)
                     && (p.ligne..<p.ligne.ajoutSature(h)).contains(ligne)
             }

@@ -1,0 +1,59 @@
+{
+  "avertissement": "Clé D'ESSAI : ne jamais embarquer cette clé publique dans une version publiée.",
+  "cle_publique": "MArRmhQCgL+TnnlihZIPapB7H0f11x2GwI3h/U/HTYo=",
+  "materiel": "00000000-0000-1000-8000-0000000000A1",
+  "appareil": "c76efb9bbb5192c5b370c9d5f6c3fe8dba2b324023d2e48a898ae1ac46d1f37e",
+  "cas": [
+    {
+      "nom": "bonne",
+      "attendu": "valide",
+      "places": 3,
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6IjQ4NDFmNzQ0LWFkOGUtNGY5YS04MmNlLWI3YzIxZDY1ZjY2MiIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MywibGUiOjE3OTgwNjY4MDB9.IQT7MqyTrfF67JqjhpxSojQbxuaObJywKtOnMLmA1Vi6BYn_TLBTmRaGFSqp6CCYiaFi0C2sz0SWnTzwghjrAw",
+      "note": "tout concorde avec `appareil`"
+    },
+    {
+      "nom": "quinze_places",
+      "attendu": "valide",
+      "places": 15,
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6ImE1MjgwZGFjLTkxYmYtNGI0MC1iMzMxLTUxODFjZDRhZjU5NiIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MTUsImxlIjoxNzk4MDY2ODAwfQ.9LE355DgltbTjWOKI4M7N-kv7DIzxABQSnfnoedmTS4hob9NW9PwMEOhIqWkI8GmeMuZOzcO5HqnvY33_HmKAw",
+      "note": "tout concorde, pour quinze Mac"
+    },
+    {
+      "nom": "sans_places",
+      "attendu": "valide",
+      "places": 3,
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6Ijg5Yzk2MjI1LTgyNTQtNDQ0Yi1hZWRlLTMxNGViMTBlOWUyZiIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsImxlIjoxNzk4MDY2ODAwfQ.NkBSbj1cdLFIWATpE9bDNKF705goIS53hxyx-q6bVYGSclrazhq-SYy8e9COqmTBFBFqGTdWRORQWTx1X_vbBg",
+      "note": "licence d'avant le champ `places` : il vaut 3"
+    },
+    {
+      "nom": "autre_appareil",
+      "attendu": "refusee",
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6IjA5NjQwZDE2LTk4NGUtNDU0MS1hMGI3LWYwMzQ5MGY4MjczMyIsImFwcGFyZWlsIjoiMDkyMDBhYjNiOTQzY2JhNmQ2NzhjZWQ5MDI4YmMwYjU3MDVhZmU3MWYzOWJiZGRiNjI2YjEyYWRlNmQwYzUyZCIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MywibGUiOjE3OTgwNjY4MDB9.6uU8pvKehtPXCxf1H1lyXF9b51EvdjIiwXPNvG4WjuZ63N8Zgz2mLAALgBMYZPyrMHg5ZWsqiI8JkriTMMq8Cw",
+      "note": "bien signée, pour un autre Mac"
+    },
+    {
+      "nom": "autre_produit",
+      "attendu": "refusee",
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoiYXV0cmUiLCJjbGUiOiI3UTJYIiwiaWQiOiI3OTRhYTA2Yi03OWIwLTQzOTAtOTNjNy1hMDNkMzg0NjU1MzciLCJhcHBhcmVpbCI6ImM3NmVmYjliYmI1MTkyYzViMzcwYzlkNWY2YzNmZThkYmEyYjMyNDAyM2QyZTQ4YTg5OGFlMWFjNDZkMWYzN2UiLCJlZGl0aW9uIjoiYWNoYXQiLCJwbGFjZXMiOjMsImxlIjoxNzk4MDY2ODAwfQ.lN_zD3v3t7ENXHgCiBzuurei8v4CHv2KDjpLdJfCERUlvVCFHqGdjqfHlj9RAAqP7FXoKzG20iYM603hfqdtAw",
+      "note": "bien signée, `produit` différent"
+    },
+    {
+      "nom": "signature_fausse",
+      "attendu": "refusee",
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6IjQ4NDFmNzQ0LWFkOGUtNGY5YS04MmNlLWI3YzIxZDY1ZjY2MiIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MywibGUiOjE3OTgwNjY4MDB9.IQT7MqyTrfF67JujhpxSojQbxuaObJywKtOnMLmA1Vi6BYn_TLBTmRaGFSqp6CCYiaFi0C2sz0SWnTzwghjrAw",
+      "note": "un bit de la signature est changé"
+    },
+    {
+      "nom": "version_inconnue",
+      "attendu": "refusee",
+      "licence": "eyJ2IjoyLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6ImFkNjNlOGQ1LTQ2MmQtNGZjMy1iMmM3LTNiOWRkNDU2OTQ1OCIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MywibGUiOjE3OTgwNjY4MDB9.57GVssBuiy7JaBmCjbtHABRR_WQ3XtM1jDgjABI__Xz0tWyEySS8zjOKlMl39fnVN8YXoG66Ae6Jn60mYBVcCw",
+      "note": "bien signée, `v` vaut 2"
+    },
+    {
+      "nom": "tronquee",
+      "attendu": "refusee",
+      "licence": "eyJ2IjoxLCJwcm9kdWl0IjoibXVybyIsImNsZSI6IjdRMlgiLCJpZCI6IjQ4NDFmNzQ0LWFkOGUtNGY5YS04MmNlLWI3YzIxZDY1ZjY2MiIsImFwcGFyZWlsIjoiYzc2ZWZiOWJiYjUxOTJjNWIzNzBjOWQ1ZjZjM2ZlOGRiYTJiMzI0MDIzZDJlNDhhODk4YWUxYWM0NmQxZjM3ZSIsImVkaXRpb24iOiJhY2hhdCIsInBsYWNlcyI6MywibGUiOjE3OTgwNjY4MDB9.IQT7MqyTrfF67JqjhpxSojQbxuaObJywKtOnMLmA1Vi6BYn_TLBTmRaGFSqp6CCYia",
+      "note": "les 20 derniers caractères manquent"
+    }
+  ]
+}

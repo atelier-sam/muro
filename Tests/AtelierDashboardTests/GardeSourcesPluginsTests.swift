@@ -17,6 +17,15 @@ final class GardeSourcesPluginsTests: XCTestCase {
         // Refonte (PLAN §1.10) : la fiche d'un plugin (ce qu'il déclare, la décision à son sujet) et la page de ses exemplaires.
         "Sources/AtelierDashboard/UI/Reglages/FichePluginVue.swift",
         "Sources/AtelierDashboard/UI/Reglages/ExemplairesPluginVue.swift",
+        // La bibliothèque : tout ce qui y montre un texte de plugin.
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/ApercuPluginVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/BibliothequeVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/BlocsPlanPlugin.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/ConnecterPluginVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/FicheAjoutVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/GererPluginsVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/GrillePluginsVue.swift",
+        "Sources/AtelierDashboard/UI/Reglages/Plugins/PlacerPluginVue.swift",
         // Le module (geste d'une action, aperçu de l'éditeur) : il ouvre par OuvreurRaccourci, jamais par NSWorkspace.
         "Sources/AtelierDashboard/UI/Grille/ModulePlugin.swift",
     ]

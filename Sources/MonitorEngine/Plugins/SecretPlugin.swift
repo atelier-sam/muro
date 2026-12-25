@@ -80,7 +80,7 @@ public struct OAuth2Plugin: Equatable, Sendable {
         for (i, c) in o.enumerated() where c == UInt8(ascii: "%") {
             guard i + 2 < o.count, o[i + 1].isHexDigitASCII, o[i + 2].isHexDigitASCII else { return false }
         }
-        guard let a = AdressePlugin.analyser(brut), a.schema == "https" else { return false }
+        guard let a = AdressePlugin.analyser(brut), a.schema == "https", !CiblePlugin.contientUneRemontee(brut) else { return false }
         if autorisation, let q = brut.firstIndex(of: "?") {
             for morceau in brut[brut.index(after: q)...].split(separator: "&", omittingEmptySubsequences: false) {
                 let nom = morceau.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
@@ -129,9 +129,11 @@ public struct SecretPlugin: Equatable, Sendable {
     public let hotes: HotesSecretPlugin
     /// Le jeton s'obtient par OAuth 2 (V2 §2.4) ; nil : il se colle dans le formulaire de l'exemplaire.
     public let oauth2: OAuth2Plugin?
+    /// Où trouver ce jeton, en une phrase de l'auteur, montrée sous le champ (comme `ReglagePlugin.aide`).
+    public let aide: String?
 
-    public init(nom: String, libelle: String, hotes: HotesSecretPlugin, oauth2: OAuth2Plugin? = nil) {
-        self.nom = nom; self.libelle = libelle; self.hotes = hotes; self.oauth2 = oauth2
+    public init(nom: String, libelle: String, hotes: HotesSecretPlugin, oauth2: OAuth2Plugin? = nil, aide: String? = nil) {
+        self.nom = nom; self.libelle = libelle; self.hotes = hotes; self.oauth2 = oauth2; self.aide = aide
     }
 
     /// Jetons permis dans un manifeste.
@@ -164,6 +166,7 @@ public struct SecretPlugin: Equatable, Sendable {
     var normalise: [String: Any] {
         var n: [String: Any] = ["nom": nom, "libelle": libelle, "hotes": hotes.normalise]
         if let oauth2 { n["oauth2"] = oauth2.normalise }
+        if let aide { n["aide"] = aide }
         return n
     }
 
@@ -224,7 +227,8 @@ public struct SecretPlugin: Equatable, Sendable {
             if case .adresse = hotes { throw refus("\(nom) : oauth2 demande des sites écrits dans le manifeste") }
             oauth2 = try OAuth2Plugin.lire(brut, nom: nom)
         }
-        return SecretPlugin(nom: nom, libelle: libelle, hotes: hotes, oauth2: oauth2)
+        guard case .success(let aide) = ReglagePlugin.lireAide(o["aide"]) else { throw refus("\(nom) : aide") }
+        return SecretPlugin(nom: nom, libelle: libelle, hotes: hotes, oauth2: oauth2, aide: aide)
     }
 
     // MARK: Lecture des en-têtes
@@ -253,7 +257,7 @@ public struct SecretPlugin: Equatable, Sendable {
         if o.count > maxEntetes { throw refusEntete("\(o.count) en-têtes (\(maxEntetes) au plus)") }
         var entetes: [String: String] = [:]
         // L'ordre du dictionnaire importe peu : tous les refus d'en-tête portent le même code.
-        for (nom, valeur) in o {
+        for (nom, valeur) in o.map({ ($0.key.texte, $0.value) }) {
             guard nomEntetePermis(nom) else { throw refusEntete("nom : \(ReglagePlugin.extrait(nom, 40))") }
             let bas = AdressePlugin.minusculesASCII(nom)
             if entetes.keys.contains(where: { AdressePlugin.minusculesASCII($0) == bas }) {
@@ -275,39 +279,43 @@ public struct SecretPlugin: Equatable, Sendable {
         case secret(String)
         case reglage(String)
         case valeur(String)
+        /// `{element.entite}` : l'entité de l'élément que la personne touche (`DomainePlugin`).
+        case element
     }
 
     /// Découpe un modèle de valeur. Rend `nil` (avec la raison) si une accolade n'est pas un gabarit connu : le même
     /// découpage sert à juger le manifeste et à remplir la requête.
     static func decouper(_ modele: String) -> Result<[MorceauModele], RaisonModele> {
+        // Sur les OCTETS, comme le SDK Rust : pour `String`, « { » suivi d'une marque combinante est un autre caractère que « { »,
+        // et ce qui est un gabarit non fermé d'un côté passerait pour du texte de l'autre. Une accolade est un octet ASCII : elle ne
+        // coupe jamais un caractère en deux.
+        let ouvre = UInt8(ascii: "{"), ferme = UInt8(ascii: "}")
+        func texte(_ o: ArraySlice<UInt8>) -> String { String(decoding: o, as: UTF8.self) }
         var morceaux: [MorceauModele] = []
-        var courant = ""
-        var reste = Substring(modele)
-        while let i = reste.firstIndex(where: { $0 == "{" || $0 == "}" }) {
-            courant += reste[..<i]
-            if reste[i] == "}" { return .failure(.accoladeSeule) }
-            let apres = reste[i...]
-            guard let fin = apres.firstIndex(of: "}") else { return .failure(.nonFerme) }
-            let jeton = String(apres[...fin])
-            if jeton.hasPrefix(prefixeJeton) {
-                let cle = String(jeton.dropFirst(prefixeJeton.count).dropLast())
-                if !courant.isEmpty { morceaux.append(.texte(courant)); courant = "" }
-                morceaux.append(.secret(cle))
-            } else if jeton.hasPrefix(ReglagePlugin.prefixeJeton) {
-                let cle = String(jeton.dropFirst(ReglagePlugin.prefixeJeton.count).dropLast())
-                if !courant.isEmpty { morceaux.append(.texte(courant)); courant = "" }
-                morceaux.append(.reglage(cle))
-            } else if jeton.hasPrefix(ParametrePlugin.prefixeValeur) {
-                let cle = String(jeton.dropFirst(ParametrePlugin.prefixeValeur.count).dropLast())
-                if !courant.isEmpty { morceaux.append(.texte(courant)); courant = "" }
-                morceaux.append(.valeur(cle))
-            } else {
-                return .failure(.inconnu(ReglagePlugin.extrait(jeton, 40)))
+        var reste = Array(modele.utf8)[...]
+        while let i = reste.firstIndex(where: { $0 == ouvre || $0 == ferme }) {
+            if i > reste.startIndex { morceaux.append(.texte(texte(reste[..<i]))) }
+            if reste[i] == ferme { return .failure(.accoladeSeule) }
+            guard let fin = reste[i...].firstIndex(of: ferme) else { return .failure(.nonFerme) }
+            let jeton = reste[i...fin]
+            /// La clé d'un gabarit de ce préfixe (`{secret.`).
+            func cle(_ prefixe: String) -> String? {
+                jeton.starts(with: prefixe.utf8) ? texte(jeton.dropFirst(prefixe.utf8.count).dropLast()) : nil
             }
-            reste = apres[apres.index(after: fin)...]
+            if let c = cle(prefixeJeton) {
+                morceaux.append(.secret(c))
+            } else if let c = cle(ReglagePlugin.prefixeJeton) {
+                morceaux.append(.reglage(c))
+            } else if let c = cle(ParametrePlugin.prefixeValeur) {
+                morceaux.append(.valeur(c))
+            } else if jeton.elementsEqual(DomaineCommande.gabarit.utf8) {
+                morceaux.append(.element)
+            } else {
+                return .failure(.inconnu(ReglagePlugin.extrait(texte(jeton), 40)))
+            }
+            reste = reste[(fin + 1)...]
         }
-        courant += reste
-        if !courant.isEmpty { morceaux.append(.texte(courant)) }
+        if !reste.isEmpty { morceaux.append(.texte(texte(reste))) }
         return .success(morceaux)
     }
 
@@ -345,12 +353,14 @@ public struct SecretPlugin: Equatable, Sendable {
                 if r.type == .adresse { throw mauvais("une adresse ne se cite pas dans un en-tête") }
             case .valeur:
                 throw mauvais("une valeur ne se cite que dans le corps d'une commande, jamais dans un en-tête")
+            case .element:
+                throw mauvais("l'élément touché ne se cite que dans le corps d'une commande, jamais dans un en-tête")
             }
         }
     }
 
     /// Les noms de jetons que citent les en-têtes (dans l'ordre d'apparition, sans doublon).
-    static func nomsCites(dansEntetes entetes: [String: String]) -> [String] {
+    public static func nomsCites(dansEntetes entetes: [String: String]) -> [String] {
         var vus: [String] = []
         for nom in entetes.keys.sorted() {
             guard case .success(let morceaux) = decouper(entetes[nom] ?? "") else { continue }
@@ -372,10 +382,9 @@ public struct SecretPlugin: Equatable, Sendable {
         }
         let saisie = brute.trimmingCharacters(in: .whitespacesAndNewlines)
         if saisie.isEmpty { return .success(nil) }
-        if saisie.unicodeScalars.count > Self.borneValeur { return refus("« \(libelle) » dépasse \(Self.borneValeur) caractères.") }
+        if saisie.unicodeScalars.count > Self.borneValeur { return refus(L("« \(libelle) » dépasse \(Self.borneValeur) caractères.")) }
         if saisie.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value > 0x7E }) {
-            return refus("« \(libelle) » : écris seulement le jeton, en caractères simples et sans espace "
-                         + "(sans « Bearer » devant).")
+            return refus(L("« \(libelle) » : écris seulement le jeton, en caractères simples et sans espace (sans « Bearer » devant)."))
         }
         return .success(saisie)
     }
@@ -385,9 +394,10 @@ public struct SecretPlugin: Equatable, Sendable {
 }
 
 extension ManifestePlugin {
-    /// Les jetons que la lecture de ce plugin envoie : ceux que ses en-têtes citent. Sans eux, la lecture ne part pas.
+    /// Les jetons que la lecture de ce plugin envoie : ceux que ses en-têtes citent, lectures déclarées comprises. Sans eux, la
+    /// lecture ne part pas.
     public var secretsDeLecture: [SecretPlugin] {
-        let cites = SecretPlugin.nomsCites(dansEntetes: entetes)
+        let cites = SecretPlugin.nomsCites(dansEntetes: entetes) + lectures.flatMap(\.nomsDeJetons)
         return secrets.filter { cites.contains($0.nom) }
     }
 

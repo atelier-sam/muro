@@ -15,6 +15,7 @@
 //! `f64` pour tout autre nombre (`-0` compris, comme `serde_json`).
 
 use serde_json::{Map, Number, Value};
+use sha2::{Digest, Sha256};
 
 use crate::erreur::{CodeErreur, ErreurContrat, Resultat};
 
@@ -42,6 +43,82 @@ pub fn lire(octets: &[u8], taille_max: usize) -> Resultat<Value> {
         return Err(lecteur.refus("contenu après la valeur"));
     }
     Ok(v)
+}
+
+/// La forme CANONIQUE d'une valeur : sans blanc, clés triées par octets, seuls `"`, `\` et les caractères de contrôle
+/// échappés (`\u00xx` minuscule), tout le reste écrit tel quel en UTF-8.
+///
+/// Elle existe parce que les bibliothèques des deux langages n'écrivent pas le même texte (`/` échappé d'un côté, pas de
+/// l'autre) : ce qui part, ce que la personne lit et ce dont on prend l'empreinte doivent être les mêmes octets.
+/// `vecteurs/json-canonique.json` le prouve des deux côtés.
+#[must_use]
+pub fn canonique(v: &Value) -> String {
+    let mut sortie = String::new();
+    ecrire_canonique(v, &mut sortie);
+    sortie
+}
+
+/// Le SHA-256 de la forme canonique, en hexadécimal minuscule : ce que porte la capacité d'une commande ou d'une lecture qui
+/// a un corps. Un corps qui change est une capacité qui change.
+#[must_use]
+pub fn empreinte(v: &Value) -> String {
+    use std::fmt::Write as _;
+    Sha256::digest(canonique(v).as_bytes()).iter().fold(String::with_capacity(64), |mut hex, octet| {
+        // Écrire dans une String n'échoue jamais.
+        let _ = write!(hex, "{octet:02x}");
+        hex
+    })
+}
+
+fn ecrire_canonique(v: &Value, sortie: &mut String) {
+    match v {
+        Value::Null => sortie.push_str("null"),
+        Value::Bool(b) => sortie.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => sortie.push_str(&n.to_string()),
+        Value::String(s) => ecrire_texte(s, sortie),
+        Value::Array(l) => {
+            sortie.push('[');
+            for (i, e) in l.iter().enumerate() {
+                if i > 0 {
+                    sortie.push(',');
+                }
+                ecrire_canonique(e, sortie);
+            }
+            sortie.push(']');
+        }
+        Value::Object(o) => {
+            // Trié ICI, sans compter sur l'ordre de `Map` : une dépendance qui activerait `preserve_order` le changerait.
+            let mut cles: Vec<&String> = o.keys().collect();
+            cles.sort_unstable();
+            sortie.push('{');
+            for (i, cle) in cles.into_iter().enumerate() {
+                if i > 0 {
+                    sortie.push(',');
+                }
+                ecrire_texte(cle, sortie);
+                sortie.push(':');
+                ecrire_canonique(o.get(cle).unwrap_or(&Value::Null), sortie);
+            }
+            sortie.push('}');
+        }
+    }
+}
+
+fn ecrire_texte(s: &str, sortie: &mut String) {
+    use std::fmt::Write as _;
+    sortie.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => sortie.push_str("\\\""),
+            '\\' => sortie.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                // Écrire dans une String n'échoue jamais.
+                let _ = write!(sortie, "\\u{:04x}", c as u32);
+            }
+            c => sortie.push(c),
+        }
+    }
+    sortie.push('"');
 }
 
 struct Lecteur<'a> {

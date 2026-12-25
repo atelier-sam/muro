@@ -22,10 +22,15 @@ struct WidgetView: View {
     @Environment(\.animationsVivantes) private var vivantes
     /// Dans une bande qui partage sa hauteur libre (`PileBande`, P4b) : la carte remplit la hauteur que la pile lui donne.
     @Environment(\.carteEtiree) private var carteEtiree
+    @Environment(\.carteVitree) private var vitree
+    @Environment(\.carteDuPanneau) private var duPanneau
 
     private var hero: Bool { forme.rendHeros }
     /// Peinte pleine : entrée jouée, ou page que personne ne regarde (aucun fondu à attendre).
-    private var peinte: Bool { appeared || !vivantes }
+    private var peinte: Bool { appeared || !vivantes || duPanneau || entreePilotee }
+    private var source: SourceId { duPanneau ? .duPanneau(kind) : .tuile(kind) }
+    /// L'ouverture du mur la fait monter elle-même (`EntreeDuMur`).
+    @Environment(\.entreePilotee) private var entreePilotee
 
     /// Le contenu vient de l'unité (`ModuleUnite.tuile`, P1) : le cœur ne nomme plus aucune unité. Un widget qu'aucune
     /// unité enregistrée ne porte ne se dessine pas (la disposition ne le pose jamais : `WidgetRef(cle:)` ne le lit pas).
@@ -67,7 +72,14 @@ struct WidgetView: View {
         // de la carte qui grandit depuis son CADRE (mesuré ici, `sourceDeCarte`) et la tuile se fond dans la carte. Elle
         // n'est plus masquée ni remontée : une vue qui change de branche perdrait son état (`appeared`) et clignoterait.
         cardBody
-            .sourceDeCarte(.tuile(kind), rayon: Radius.widget)   // le cadre de mise en page, avant tout effet de rendu
+            .overlay {
+                // Une carte translucide (double panneau sur la pochette) : un filet clair la détache de la lumière.
+                if vitree {
+                    RoundedRectangle(cornerRadius: Radius.widget).strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .sourceDeCarte(source, rayon: Radius.widget)   // le cadre de mise en page, avant tout effet de rendu
             .scaleEffect(hovering ? 1.012 : 1)
             .animationMouvement(.fonduCourt, value: hovering)
             .opacity(peinte ? 1 : 0)                   // entrée : fondu…
@@ -81,7 +93,7 @@ struct WidgetView: View {
             .contentShape(Rectangle())
             // Le point touché (repère canvas) ne sert plus que de repli si le cadre de la tuile n'est pas mesuré.
             .onTapGesture(coordinateSpace: .named("canvas")) { loc in
-                onOpen(SourceCarte(kind: kind, id: .tuile(kind), point: loc))
+                onOpen(SourceCarte(kind: kind, id: source, point: loc))
             }
     }
 }
@@ -99,7 +111,7 @@ struct CadresTuilesCle: PreferenceKey {
 
 // MARK: - La grille du mur : elle DESSINE les placements d'une page
 //
-// Cinq colonnes sur deux lignes (`GeometrieGrille.mur`). Les placements viennent de la disposition de la
+// Cinq colonnes sur deux lignes sur la référence (`GeometrieGrille.mur`), plus sur un autre écran (`PlanCanevas`). Les placements viennent de la disposition de la
 // personne (`DispositionMur`, plus les échanges des alertes) : cette vue ne choisit rien, elle dessine. Un
 // module dit comment sa vue occupe sa case (`WidgetModule.hauteur(pour:)`) :
 //  - `.cadre` : elle REMPLIT le cadre de sa case. Les formes à rendu HÉROS (`large`, `full`) en font partie
@@ -149,6 +161,8 @@ struct GrilleVue: View {
         let cadres = placements.filter { $0.ref != heros?.ref && hauteur($0) == .cadre }
         // Les bandes de cartes à hauteur naturelle (le rail d'avant la grille), empilées de haut en bas.
         let bandes = Grille.bandes(placements, geometrie: geometrie, enBande: { hauteur($0) != .cadre })
+        let entrees = Self.ordreDEntree(placements)
+        let entree: (WidgetRef) -> EntreeDuMur = { EntreeDuMur(rang: entrees.firstIndex(of: $0) ?? 0, total: entrees.count) }
 
         // Chaque tuile porte son identifiant de glissement (`foyer(_:)`) dans les trois foyers : quand une disposition la change de
         // foyer, la tuile qui part et celle qui arrive sont appariées et passent de l'ancien cadre au nouveau, position ET taille,
@@ -158,12 +172,13 @@ struct GrilleVue: View {
         // été appariée comme si elle était au coin de la grille.
         ZStack(alignment: .topLeading) {
             if let h = heros, let m = RegistreWidgets.module(h.ref, parmi: modules) {
-                let cadre = geometrie.cadre(h.forme, colonne: h.colonne, ligne: h.ligne)
+                let cadre = geometrie.cadre(h)
                 m.vue(forme: h.forme, contexte: contexte)
                     // Apparié AVANT son cadre fixe : en vol, la tuile prend la TAILLE du cadre apparié (elle rétrécit ou
                     // grandit), au lieu de garder la sienne et de seulement se déplacer.
                     .glisse(id: foyer(h.ref), dans: foyers)
                     .frame(width: cadre.width, height: cadre.height)
+                    .modifier(entree(h.ref))
                     .placee(en: cadre.origin)
                     .apparition(.fondu)
                     // L'identité du héros est SON widget. Sans elle, la place structurelle gardait la même vue quand un autre
@@ -174,10 +189,11 @@ struct GrilleVue: View {
             }
             ForEach(cadres) { c in
                 if let m = RegistreWidgets.module(c.ref, parmi: modules) {
-                    let cadre = geometrie.cadre(c.forme, colonne: c.colonne, ligne: c.ligne)
+                    let cadre = geometrie.cadre(c)
                     m.vue(forme: c.forme, contexte: contexte)
                         .glisse(id: foyer(c.ref), dans: foyers)
                         .frame(width: cadre.width, height: cadre.height)
+                        .modifier(entree(c.ref))
                         .placee(en: cadre.origin)
                         .apparition(.fondu)
                 }
@@ -185,13 +201,15 @@ struct GrilleVue: View {
             ForEach(Array(bandes.enumerated()), id: \.offset) { _, bande in
                 let origine = geometrie.origine(colonne: bande.colonne, ligne: bande.ligne)
                 let taille = geometrie.taille(colonnes: bande.largeur, lignes: bande.lignes)
-                if partageHauteur {
+                if partageHauteur || geometrie != .mur {
+                    // Hors de la référence, les lignes sont plus hautes que les tuiles : sans partage, elles laisseraient un vide.
                     // P4b : les tuiles de la bande se partagent sa hauteur libre jusqu'au bas (`Grille.partagerHauteur`).
                     PileBande(ecart: geometrie.gouttiere) {
                         ForEach(bande.refs, id: \.self) { ref in
                             if let m = RegistreWidgets.module(ref, parmi: modules) {
                                 m.vue(forme: forme(de: ref), contexte: contexte)
                                     .glisse(id: foyer(ref), dans: foyers)
+                                    .modifier(entree(ref))
                                     .apparition(.fondu)
                                     .background {
                                         GeometryReader { g in
@@ -218,6 +236,7 @@ struct GrilleVue: View {
                             // donne ce qui reste sous ses voisines et elle ne le dépasse jamais.
                             tuile(ref, contexte)
                                 .glisse(id: foyer(ref), dans: foyers)
+                                .modifier(entree(ref))
                                 .apparition(.fondu)
                                 // Le cadre RÉEL de la carte (sa hauteur naturelle, pas celle de sa case) : la fenêtre des Réglages
                                 // y pose le contour de la tuile choisie. Le mur n'en fait rien.
@@ -240,7 +259,7 @@ struct GrilleVue: View {
         // Un widget qui arrive ou quitte la page (rangement, échange d'alerte) se fond, et ses voisins se recalent en
         // glissant au lieu de sauter (audit B1) : la porte est sur le conteneur, au-dessus des `ForEach` et du `if` du héros.
         // La valeur est la disposition de la page (les placements), jamais l'état d'un widget.
-        .porte(.murWidgets, value: placements)
+        .porte(.murWidgets, value: CasesDuMur(placements: placements, colonnes: geometrie.colonnes, lignes: geometrie.lignes))
         .frame(width: geometrie.zone.width, height: geometrie.zone.height, alignment: .topLeading)
         .modifier(SuiviPointeurGrille(pointeur: pointeur, page: pageDuMur))
         .coordinateSpace(name: CadresTuilesCle.espace)
@@ -262,6 +281,14 @@ struct GrilleVue: View {
         placements.first { $0.ref == ref }?.forme ?? .medium
     }
 
+    /// L'ordre où les cartes montent à l'ouverture : la plus grande d'abord, puis l'ordre de lecture. Pur.
+    static func ordreDEntree(_ placements: [Placement]) -> [WidgetRef] {
+        let lus = placements.sorted { ($0.ligne, $0.colonne) < ($1.ligne, $1.colonne) }
+        func surface(_ p: Placement) -> Int { p.forme.cases.0 * p.forme.cases.1 }
+        guard let grande = lus.max(by: { surface($0) < surface($1) }) else { return [] }
+        return [grande.ref] + lus.map(\.ref).filter { $0 != grande.ref }
+    }
+
     /// L'identifiant de glissement d'une tuile : son widget, le même dans les trois foyers (héros, case, bande). Pur.
     static func foyer(_ ref: WidgetRef) -> String { "tuile." + ref.cle }
     private func foyer(_ ref: WidgetRef) -> String { Self.foyer(ref) }
@@ -270,6 +297,14 @@ struct GrilleVue: View {
         RegistreWidgets.module(place.ref, parmi: modules)?.hauteur(pour: place.forme)
             ?? (place.forme.rendHeros ? .cadre : .naturelle)
     }
+}
+
+/// La valeur de la porte de la grille. Le nombre de cases en fait partie : quand l'écran change de forme, les cartes glissent vers
+/// leur nouvelle case. La TAILLE des cases n'y est pas : une fenêtre qu'on étire à la souris les suit, sans ressort de retard.
+private struct CasesDuMur: Equatable {
+    let placements: [Placement]
+    let colonnes: Int
+    let lignes: Int
 }
 
 private extension View {

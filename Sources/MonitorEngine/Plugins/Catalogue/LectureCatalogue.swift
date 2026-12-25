@@ -7,8 +7,18 @@
 //  - hors ligne (ou serveur en panne) : la dernière copie SIGNÉE gardée sur disque, RE-VÉRIFIÉE à chaque lecture (une copie
 //    dont la signature ne passe plus, parce que le fichier a été retouché ou que la clé a été retirée de l'application, est
 //    JETÉE, jamais montrée) ;
-//  - un index reçu dont la signature ne passe pas, ou plus ancien que la copie gardée (`genere`), est ignoré : la copie reste ;
+//  - une lecture ratée se retente une heure plus tard, pas le lendemain : la raison d'être de cette lecture est aussi de
+//    recevoir les retraits ;
+//  - un index reçu dont la signature ne passe pas, ou plus ancien que le dernier accepté (`genere`), est ignoré : la copie reste.
+//    Le plus récent accepté est noté dans le carnet : effacer la copie ne rouvre pas la porte à un index d'avant ;
 //  - catalogue non publié (`ConfigurationCatalogue.estPublie` faux) : AUCUNE requête, aucune copie relue.
+//
+// L'EXPIRATION. Un réseau hostile peut bloquer l'index, ou resservir sans fin le dernier d'avant un retrait. L'âge se mesure donc
+// sur `genere`, la date que la signature couvre, jamais sur la date de lecture. Passé `ageMax` : l'app le DIT, avec le nombre de
+// jours, et n'installe plus rien (installer demande le réseau : une simple panne ne prive de rien). Mais elle n'arrête aucun
+// plugin : elle ne sait pas distinguer un réseau hostile d'une panne d'Internet, ou de notre serveur, et des plugins sains ne
+// paient pas pour elle. Une horloge reculée ferait paraître neuf un index gelé : un `genere` à plus d'un jour dans le futur prouve
+// qu'elle est fausse (`catalogue signer` refuse une telle date), et l'index vaut alors comme périmé. Contrepartie pour l'éditeur : signer à nouveau l'index avant `ageMax`, même sans rien changer.
 //
 // Le téléchargement est injecté (`TelechargeurCatalogue`) : les épreuves passent un faux (aucune requête réelle), l'app le
 // vrai (`TelechargementCatalogue.reel`).
@@ -25,19 +35,43 @@ public enum RaisonLecture: String, Sendable {
     case ouverture
 }
 
+/// Pourquoi on ne croit plus la liste des retraits d'un index.
+public enum Peremption: Equatable, Sendable {
+    /// Signé depuis ce nombre de jours.
+    case jours(Int)
+    /// Signé dans le futur : c'est l'heure de ce Mac qui ne va pas, et l'âge de l'index ne se connaît plus.
+    case horlogeFausse
+}
+
 /// Quand lire le réseau. Pur.
 public enum PolitiqueLectureCatalogue {
     public static let intervalleQuotidien: TimeInterval = 86_400
     public static let intervalleOuverture: TimeInterval = 600
+    /// Après un échec. Un peu moins d'une heure : la boucle de l'app tourne à l'heure, et manquerait son tour d'une seconde.
+    public static let intervalleApresEchec: TimeInterval = 3_300
+    /// 30 jours.
+    public static let ageMax: TimeInterval = 30 * 86_400
 
-    /// `derniereTentative` : la dernière requête PARTIE (réussie ou non) : une panne ne fait pas réessayer en boucle.
-    public static func doitLire(_ raison: RaisonLecture, derniereTentative: Date?, maintenant: Date) -> Bool {
-        guard let d = derniereTentative else { return true }
+    /// L'avance permise à un index : deux horloges justes diffèrent de quelques minutes, jamais d'un jour.
+    public static let avanceMax: TimeInterval = 86_400
+
+    /// nil : l'index est assez récent pour qu'on croie sa liste de retraits.
+    public static func peremption(genere: Int, maintenant: Date) -> Peremption? {
+        let age = maintenant.timeIntervalSince1970 - TimeInterval(genere)
+        if age < -avanceMax { return .horlogeFausse }
+        return age > ageMax ? .jours(Int(age / 86_400)) : nil
+    }
+
+    /// Selon la dernière requête PARTIE, et si elle a réussi : une panne ne fait pas réessayer en boucle.
+    public static func doitLire(_ raison: RaisonLecture, carnet: CacheCatalogue.Carnet, maintenant: Date) -> Bool {
+        guard let d = carnet.derniereTentative else { return true }
         let ecart = maintenant.timeIntervalSince(d)
         // Une horloge remise en arrière (ou un fichier d'état écrit « dans le futur ») ne bloque pas la lecture pour toujours.
         if ecart < 0 { return true }
         switch raison {
-        case .quotidienne: return ecart >= intervalleQuotidien
+        case .quotidienne:
+            let reussie = carnet.derniereReussite.map { $0 >= d } ?? false
+            return ecart >= (reussie ? intervalleQuotidien : intervalleApresEchec)
         case .ouverture: return ecart >= intervalleOuverture
         }
     }
@@ -61,9 +95,21 @@ public struct ResultatLectureCatalogue: Equatable, Sendable {
     public let luLe: Date?
     /// Ce qui ne va pas, en une phrase (hors ligne, signature refusée…) ; nil si tout va bien.
     public let avertissement: String?
+    /// Le dernier index accepté ne dit plus sûrement quels plugins sont retirés. nil : tout va bien, ou aucun index n'a jamais été lu.
+    public let peremption: Peremption?
 
-    public init(etat: Etat, depuisCopie: Bool = false, luLe: Date? = nil, avertissement: String? = nil) {
+    public init(etat: Etat, depuisCopie: Bool = false, luLe: Date? = nil, avertissement: String? = nil, peremption: Peremption? = nil) {
         self.etat = etat; self.depuisCopie = depuisCopie; self.luLe = luLe; self.avertissement = avertissement
+        self.peremption = peremption
+    }
+
+    /// Ce que la personne doit savoir quand la liste des retraits est périmée.
+    public var phrasePerimee: String? {
+        switch peremption {
+        case .jours(let n)?: L("La liste des plugins retirés n'a pas pu être vérifiée depuis \(n) jours. Les tiens continuent de marcher, mais un retrait récent t'échapperait. Vérifie ta connexion.")
+        case .horlogeFausse?: L("L'heure de ce Mac semble fausse. Règle-la : d'ici là, rien ne s'installe depuis la bibliothèque.")
+        case nil: nil
+        }
     }
 
     public static let nonPublie = ResultatLectureCatalogue(etat: .nonPublie)
@@ -90,8 +136,10 @@ public struct CacheCatalogue: Sendable {
     public struct Carnet: Codable, Equatable, Sendable {
         public var derniereTentative: Date?
         public var derniereReussite: Date?
-        public init(derniereTentative: Date? = nil, derniereReussite: Date? = nil) {
-            self.derniereTentative = derniereTentative; self.derniereReussite = derniereReussite
+        /// `genere` du plus récent index accepté : aucun index d'avant ne sera plus cru.
+        public var dernierGenere: Int?
+        public init(derniereTentative: Date? = nil, derniereReussite: Date? = nil, dernierGenere: Int? = nil) {
+            self.derniereTentative = derniereTentative; self.derniereReussite = derniereReussite; self.dernierGenere = dernierGenere
         }
     }
 
@@ -168,17 +216,28 @@ public struct LecteurCatalogue: Sendable {
         var gardee: IndexCatalogue?
         switch copie {
         case .success(let i)?: gardee = i
-        case .failure(let e)?: avertissementCopie = "La copie gardée du catalogue a été jetée : \(e.phrase)"
+        case .failure(let e)?: avertissementCopie = L("La copie gardée de la bibliothèque a été jetée : \(e.phrase)")
         case nil: break
         }
 
-        guard PolitiqueLectureCatalogue.doitLire(raison, derniereTentative: carnet.derniereTentative, maintenant: maintenant) else {
-            if let gardee {
-                return ResultatLectureCatalogue(etat: .lu(gardee), depuisCopie: true, luLe: carnet.derniereReussite,
-                                                avertissement: avertissementCopie)
-            }
-            return ResultatLectureCatalogue(etat: .indisponible, luLe: carnet.derniereReussite,
-                                            avertissement: avertissementCopie ?? "Le catalogue n'a pas encore pu être lu.")
+        // Le plus récent index jamais accepté. Une copie plus ancienne que lui a été remise là : elle ne vaut pas mieux qu'un
+        // index rejoué par le réseau.
+        let plancher = max(carnet.dernierGenere ?? 0, gardee?.genere ?? 0)
+        if let g = gardee, g.genere < plancher {
+            cache.jeter()
+            gardee = nil
+            avertissementCopie = ErreurCatalogue(.indexPlusAncien).phrase
+        }
+        let peremption = plancher > 0 ? PolitiqueLectureCatalogue.peremption(genere: plancher, maintenant: maintenant) : nil
+        let copieMontree = gardee
+
+        func depuisLaCopie(_ avertissement: String?) -> ResultatLectureCatalogue {
+            ResultatLectureCatalogue(etat: copieMontree.map { .lu($0) } ?? .indisponible, depuisCopie: copieMontree != nil,
+                                     luLe: carnet.derniereReussite, avertissement: avertissement, peremption: peremption)
+        }
+
+        guard PolitiqueLectureCatalogue.doitLire(raison, carnet: carnet, maintenant: maintenant) else {
+            return depuisLaCopie(avertissementCopie ?? (copieMontree == nil ? Self.phraseInjoignable : nil))
         }
 
         carnet.derniereTentative = maintenant
@@ -186,35 +245,41 @@ public struct LecteurCatalogue: Sendable {
         let recu = await telecharger(adresse, IndexCatalogue.tailleMax)
         let recueSig = await telecharger(adresseSig, SignatureCatalogue.tailleMax)
 
-        func repli(_ raisonEchec: String) -> ResultatLectureCatalogue {
-            if let gardee {
-                return ResultatLectureCatalogue(etat: .lu(gardee), depuisCopie: true, luLe: carnet.derniereReussite,
-                                                avertissement: raisonEchec)
-            }
-            return ResultatLectureCatalogue(etat: .indisponible, luLe: carnet.derniereReussite, avertissement: raisonEchec)
+        /// Rien de lisible n'est arrivé : une panne ordinaire, dite comme telle. Le détail technique va au journal.
+        func injoignable(_ e: ErreurCatalogue) -> ResultatLectureCatalogue {
+            IdentiteProduit.journal("catalogue").info("\(e.phrase, privacy: .public)")
+            return depuisLaCopie(copieMontree == nil ? Self.phraseInjoignable : L("Hors ligne : la dernière liste vérifiée est montrée."))
         }
 
         let index: Data, signature: Data
         switch (recu, recueSig) {
         case (.success(let i), .success(let s)): index = i; signature = s
-        case (.failure(let e), _), (_, .failure(let e)):
-            return repli(gardee == nil ? e.phrase : "Hors ligne : la dernière copie vérifiée est montrée. \(e.phrase)")
+        case (.failure(let e), _), (_, .failure(let e)): return injoignable(e)
         }
         // La signature AVANT toute lecture du contenu : un index non signé n'est même pas analysé.
         if case .failure(let e) = SignatureCatalogue.verifier(index: index, signature: signature, cles: configuration.cles) {
-            return repli(e.phrase)
+            // Pas même une signature : la page d'accueil d'un wifi d'hôtel, bien plus souvent qu'une attaque.
+            return e.code == .signatureIllisible ? injoignable(e) : depuisLaCopie(e.phrase)
         }
         let lu: IndexCatalogue
-        do { lu = try IndexCatalogue.depuis(json: index) } catch { return repli(error.phrase) }
-        if let gardee, lu.genere < gardee.genere {
-            return repli(ErreurCatalogue(.indexPlusAncien).phrase)
-        }
+        do { lu = try IndexCatalogue.depuis(json: index) } catch { return depuisLaCopie(error.phrase) }
+        if lu.genere < plancher { return depuisLaCopie(ErreurCatalogue(.indexPlusAncien).phrase) }
         do { try cache.garder(index: index, signature: signature) } catch {
             // La copie n'a pas pu être écrite : l'index lu reste montré, il sera relu la prochaine fois.
         }
+        if !lu.ecartees.isEmpty {
+            let raisons = lu.ecartees.map { "\($0.code.rawValue) \($0.detail ?? "")" }.joined(separator: " ; ")
+            IdentiteProduit.journal("catalogue").error("\(lu.ecartees.count) fiche(s) écartée(s) : \(raisons, privacy: .public)")
+        }
         carnet.derniereReussite = maintenant
+        carnet.dernierGenere = lu.genere
         cache.noter(carnet)
-        return ResultatLectureCatalogue(etat: .lu(lu), depuisCopie: false, luLe: maintenant, avertissement: nil)
+        return ResultatLectureCatalogue(etat: .lu(lu), depuisCopie: false, luLe: maintenant, avertissement: nil,
+                                        peremption: PolitiqueLectureCatalogue.peremption(genere: lu.genere, maintenant: maintenant))
+    }
+
+    static var phraseInjoignable: String {
+        L("La bibliothèque n'est pas joignable pour l'instant. Nouvel essai tout seul dans l'heure ; tes plugins, eux, continuent de marcher.")
     }
 }
 
@@ -224,6 +289,10 @@ public enum TelechargementCatalogue {
     /// GET `https` seulement, sans cookie ni cache ni identifiant ; redirections suivies seulement vers `https` (un module
     /// publié sur une page de versions est servi par une redirection) ; corps lu jusqu'au plafond, jamais au-delà.
     public static let reel: TelechargeurCatalogue = { url, plafond in
+        // Une capture qui monte le mur entier lancerait la lecture de fond : aucune épreuve ne joint la vraie bibliothèque.
+        guard !["xctest", "swiftpm-testing-helper"].contains(ProcessInfo.processInfo.processName) else {
+            return .failure(ErreurCatalogue(.reseau, "épreuve"))
+        }
         guard url.scheme?.lowercased() == "https" else { return .failure(ErreurCatalogue(.reseau, "adresse non https")) }
         var requete = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         requete.setValue(ProbeSession.userAgent, forHTTPHeaderField: "User-Agent")

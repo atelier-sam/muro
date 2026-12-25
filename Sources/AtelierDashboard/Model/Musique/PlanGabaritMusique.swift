@@ -132,7 +132,8 @@ enum PlanGabaritMusique {
 
         /// « « titre » n'a que 38 pt de haut pour 46 nécessaires. »
         var phrase: String {
-            "« \(bloc.rawValue) » n'a que \(mesure) pt de \(axe == "largeur" ? "large" : "haut") pour \(requis) nécessaires"
+            axe == "largeur" ? L("« \(bloc.rawValue) » n'a que \(mesure) pt de large pour \(requis) nécessaires")
+                : L("« \(bloc.rawValue) » n'a que \(mesure) pt de haut pour \(requis) nécessaires")
         }
     }
 
@@ -197,7 +198,8 @@ enum ChoixGabaritMusique {
         func surface(_ s: SurfaceMusique) -> GabaritRetenu {
             guard let placements = gabarit.blocs(s) else { return .dashboard }   // non décrite : le dessin du Dashboard, sans reproche
             if let taille = tailles[s], let manque = PlanGabaritMusique.insuffisance(placements, dans: taille) {
-                phrases.append("Sur \(s == .tuile ? "la tuile" : "l'ambient"), \(manque.phrase) : l'app garde le sien.")
+                phrases.append(s == .tuile ? L("Sur la tuile, \(manque.phrase) : l'app garde le sien.")
+                               : L("Sur l'ambient, \(manque.phrase) : l'app garde le sien."))
                 return .dashboard
             }
             return .plugin(nom: gabarit.nom, placements: placements)

@@ -58,6 +58,14 @@ final class SourceNettoyeeTests: XCTestCase {
         XCTAssertTrue(propre.hasSuffix("; k()"), propre)
     }
 
+    func testUneExpressionReguliereNEstPasDuCode() {
+        let source = "let s = a.replacing(#/\\{[^}\"]*\\}/#, with: b); k()"
+        let propre = net(source)
+        XCTAssertFalse(propre.contains("}"), propre)
+        XCTAssertTrue(propre.hasSuffix(", with: b); k()"), propre)
+        XCTAssertEqual(propre.utf16.count, source.utf16.count)
+    }
+
     func testUneChaineMultiligneSeFermeSurSesTroisGuillemets() {
         let source = "let s = \"\"\"\n  withAnimation \"quoi\"\n  \"\"\"\nlet t = 1"
         let propre = net(source)

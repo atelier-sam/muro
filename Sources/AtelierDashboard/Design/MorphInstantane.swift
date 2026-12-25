@@ -66,6 +66,8 @@ final class MorphInstantane: PiloteMorph {
     @ObservationIgnored weak var sonde: NSView?
     /// Le cadre du canevas dans l'hôte (`onGeometryChange(.global)`), MESURÉ : jamais déduit de la taille de la fenêtre.
     @ObservationIgnored var cadreCanevas: CGRect = .zero
+    /// La taille logique de ce canevas (`PlanCanevas`), mesurée avec son cadre.
+    @ObservationIgnored var tailleCanevas = RepereCanevas.mur
     /// D'où part la carte : le cadre COURANT d'une source (le registre).
     @ObservationIgnored var cadreDeSource: (SourceId) -> CadreSource? = { _ in nil }
     /// La fenêtre se voit-elle ? Une fenêtre masquée ou cachée par une autre n'a rien à animer : la carte s'ouvre sans
@@ -147,7 +149,7 @@ final class MorphInstantane: PiloteMorph {
             sansCouche(achevement)
             return
         }
-        let repere = RepereCanevas(cadre: cadreCanevas)
+        let repere = RepereCanevas(cadre: cadreCanevas, canevas: tailleCanevas)
 
         // Une couche déjà là qui s'efface sur la carte vivante n'est plus un instantané fidèle : on la retire et on en
         // reprend un (une fermeture juste après la fin d'une ouverture).
@@ -176,7 +178,7 @@ final class MorphInstantane: PiloteMorph {
     /// La carte vivante reste masquée jusqu'à `arreter()`.
     func figer(progression t: Double, source: SourceCarte, forme: FormePresentation = .cadre) {
         guard let hote = hoteVisible() else { return }
-        let repere = RepereCanevas(cadre: cadreCanevas)
+        let repere = RepereCanevas(cadre: cadreCanevas, canevas: tailleCanevas)
         if vol == nil {
             guard let v = creerVol(hote: hote, repere: repere) else { return }
             vol = v
@@ -280,8 +282,10 @@ final class MorphInstantane: PiloteMorph {
         forcerMiseAJour(hote)
         let rep: NSBitmapImageRep
         let image: CGImage
-        if let r = hote.bitmapImageRepForCachingDisplay(in: repere.cadre) {
-            hote.cacheDisplay(in: repere.cadre, to: r)
+        // La carte seule : sur un écran très large, les cartes à sa droite ne sont pas dans la photo.
+        let zone = repere.versFenetre(repere.plein)
+        if let r = hote.bitmapImageRepForCachingDisplay(in: zone) {
+            hote.cacheDisplay(in: zone, to: r)
             rep = r
         } else {
             murMasque = false
@@ -342,7 +346,7 @@ final class MorphInstantane: PiloteMorph {
         v.contenu.anchorPoint = .zero
         v.contenu.contents = image
         v.contenu.contentsGravity = .resize
-        v.contenu.contentsScale = CGFloat(rep.pixelsWide) / max(1, repere.cadre.width)
+        v.contenu.contentsScale = CGFloat(rep.pixelsWide) / max(1, zone.width)
         // Un bitmap réduit à 30 % sans mipmaps scintille ; la fenêtre de la carte, elle, n'est jamais agrandie.
         v.contenu.minificationFilter = .trilinear
         v.contenu.magnificationFilter = .linear

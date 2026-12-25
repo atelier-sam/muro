@@ -6,32 +6,40 @@
 //! Ce module ne fait ni réseau ni signature : la CLI (`dashboard-plugin catalogue …`) télécharge et signe, l'app vérifie.
 //!
 //! ```json
-//! { "schema": 1, "genere": 1764670000,
-//!   "plugins": [ { "id", "version", "auteur", "source", "commit", "wasm", "sha256", "manifeste": { … } } ] }
+//! { "schema": 2, "genere": 1764670000,
+//!   "plugins": [ { "type", "id", "version", "auteur", "source", "commit", "wasm", "sha256", "publie_le",
+//!                  "nom": { "fr", "en" }, "description": { "fr", "en" }, "mots_cles": { "fr": [], "en": [] },
+//!                  "categorie", "nouveautes": { "fr", "en" }, "exemple": { …une réponse… }, "controles": { "reconstruit", "failles", "relu" }, "manifeste": { … } } ],
+//!   "retraits": [ { "id", "versions": [] ou "toutes", "modules": [ des SHA-256 ], "modules_inconnus": true ou absent,
+//!                   "raison": { "fr", "en" }, "le" } ] }
 //! ```
+//!
+//! L'app passe une fiche dont elle ne lit pas le `type`. Elle refuse tout index d'un autre schéma, et tout champ qu'elle ne connaît pas : un index 3 se publiera à une AUTRE
+//! adresse, sinon les apps d'avant ne verraient plus les retraits.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::{Map, Value};
 
 use crate::accesseurs::{chaine, entier, objet, tableau};
+use crate::commande::cite;
 use crate::json;
 use crate::manifeste::{ActionAutorisee, Manifeste, Transport, id_valide};
-use crate::reglage::TypeReglage;
+use crate::publication::{self, Controles, Presentation, Retrait, TypePublie};
+use crate::reglage::{PREFIXE_JETON, TypeReglage};
 use crate::secret::HotesSecret;
 use crate::semver::VersionSemVer;
-use crate::texte::{assainir_ligne, extrait};
+use crate::texte::extrait;
 
 /// Le format d'index que ce SDK comprend.
-pub const SCHEMA_INDEX: i64 = 1;
+pub const SCHEMA_INDEX: i64 = 2;
 /// 8 Mio.
 pub const TAILLE_MAX_INDEX: usize = 8 * 1024 * 1024;
 /// Fiches au plus.
 pub const FICHES_MAX: usize = 1000;
 /// Le nom de la section personnalisée qui porte le `plugin.json` dans le module.
 pub const NOM_SECTION: &str = "dashboard-plugin/manifeste";
-const AUTEUR_MAX: usize = 80;
 const ADRESSE_MAX: usize = 500;
 
 /// Les refus du catalogue, codes stables partagés avec l'hôte.
@@ -57,6 +65,21 @@ pub enum CodeCatalogue {
     ManifesteInvalide,
     ManifesteDifferent,
     TransportNonWasm,
+    TypeInvalide,
+    TypeFerme,
+    NomInvalide,
+    DescriptionInvalide,
+    MotsClesInvalides,
+    CategorieInvalide,
+    NouveautesInvalides,
+    ExempleInvalide,
+    ExempleIncomplet,
+    DateInvalide,
+    ControlesInvalides,
+    RetraitsInvalides,
+    RetraitInvalide,
+    RetraitEnDouble,
+    FicheRetiree,
     Archive,
     PasUnModule,
     EmpreinteDifferente,
@@ -88,6 +111,21 @@ impl CodeCatalogue {
             Self::ManifesteInvalide => "manifeste_invalide",
             Self::ManifesteDifferent => "manifeste_different",
             Self::TransportNonWasm => "transport_non_wasm",
+            Self::TypeInvalide => "type_invalide",
+            Self::TypeFerme => "type_ferme",
+            Self::NomInvalide => "nom_invalide",
+            Self::DescriptionInvalide => "description_invalide",
+            Self::MotsClesInvalides => "mots_cles_invalides",
+            Self::CategorieInvalide => "categorie_invalide",
+            Self::NouveautesInvalides => "nouveautes_invalides",
+            Self::ExempleInvalide => "exemple_invalide",
+            Self::ExempleIncomplet => "exemple_incomplet",
+            Self::DateInvalide => "date_invalide",
+            Self::ControlesInvalides => "controles_invalides",
+            Self::RetraitsInvalides => "retraits_invalides",
+            Self::RetraitInvalide => "retrait_invalide",
+            Self::RetraitEnDouble => "retrait_en_double",
+            Self::FicheRetiree => "fiche_retiree",
             Self::Archive => "archive",
             Self::PasUnModule => "pas_un_module",
             Self::EmpreinteDifferente => "empreinte_differente",
@@ -129,11 +167,13 @@ impl std::error::Error for ErreurCatalogue {}
 /// Une fiche de l'index : un plugin, une version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fiche {
+    /// Ce qu'elle apporte.
+    pub type_publie: TypePublie,
     /// L'identifiant du plugin.
     pub id: String,
     /// Sa version (SemVer 2.0).
     pub version: String,
-    /// Qui le publie.
+    /// Le compte GitHub qui le publie.
     pub auteur: String,
     /// L'adresse `https` du dépôt du code source.
     pub source: String,
@@ -143,6 +183,12 @@ pub struct Fiche {
     pub wasm: String,
     /// Le SHA-256 du `.wasm`, en minuscules.
     pub sha256: String,
+    /// L'instant de sa publication, en secondes.
+    pub publie_le: i64,
+    /// Ce que l'auteur en dit.
+    pub presentation: Presentation,
+    /// Ce que les contrôles ont établi.
+    pub controles: Controles,
     /// Le manifeste lu.
     pub manifeste: Manifeste,
     /// Le manifeste tel que l'index l'écrit (objet JSON).
@@ -158,6 +204,8 @@ pub struct Index {
     pub genere: i64,
     /// Les fiches, dans l'ordre de l'index.
     pub fiches: Vec<Fiche>,
+    /// Les versions que l'app doit arrêter.
+    pub retraits: Vec<Retrait>,
 }
 
 impl Index {
@@ -167,7 +215,14 @@ impl Index {
         self.fiches.iter().find(|f| f.id == id)
     }
 
-    /// Lit un `index.json`.
+    /// Le retrait qui vise cette version, s'il y en a un.
+    #[must_use]
+    pub fn retrait(&self, id: &str, version: &str) -> Option<&Retrait> {
+        self.retraits.iter().find(|r| r.vise(id, version))
+    }
+
+    /// Lit un `index.json`. Une seule fiche refusée refuse l'index : l'outil ne publie rien de bancal. L'app, elle, n'écarte que
+    /// cette fiche, pour que les retraits lui arrivent toujours.
     ///
     /// # Errors
     /// Le premier refus, avec son code stable.
@@ -175,14 +230,13 @@ impl Index {
         if octets.len() > TAILLE_MAX_INDEX {
             return Err(ErreurCatalogue::avec(CodeCatalogue::TailleExcessive, format!("{} octets", octets.len())));
         }
-        let arbre = json::lire(octets, TAILLE_MAX_INDEX).map_err(|e| {
-            ErreurCatalogue { code: CodeCatalogue::JsonIllisible, detail: e.detail }
-        })?;
+        let arbre = json::lire(octets, TAILLE_MAX_INDEX)
+            .map_err(|e| ErreurCatalogue { code: CodeCatalogue::JsonIllisible, detail: e.detail })?;
         let Value::Object(o) = arbre else {
             return Err(ErreurCatalogue::avec(CodeCatalogue::JsonIllisible, "la racine n'est pas un objet"));
         };
-        champs_connus(&o, &["schema", "genere", "plugins"], "racine")?;
-        let Some(schema) = entier(o.get("schema")).filter(|&n| n >= 1) else {
+        champs_connus(&o, &["schema", "genere", "plugins", "retraits"], "racine")?;
+        let Some(schema) = entier(o.get("schema")).filter(|&n| n >= SCHEMA_INDEX) else {
             return Err(ErreurCatalogue::nouvelle(CodeCatalogue::SchemaInvalide));
         };
         if schema > SCHEMA_INDEX {
@@ -200,16 +254,35 @@ impl Index {
                 format!("{} fiches, {FICHES_MAX} au plus", liste.len()),
             ));
         }
+        // Les retraits d'abord, comme l'app : elle écarte une fiche illisible, jamais un retrait.
+        let retraits = publication::lire_retraits(o.get("retraits"), genere)?;
         let mut fiches = Vec::with_capacity(liste.len());
         let mut vus = BTreeSet::new();
         for (i, brute) in liste.iter().enumerate() {
-            let f = lire_fiche(brute, i)?;
+            // Un type que ce SDK ne lit pas a d'autres champs, d'autres règles : la fiche est passée, le reste de l'index vaut.
+            if let Some(t) =
+                brute.as_object().and_then(|o| chaine(o.get("type")).map(|_| TypePublie::lire(o.get("type"))))
+                && !t.is_some_and(TypePublie::ouvert)
+            {
+                continue;
+            }
+            let f = lire_fiche(brute, i, genere)?;
             if !vus.insert(f.id.clone()) {
                 return Err(ErreurCatalogue::avec(CodeCatalogue::IdEnDouble, f.id));
             }
             fiches.push(f);
         }
-        Ok(Index { schema, genere, fiches })
+        let index = Index { schema, genere, fiches, retraits };
+        // Proposer une version, ou un module, que le même index retire : laquelle des deux paroles croire ?
+        let retiree =
+            |f: &&Fiche| index.retraits.iter().any(|r| r.vise(&f.id, &f.version) || r.arrete_module(&f.sha256));
+        if let Some(f) = index.fiches.iter().find(retiree) {
+            return Err(ErreurCatalogue::avec(
+                CodeCatalogue::FicheRetiree,
+                format!("{} {}", f.id, extrait(&f.version, 60)),
+            ));
+        }
+        Ok(index)
     }
 
     /// L'index écrit pour `index.json` : clés triées, compact, une fin de ligne. Ce sont CES octets que l'on signe.
@@ -227,6 +300,15 @@ impl Index {
                 m.insert("commit".into(), Value::String(f.commit.clone()));
                 m.insert("wasm".into(), Value::String(f.wasm.clone()));
                 m.insert("sha256".into(), Value::String(f.sha256.clone()));
+                m.insert("type".into(), Value::from(f.type_publie.as_str()));
+                m.insert("publie_le".into(), Value::from(f.publie_le));
+                f.presentation.ecrire(&mut m);
+                m.insert(
+                    "controles".into(),
+                    serde_json::json!({
+                        "reconstruit": f.controles.reconstruit, "failles": f.controles.failles, "relu": f.controles.relu
+                    }),
+                );
                 m.insert("manifeste".into(), Value::Object(f.manifeste_brut.clone()));
                 Value::Object(m)
             })
@@ -235,6 +317,7 @@ impl Index {
         racine.insert("schema".into(), Value::from(self.schema));
         racine.insert("genere".into(), Value::from(self.genere));
         racine.insert("plugins".into(), Value::Array(plugins));
+        racine.insert("retraits".into(), Value::Array(self.retraits.iter().map(Retrait::en_json).collect()));
         // `serde_json::Map` est un arbre trié (sans `preserve_order`) : l'écriture est stable d'une construction à l'autre.
         let mut octets = serde_json::to_vec(&Value::Object(racine)).unwrap_or_default();
         octets.push(b'\n');
@@ -250,11 +333,16 @@ pub fn fiche_verifiee(
     champs: &FicheSource,
     sha256: &str,
     manifeste_octets: &[u8],
+    genere: i64,
 ) -> Result<Fiche, ErreurCatalogue> {
     let Ok(Value::Object(brut)) = json::lire(manifeste_octets, crate::manifeste::TAILLE_MAX) else {
-        return Err(ErreurCatalogue::avec(CodeCatalogue::ManifesteInvalide, "le manifeste du module n'est pas un objet JSON"));
+        return Err(ErreurCatalogue::avec(
+            CodeCatalogue::ManifesteInvalide,
+            "le manifeste du module n'est pas un objet JSON",
+        ));
     };
-    let mut o = Map::new();
+    let mut o = champs.publication.clone();
+    publication::type_publiable(&o, &champs.id)?;
     o.insert("id".into(), Value::String(champs.id.clone()));
     o.insert("version".into(), Value::String(champs.version.clone()));
     o.insert("auteur".into(), Value::String(champs.auteur.clone()));
@@ -263,7 +351,17 @@ pub fn fiche_verifiee(
     o.insert("wasm".into(), Value::String(champs.wasm.clone()));
     o.insert("sha256".into(), Value::String(sha256.to_owned()));
     o.insert("manifeste".into(), Value::Object(brut));
-    lire_fiche(&Value::Object(o), 0)
+    lire_fiche(&Value::Object(o), 0, genere)
+}
+
+/// La fiche déjà publiée, telle quelle, avec les contrôles du jour : une faille découverte depuis se montre. Rien d'autre ne change
+/// sans une version neuve, et son module n'est pas retéléchargé : un hébergement disparu n'empêche pas de publier un retrait.
+///
+/// # Errors
+/// Des contrôles illisibles.
+pub fn fiche_reprise(ancienne: &Fiche, champs: &FicheSource) -> Result<Fiche, ErreurCatalogue> {
+    let controles = publication::lire_controles(&champs.publication, &ancienne.id)?;
+    Ok(Fiche { controles, ..ancienne.clone() })
 }
 
 /// Ce qu'une fiche source (`plugins/<id>.toml`) écrit : tout sauf le manifeste, que le module porte.
@@ -277,13 +375,37 @@ pub struct FicheSource {
     pub commit: String,
     pub wasm: String,
     pub sha256: String,
+    /// Ce que l'auteur (`Presentation`) et les contrôles y ajoutent, tel que l'index le portera ; `fiche_verifiee` les juge avec le manifeste du module.
+    pub publication: Map<String, Value>,
 }
 
-fn lire_fiche(brute: &Value, i: usize) -> Result<Fiche, ErreurCatalogue> {
+/// Les champs d'une fiche de l'index, le manifeste compris.
+const CHAMPS_FICHE: [&str; 17] = [
+    "type",
+    "id",
+    "version",
+    "auteur",
+    "source",
+    "commit",
+    "wasm",
+    "sha256",
+    "publie_le",
+    "nom",
+    "description",
+    "mots_cles",
+    "categorie",
+    "nouveautes",
+    "exemple",
+    "controles",
+    "manifeste",
+];
+
+fn lire_fiche(brute: &Value, i: usize, genere: i64) -> Result<Fiche, ErreurCatalogue> {
     let Some(o) = brute.as_object() else {
         return Err(ErreurCatalogue::avec(CodeCatalogue::FicheInvalide, format!("fiche {i}")));
     };
-    champs_connus(o, &["id", "version", "auteur", "source", "commit", "wasm", "sha256", "manifeste"], &format!("fiche {i}"))?;
+    let type_publie = publication::type_publiable(o, &format!("fiche {i}"))?;
+    champs_connus(o, &CHAMPS_FICHE, &format!("fiche {i}"))?;
     let Some(id) = chaine(o.get("id")).filter(|s| id_valide(s)) else {
         let vu = chaine(o.get("id")).map_or_else(|| format!("fiche {i}"), |s| extrait(s, 60));
         return Err(ErreurCatalogue::avec(CodeCatalogue::IdInvalide, vu));
@@ -292,10 +414,9 @@ fn lire_fiche(brute: &Value, i: usize) -> Result<Fiche, ErreurCatalogue> {
         let vu = chaine(o.get("version")).map_or_else(|| "absente".to_owned(), |s| extrait(s, 60));
         return Err(ErreurCatalogue::avec(CodeCatalogue::VersionInvalide, format!("{id} : {vu}")));
     };
-    let auteur = chaine(o.get("auteur")).map(|s| assainir_ligne(s, AUTEUR_MAX)).unwrap_or_default();
-    if auteur.is_empty() {
+    let Some(auteur) = chaine(o.get("auteur")).filter(|s| publication::compte_github(s)).map(str::to_owned) else {
         return Err(ErreurCatalogue::avec(CodeCatalogue::AuteurInvalide, id));
-    }
+    };
     let Some(source) = chaine(o.get("source")).filter(|s| adresse_https(s)) else {
         let vu = chaine(o.get("source")).map_or_else(|| "absente".to_owned(), |s| extrait(s, 60));
         return Err(ErreurCatalogue::avec(CodeCatalogue::SourceInvalide, format!("{id} : {vu}")));
@@ -328,9 +449,21 @@ fn lire_fiche(brute: &Value, i: usize) -> Result<Fiche, ErreurCatalogue> {
         ));
     }
     if !matches!(manifeste.transport, Transport::Wasm { .. }) {
-        return Err(ErreurCatalogue::avec(CodeCatalogue::TransportNonWasm, format!("{id} : {}", manifeste.transport.nom())));
+        return Err(ErreurCatalogue::avec(
+            CodeCatalogue::TransportNonWasm,
+            format!("{id} : {}", manifeste.transport.nom()),
+        ));
     }
+    if TypePublie::du_manifeste(&manifeste) != type_publie {
+        return Err(ErreurCatalogue::avec(CodeCatalogue::TypeInvalide, format!("{id} : {}", type_publie.as_str())));
+    }
+    let presentation = Presentation::lire(o, &manifeste)?;
+    let Some(publie_le) = publication::lire_date(o.get("publie_le"), genere) else {
+        return Err(ErreurCatalogue::avec(CodeCatalogue::DateInvalide, id));
+    };
+    let controles = publication::lire_controles(o, id)?;
     Ok(Fiche {
+        type_publie,
         id: id.to_owned(),
         version: version.to_owned(),
         auteur,
@@ -338,12 +471,15 @@ fn lire_fiche(brute: &Value, i: usize) -> Result<Fiche, ErreurCatalogue> {
         commit: commit.to_owned(),
         wasm: wasm.to_owned(),
         sha256: sha256.to_owned(),
+        publie_le,
+        presentation,
+        controles,
         manifeste,
         manifeste_brut: brut.clone(),
     })
 }
 
-fn champs_connus(o: &Map<String, Value>, permis: &[&str], lieu: &str) -> Result<(), ErreurCatalogue> {
+pub(crate) fn champs_connus(o: &Map<String, Value>, permis: &[&str], lieu: &str) -> Result<(), ErreurCatalogue> {
     // `Map` est trié : le premier inconnu est le même que celui de l'hôte (qui trie aussi).
     if let Some(inconnu) = o.keys().find(|k| !permis.contains(&k.as_str())) {
         return Err(ErreurCatalogue::avec(CodeCatalogue::ChampInconnu, format!("{lieu} : {}", extrait(inconnu, 60))));
@@ -386,10 +522,14 @@ pub fn capacites(m: &Manifeste) -> Vec<String> {
     let mut e: Vec<String> = Vec::new();
     match &m.transport {
         Transport::Exec { argv } => e.push(format!("lance:{}", argv.first().map_or("", String::as_str))),
-        Transport::Http { url, .. } => e.push(format!("lit:{url}")),
+        Transport::Http { url, entetes } => {
+            e.push(format!("lit:{url}"));
+            noter_requete(&mut e, "transport", url, None, entetes, m);
+        }
         Transport::File { chemin } => e.push(format!("lit:fichier:{chemin}")),
-        Transport::Wasm { module, hotes, .. } => {
+        Transport::Wasm { module, hotes, entetes } => {
             e.push(format!("boite:{module}"));
+            noter_requete(&mut e, "transport", "", None, entetes, m);
             for h in hotes {
                 e.push(format!("lit:site:{h}"));
             }
@@ -425,7 +565,26 @@ pub fn capacites(m: &Manifeste) -> Vec<String> {
         }
     }
     for c in &m.commandes {
-        e.push(format!("commande:{} {} {}", c.id, c.methode.as_str(), c.url));
+        // Son corps aussi est ce que la personne approuve : un corps qui change est une capacité qui change.
+        let contenu = c.corps.as_ref().map(|corps| format!(" sha256:{}", json::empreinte(corps))).unwrap_or_default();
+        e.push(format!("commande:{} {} {}{contenu}", c.id, c.methode.as_str(), c.url));
+        // Le texte du bouton aussi : « Portail » devenu « Lampe du salon » ouvrirait le portail avec un accord inchangé.
+        e.push(format!("libelle:{} {}", c.id, c.libelle));
+        noter_requete(&mut e, &format!("commande:{}", c.id), &c.url, c.corps.as_ref(), &c.entetes, m);
+        for (nom, p) in &c.parametres {
+            let [min, max, pas] = [p.min(), p.max(), p.pas()].map(ecrire_nombre);
+            e.push(format!("borne:{}:{nom} {} {min} {max} {pas}", c.id, p.type_.as_str()));
+        }
+        // Une famille de plus, sur une commande déjà approuvée, est un pouvoir de plus : chacune est une capacité.
+        for d in &c.domaines {
+            e.push(format!("pilote:{}:{}", c.id, d.as_str()));
+        }
+    }
+    // Une lecture part sans toucher : son adresse ET son contenu sont ce que la personne approuve.
+    for l in &m.lectures {
+        let contenu = l.empreinte_du_corps().map(|h| format!(" sha256:{h}")).unwrap_or_default();
+        e.push(format!("lecture:{} {} {}{contenu}", l.id, l.methode.as_str(), l.url));
+        noter_requete(&mut e, &format!("lecture:{}", l.id), &l.url, None, &l.entetes, m);
     }
     if let Some(a) = &m.abonnement {
         e.push(format!("ecoute:{}:{}:{}", a.type_, a.hote.ecriture(), if a.securise { "wss" } else { "ws" }));
@@ -453,6 +612,39 @@ pub fn capacites(m: &Manifeste) -> Vec<String> {
     }
     let triees: BTreeSet<String> = e.into_iter().collect();
     triees.into_iter().collect()
+}
+
+/// Ce qu'une requête envoie sans que son adresse ni son corps ne le disent : le DÉFAUT de chaque réglage qu'elle cite (un champ
+/// laissé vide suit celui du manifeste du jour : `light.salon` devenu `switch.portail` ouvrirait le portail) et chacun de ses
+/// en-têtes, tel que le manifeste l'écrit (un jeton y est cité par son nom, sa valeur n'y est pas).
+fn noter_requete(
+    e: &mut Vec<String>,
+    qui: &str,
+    url: &str,
+    corps: Option<&Value>,
+    entetes: &BTreeMap<String, String>,
+    m: &Manifeste,
+) {
+    for r in &m.reglages {
+        let Some(defaut) = &r.defaut else { continue };
+        let gabarit = format!("{PREFIXE_JETON}{}}}", r.cle);
+        if url.contains(&gabarit)
+            || corps.is_some_and(|c| cite(c, &gabarit))
+            || entetes.values().any(|v| v.contains(&gabarit))
+        {
+            let valeur = defaut.as_f64().map_or_else(|| json::canonique(defaut), ecrire_nombre);
+            e.push(format!("defaut:{} {valeur}", r.cle));
+        }
+    }
+    for (nom, valeur) in entetes {
+        e.push(format!("entete:{qui} {nom}: {valeur}"));
+    }
+}
+
+/// Un nombre en chiffres, sans exposant : les deux langages n'écrivent pas un petit ou un très grand nombre pareil.
+#[allow(clippy::cast_possible_truncation, reason = "borné à 10^15 juste avant")]
+fn ecrire_nombre(n: f64) -> String {
+    if n.fract() == 0.0 && n.abs() < 1e15 { (n as i64).to_string() } else { format!("{n}") }
 }
 
 /// Ce que devient la liste d'une version à l'autre.

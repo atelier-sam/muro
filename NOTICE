@@ -1,7 +1,10 @@
 Muro
 Copyright 2026 The Muro Authors
 
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+The app is licensed under the Elastic License 2.0 (see LICENSE).
+The plugin tools, their examples and their documentation (plugin-sdk/, docs/) are licensed under the
+Apache License, Version 2.0 (see plugin-sdk/LICENSE).
+Versions published before the first paid release remain under the Apache License, Version 2.0.
 
 This product includes software and fonts developed by others:
 
@@ -15,3 +18,7 @@ This product includes software and fonts developed by others:
 - Yams, MIT License (https://github.com/jpsim/Yams)
 - Rust components of the plugin sandbox and command-line tool (THIRD-PARTY-LICENSES.txt)
 - Sparkle, MIT License (https://github.com/sparkle-project/Sparkle)
+- City list from GeoNames (https://www.geonames.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
+  filtered and repacked by Scripts/villes.py
+
+Weather forecasts shown by the app come from MET Norway (https://www.met.no/en), CC BY 4.0.

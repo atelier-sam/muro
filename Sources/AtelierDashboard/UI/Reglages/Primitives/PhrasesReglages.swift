@@ -22,18 +22,22 @@ public struct NoteReglage: View {
     }
 }
 
-/// Un problème : le point ambre, puis la phrase en ambre lisible.
+/// Un problème : le point ambre, puis la phrase en ambre lisible. `erreur` : les deux en rouge, quand un geste vient d'être refusé sous une
+/// ligne qui était déjà là en ambre.
 public struct ProblemeReglage: View {
     @Environment(\.jetonsReglages) private var j
     let texte: String
     var dansCarte = false
+    var erreur = false
 
-    public init(texte: String, dansCarte: Bool = false) { self.texte = texte; self.dansCarte = dansCarte }
+    public init(texte: String, dansCarte: Bool = false, erreur: Bool = false) {
+        self.texte = texte; self.dansCarte = dansCarte; self.erreur = erreur
+    }
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            PointAmbre()
-            Text(verbatim: texte).font(TypoReglages.corps).foregroundStyle(j.ambre).fixedSize(horizontal: false, vertical: true)
+            Circle().fill(erreur ? j.danger : j.ambre).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(verbatim: texte).font(TypoReglages.corps).foregroundStyle(erreur ? j.danger : j.ambre).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, dansCarte ? 18 : 0).padding(.vertical, dansCarte ? 10 : 0)

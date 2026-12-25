@@ -237,11 +237,11 @@ struct ServiceDetailView: View {
     // MARK: - Formatters
 
     private var typeLabel: String {
-        service.meta.type.label + (service.meta.critical ? " · critique" : "")
+        service.meta.type.label + (service.meta.critical ? L(" · critique") : "")
     }
 
     private var checkLabel: String {
-        guard let ts = service.state?.lastCheckTs, ts > 0 else { return "jamais" }
+        guard let ts = service.state?.lastCheckTs, ts > 0 else { return L("jamais") }
         let date = Date(timeIntervalSince1970: ts)
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
@@ -275,15 +275,13 @@ struct ServiceDetailView: View {
         let hasInc = s.consecutiveFailures > 0 || s.totalDownCount > 0 || s.lastAlertTs > 0
         guard hasInc else { return nil }
         var bits: [String] = []
-        if s.consecutiveFailures > 0 { bits.append("\(s.consecutiveFailures) fails") }
+        if s.consecutiveFailures > 0 { bits.append(L("\(s.consecutiveFailures) fails")) }
         if s.totalDownCount > 0 { bits.append(L("×\(s.totalDownCount) pannes")) }
         if s.lastAlertTs > 0 {
             let relFmt = RelativeDateTimeFormatter()
             relFmt.unitsStyle = .short
-            bits.append("alerte " + relFmt.localizedString(
-                for: Date(timeIntervalSince1970: s.lastAlertTs),
-                relativeTo: Date()
-            ))
+            let depuis = relFmt.localizedString(for: Date(timeIntervalSince1970: s.lastAlertTs), relativeTo: Date())
+            bits.append(L("alerte \(depuis)"))
         }
         return bits.joined(separator: " · ")
     }

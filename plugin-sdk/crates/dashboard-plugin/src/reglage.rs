@@ -35,6 +35,10 @@ pub const BORNE_CLE: usize = 32;
 /// Le jeton d'un réglage dans un gabarit : `{reglage.cle}`.
 pub const PREFIXE_JETON: &str = "{reglage.";
 
+/// Ce qui suit la clé d'un réglage de type adresse pour en citer le PROTOCOLE avec le site : `{reglage.serveur.origine}`
+/// rend `https://ha.exemple.fr`. Une clé ne porte pas de point (`cle_valide`) : aucune confusion possible.
+pub const SUFFIXE_ORIGINE: &str = ".origine";
+
 /// Ce que la personne saisit pour un réglage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -47,7 +51,8 @@ pub enum TypeReglage {
     Booleen,
     /// Une valeur parmi celles du manifeste.
     Choix,
-    /// Un site et un port éventuel (`nas.local:8123`), choisis par la personne pour CET exemplaire.
+    /// Un site et un port éventuel (`nas.local:8123`), précédés ou non de leur protocole (`https://ha.exemple.fr`), choisis
+    /// par la personne pour CET exemplaire.
     Adresse,
 }
 
@@ -95,6 +100,9 @@ pub struct Reglage {
     pub choix: Vec<String>,
     /// Un exemplaire ne se lance pas tant qu'un réglage requis n'a ni valeur ni défaut.
     pub requis: bool,
+    /// Une phrase montrée sous le champ : où trouver ce qu'il faut écrire. Texte nu, une ligne, 200 caractères au plus.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aide: Option<String>,
 }
 
 /// `^[a-z][a-z0-9_]{0,31}$`
@@ -129,6 +137,17 @@ pub(crate) fn lire_reglages(brut: Option<&Value>) -> Resultat<Vec<Reglage>> {
         reglages.push(r);
     }
     Ok(reglages)
+}
+
+/// `aide` d'un réglage ou d'un jeton : une ligne de texte nu. `None` : ce n'est pas un texte ; `Some(None)` : absente, ou vide.
+#[allow(
+    clippy::option_option,
+    reason = "refus, absence et présence sont trois issues, et l'appelant nomme le champ refusé"
+)]
+pub(crate) fn lire_aide(brut: Option<&Value>) -> Option<Option<String>> {
+    let Some(brut) = brut else { return Some(None) };
+    let propre = texte::assainir_ligne(chaine(Some(brut))?, borne::AIDE);
+    Some((!propre.is_empty()).then_some(propre))
 }
 
 fn lire_reglage(element: &Value) -> Resultat<Reglage> {
@@ -172,7 +191,8 @@ fn lire_reglage(element: &Value) -> Resultat<Reglage> {
     }
 
     let defaut = lire_defaut(cle, type_, o.get("defaut"), &choix)?;
-    Ok(Reglage { cle: cle.to_owned(), type_, libelle, defaut, choix, requis })
+    let aide = lire_aide(o.get("aide")).ok_or_else(|| refus(format!("{cle} : aide")))?;
+    Ok(Reglage { cle: cle.to_owned(), type_, libelle, defaut, choix, requis, aide })
 }
 
 fn lire_defaut(cle: &str, type_: TypeReglage, brut: Option<&Value>, choix: &[String]) -> Resultat<Option<Value>> {
@@ -218,15 +238,24 @@ fn lire_defaut(cle: &str, type_: TypeReglage, brut: Option<&Value>, choix: &[Str
 /// - jamais dans le fragment (`#…`) : il ne part pas au serveur, un réglage écrit là se déclarerait utile sans jamais
 ///   rien changer à la requête (revue Codex du 25/11/2026). Le même refus que l'hôte
 ///   (`ReglagePlugin.substituerPourAnalyse`) : un manifeste ne doit pas passer d'un côté et pas de l'autre ;
-/// - jamais avant `://` ; toute autre accolade est refusée.
+/// - jamais avant `://`, sauf `{reglage.cle.origine}` : il porte le protocole ET le site, il est donc tout le début de
+///   l'adresse (rien devant, et derrière lui le chemin, la requête, le fragment ou la fin), et le réglage est une adresse ;
+/// - toute autre accolade est refusée.
 ///
 /// # Errors
 /// `gabarit_invalide`, avec le jeton en cause.
 pub(crate) fn substituer_pour_analyse(url: &str, reglages: &[Reglage]) -> Resultat<String> {
     let refus_gabarit = |detail: String| ErreurContrat::avec(CodeErreur::GabaritInvalide, detail);
 
-    let debut_site = url.find("://").map(|i| i + 3);
-    let fin_site = debut_site.map(|d| d + url.get(d..).and_then(|r| r.find(['/', '?', '#'])).unwrap_or(url.len() - d));
+    // Une origine en tête tient lieu de protocole et de site : sans cela, un « :// » du chemin passerait pour le vrai.
+    let origine_en_tete = url
+        .strip_prefix(PREFIXE_JETON)
+        .and_then(|r| r.find('}').and_then(|n| r.get(..n)).filter(|c| c.ends_with(SUFFIXE_ORIGINE)))
+        .map(|c| PREFIXE_JETON.len() + c.len() + 1);
+    let debut_site = if origine_en_tete.is_some() { Some(0) } else { url.find("://").map(|i| i + 3) };
+    let fin_site = origine_en_tete.or_else(|| {
+        debut_site.map(|d| d + url.get(d..).and_then(|r| r.find(['/', '?', '#'])).unwrap_or(url.len() - d))
+    });
     // Aucune clé ne porte « # » (`cle_valide`) : le premier est bien le début du fragment, même après une requête.
     let debut_fragment = url.find('#');
 
@@ -242,11 +271,22 @@ pub(crate) fn substituer_pour_analyse(url: &str, reglages: &[Reglage]) -> Result
                 let Some(longueur_cle) = apres_prefixe.find('}') else {
                     return Err(refus_gabarit(extrait(reste, 40)));
                 };
-                let cle = apres_prefixe.get(..longueur_cle).unwrap_or("");
+                let ecrite = apres_prefixe.get(..longueur_cle).unwrap_or("");
+                let (cle, origine) = ecrite.strip_suffix(SUFFIXE_ORIGINE).map_or((ecrite, false), |c| (c, true));
                 let Some(reglage) = cle_valide(cle).then(|| reglages.iter().find(|r| r.cle == cle)).flatten() else {
-                    return Err(refus_gabarit(extrait(cle, 40)));
+                    return Err(refus_gabarit(extrait(ecrite, 40)));
                 };
                 let fin_jeton = i + PREFIXE_JETON.len() + longueur_cle + 1;
+                if origine {
+                    let suite = url.get(fin_jeton..).unwrap_or("");
+                    let seul_devant_le_chemin = i == 0 && (suite.is_empty() || suite.starts_with(['/', '?', '#']));
+                    if reglage.type_ != TypeReglage::Adresse || !seul_devant_le_chemin {
+                        return Err(refus_gabarit(ecrite.to_owned()));
+                    }
+                    sortie.push_str("https://exemple.test");
+                    i = fin_jeton;
+                    continue;
+                }
                 if debut_fragment.is_some_and(|f| i > f) {
                     return Err(refus_gabarit(format!(
                         "{cle} : un réglage ne peut pas se citer après « # » (le fragment), il ne partirait jamais au serveur"

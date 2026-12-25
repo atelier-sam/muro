@@ -14,6 +14,7 @@ struct ModuleRaccourcis: ModuleUnite {
     var kind: WidgetKind { .raccourcis }
     var idUnite: String { "raccourcis" }
     var titre: String { L("Raccourcis") }
+    var resume: String? { L("Des boutons en haut du mur, pour ouvrir une page ou une application.") }
     var symbole: String { "square.grid.2x2" }
     var formes: [Forme] { [] }
     var page: PageUnite { .aucune(raison: "une rangée de l'en-tête et la carte « … »") }

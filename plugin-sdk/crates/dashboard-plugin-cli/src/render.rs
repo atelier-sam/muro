@@ -18,13 +18,17 @@ use std::time::{Duration, Instant};
 
 use dashboard_plugin::Forme;
 
+use crate::dit;
 use crate::erreur::{ErreurCli, Resultat};
 use crate::run::lecteur;
 
 /// L'identifiant du protocole, en deux exemplaires : ici et dans `RenduPlugin.swift` (un test compare les deux).
 pub const PROTOCOLE: &str = "atelier-dashboard-render-plugin/1";
-/// Où l'app installée vit sur ce Mac.
-pub const HOTE_PAR_DEFAUT: &str = "/Applications/AtelierDashboard.app/Contents/MacOS/AtelierDashboard";
+/// Les apps qui savent dessiner, dans l'ordre où on les cherche.
+pub const HOTES_INSTALLES: [&str; 2] = [
+    "/Applications/Muro.app/Contents/MacOS/Muro",
+    "/Applications/AtelierDashboard.app/Contents/MacOS/AtelierDashboard",
+];
 /// La variable qui désigne un autre binaire (une compilation en cours de travail, par exemple).
 pub const VARIABLE_HOTE: &str = "ATELIER_DASHBOARD_BIN";
 /// Le dessin d'une carte prend une fraction de seconde ; au-delà, l'hôte est arrêté.
@@ -52,16 +56,31 @@ impl Theme {
     }
 }
 
-/// Le binaire à lancer : l'option, sinon la variable `ATELIER_DASHBOARD_BIN`, sinon l'app installée.
+/// L'app qui contient cet outil (`Muro.app/Contents/Helpers/muro-plugin`), où qu'elle soit rangée.
 #[must_use]
-pub fn choisir_hote(option: Option<&Path>, variable: Option<OsString>) -> PathBuf {
+pub fn hote_qui_nous_contient() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let contenu = exe.parent()?.parent()?;
+    Some(contenu.join("MacOS/Muro")).filter(|h| h.is_file())
+}
+
+/// Le binaire à lancer : l'option, sinon la variable `ATELIER_DASHBOARD_BIN`, sinon la première app présente parmi
+/// `installes` ; aucune : la première, pour que le refus nomme l'app à installer.
+#[must_use]
+pub fn choisir_hote(option: Option<&Path>, variable: Option<OsString>, installes: &[PathBuf]) -> PathBuf {
     if let Some(o) = option {
         return o.to_path_buf();
     }
     match variable.filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
-        None => PathBuf::from(HOTE_PAR_DEFAUT),
+        None => installes.iter().find(|h| h.is_file()).or(installes.first()).cloned().unwrap_or_default(),
     }
+}
+
+/// Les apps à essayer sur ce Mac : celle qui contient l'outil, puis celles d'Applications.
+#[must_use]
+pub fn hotes_de_ce_mac() -> Vec<PathBuf> {
+    hote_qui_nous_contient().into_iter().chain(HOTES_INSTALLES.map(PathBuf::from)).collect()
 }
 
 /// Le binaire sait-il dessiner un plugin ? Cherche `PROTOCOLE` dans ses octets, par blocs (un exécutable fait des
@@ -72,8 +91,9 @@ pub fn choisir_hote(option: Option<&Path>, variable: Option<OsString>) -> PathBu
 pub fn hote_sait_dessiner(hote: &Path) -> Resultat<bool> {
     let mut f = std::fs::File::open(hote).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            ErreurCli::appel(format!(
+            ErreurCli::appel(dit!(
                 "Dashboard introuvable : « {} ». Installe l'app, ou désigne un binaire avec --hote ou {VARIABLE_HOTE}.",
+                "App not found: \"{}\". Install Muro, or name an executable with --app or {VARIABLE_HOTE}.",
                 hote.display()
             ))
         } else {
@@ -181,9 +201,11 @@ pub fn arguments_hote(d: &DemandeRendu<'_>) -> Vec<OsString> {
 /// n'écrit pas, ou dépasse son délai (code 2).
 pub fn rendre(d: &DemandeRendu<'_>) -> Resultat<()> {
     if !hote_sait_dessiner(d.hote)? {
-        return Err(ErreurCli::appel(format!(
+        return Err(ErreurCli::appel(dit!(
             "Le Dashboard « {} » ne sait pas dessiner un plugin (il ne porte pas « {PROTOCOLE} ») : le lancer ouvrirait \
              toute l'application. Installe une version plus récente, ou désigne un binaire à jour avec --hote.",
+            "The app \"{}\" can't draw a plugin (it doesn't carry \"{PROTOCOLE}\"): install a newer version, or name \
+             another executable with --app.",
             d.hote.display()
         )));
     }
@@ -193,7 +215,7 @@ pub fn rendre(d: &DemandeRendu<'_>) -> Resultat<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| ErreurCli::appel(format!("Le Dashboard « {} » n'a pas pu être lancé : {e}.", d.hote.display())))?;
+        .map_err(|e| ErreurCli::appel(dit!("Le Dashboard « {} » n'a pas pu être lancé : {e}.", "The app \"{}\" couldn't be launched: {e}.", d.hote.display())))?;
     let erreur = enfant.stderr.take().map(|f| lecteur(f, usize::MAX, ERREUR_GARDEE, Arc::new(AtomicBool::new(false))));
 
     let echeance = Instant::now() + DELAI_HOTE;
@@ -204,14 +226,15 @@ pub fn rendre(d: &DemandeRendu<'_>) -> Resultat<()> {
             Err(e) => {
                 let _ = enfant.kill();
                 let _ = enfant.wait();
-                return Err(ErreurCli::appel(format!("Le Dashboard n'a pas pu être attendu : {e}.")));
+                return Err(ErreurCli::appel(dit!("Le Dashboard n'a pas pu être attendu : {e}.", "The app couldn't be waited for: {e}.")));
             }
         }
         if Instant::now() >= echeance {
             let _ = enfant.kill();
             let _ = enfant.wait();
-            return Err(ErreurCli::appel(format!(
+            return Err(ErreurCli::appel(dit!(
                 "Le Dashboard n'a pas dessiné en {} s : il a été arrêté.",
+                "The app didn't draw within {} s: it was stopped.",
                 DELAI_HOTE.as_secs()
             )));
         }
@@ -224,16 +247,16 @@ pub fn rendre(d: &DemandeRendu<'_>) -> Resultat<()> {
         Some(0) => Ok(()),
         // 65 : l'hôte refuse le manifeste, la réponse ou la forme ; il en dit la phrase, c'est le travail de l'auteur.
         Some(65) => Err(ErreurCli::plugin(if dit.is_empty() {
-            "Le Dashboard refuse ce plugin.".to_owned()
+            dit!("Le Dashboard refuse ce plugin.", "The app refuses this plugin.")
         } else {
             dit.to_owned()
         })),
         autre => {
-            let code = autre.map_or_else(|| "un signal".to_owned(), |c| format!("le code {c}"));
+            let code = autre.map_or_else(|| dit!("un signal", "a signal"), |c| dit!("le code {c}", "code {c}"));
             Err(ErreurCli::appel(if dit.is_empty() {
-                format!("Le Dashboard s'est arrêté avec {code} sans rien dire.")
+                dit!("Le Dashboard s'est arrêté avec {code} sans rien dire.", "The app stopped with {code} and said nothing.")
             } else {
-                format!("Le Dashboard s'est arrêté avec {code} : {dit}")
+                dit!("Le Dashboard s'est arrêté avec {code} : {dit}", "The app stopped with {code}: {dit}")
             }))
         }
     }

@@ -113,7 +113,7 @@ final class MesureCpuMaisonTests: XCTestCase {
     private func mesurer(_ e: Etat, secondes: Double) -> Resultat {
         let pilote = Pilote(Self.page(allumees: e.allumees, decalage: 0))
         let etat = EtatMaison()
-        let envoyeur = EnvoyeurMaison(etat: etat) { commande, _ in .echec(.inconnue(commande)) }
+        let envoyeur = EnvoyeurMaison(etat: etat) { commande, _, _ in .echec(.inconnue(commande)) }
         let hote = Hote(pilote: pilote, p: .night, etat: etat, envoyeur: envoyeur)
         let t = Forme.full.taille(grille: .mur)
         let vue = NSHostingView(rootView: hote)

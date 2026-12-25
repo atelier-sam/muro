@@ -194,12 +194,12 @@ public struct ChoregraphieDeclaree: Equatable, Sendable {
     /// absente : rien de déclaré, aucune raison. Jamais une erreur.
     public static func lire(_ brut: Any?, source: SourceChoregraphie) -> ChoregraphieDeclaree {
         guard let brut else { return .vide }
-        guard let objet = brut as? [String: Any] else {
+        guard let objet = brut as? ObjetJSON else {
             return ChoregraphieDeclaree(raisons: ["« choregraphie » doit être un objet { moment: effet } : elle est ignorée."])
         }
         var effets: [MomentMusique: EffetDecor] = [:]
         var raisons: [String] = []
-        let cles = objet.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
+        let cles = objet.keys.sorted().map(\.texte)
         for cle in cles {
             guard let moment = MomentMusique(rawValue: cle) else {
                 let liste = MomentMusique.allCases.map(\.rawValue).joined(separator: ", ")

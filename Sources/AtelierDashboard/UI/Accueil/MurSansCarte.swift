@@ -26,13 +26,12 @@ struct MurSansCarte: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text(verbatim: d.clock)
-                .font(Typo.number(132)).foregroundStyle(p.text).lineLimit(1)
-                .chiffreAnime(d.clock)
+            HeureDuMur(heure: d.clock, corps: 132, encre: p.text)
             Text(verbatim: PlanAccueil.phraseMurSansCarte(accueilOuvert: accueilOuvert))
                 .font(Typo.sans(24)).foregroundStyle(p.textMuted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(EntreeDuMur(rang: 0))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)

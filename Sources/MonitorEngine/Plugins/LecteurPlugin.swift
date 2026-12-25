@@ -71,7 +71,47 @@ public enum EchecLecturePlugin: Error, Equatable, Sendable {
     }
 }
 
+/// Ce que l'APPLICATION a obtenu pour chaque lecture qu'un module a demandée pendant un essai. Le module, lui, dit ce qu'il veut : sans
+/// ce témoin, « ta clé est refusée » serait sa parole. Ni adresse, ni en-tête, ni contenu n'y entrent.
+public final class TemoinLectures: @unchecked Sendable {
+    public enum Constat: Equatable, Sendable {
+        case statut(Int)
+        case redirection
+        case certificat
+        /// macOS refuse `http://` vers un nom de site public.
+        case httpInterdit
+        case injoignable
+        case delaiDepasse
+        case tropGrosse
+        /// Rien n'est parti : site non déclaré, jeton absent, lecture répétée.
+        case refusee
+    }
+
+    private let verrou = NSLock()
+    private var notes: [Constat] = []
+
+    public init() {}
+    public var constats: [Constat] { verrou.withLock { notes } }
+
+    func noter(_ r: ResultatHttpBoite) {
+        let c: Constat = switch r {
+        case .reponse(let statut, _, _): .statut(statut)
+        case .redirection: .redirection
+        case .injoignable(LecteurPlugin.raisonCertificat): .certificat
+        case .injoignable(LecteurPlugin.raisonHttpInterdit): .httpInterdit
+        case .injoignable: .injoignable
+        case .delaiDepasse: .delaiDepasse
+        case .tropGrosse: .tropGrosse
+        case .refusee: .refusee
+        }
+        verrou.withLock { notes.append(c) }
+    }
+}
+
 public enum LecteurPlugin {
+
+    public static let raisonCertificat = "certificat refusé"
+    public static let raisonHttpInterdit = "le Mac refuse http:// vers un nom de site, utilisez https:// (ou une adresse IP)"
 
     // MARK: Le point d'entrée : un plugin APPROUVÉ, lu une fois
 
@@ -91,7 +131,8 @@ public enum LecteurPlugin {
                                     jetons: JetonsPlugin = .production,
                                     evenement: Data? = nil,
                                     musique: LectureTransmise? = nil,
-                                    boite: HoteBoite = .commun) async -> Result<ReponsePlugin, EchecLecturePlugin> {
+                                    boite: HoteBoite = .commun,
+                                    temoin: TemoinLectures? = nil) async -> Result<ReponsePlugin, EchecLecturePlugin> {
         guard let manifeste = plugin.manifeste else {
             return .failure(.nonLancable("Le manifeste de ce plugin n'est pas valable : rien n'est lancé."))
         }
@@ -109,6 +150,7 @@ public enum LecteurPlugin {
                 ?? "Ces réglages viennent d'une version plus récente du plugin."
             return .failure(.nonLancable("\(phrase) Rien n'est lancé."))
         }
+        if let echec = jetons.echecDAdresse(de: exemplaire, manifeste: manifeste) { return .failure(.nonLancable(echec.phrase)) }
         let octets: Result<Data, EchecLecturePlugin>
         switch manifeste.transportResolu(dossier: plugin.dossier.path) {
         case .exec:
@@ -151,7 +193,7 @@ public enum LecteurPlugin {
             case .tropLongue: return .failure(.nonLancable("La configuration de cet exemplaire est trop longue : rien n'est lancé."))
             }
             octets = await lire(boite: plugin, exemplaire: exemplaire, config: config, approbations: approbations,
-                                limiteur: limiteur, hote: boite, echeanceHttp: echeanceHttp, session: session, jetons: jetons)
+                                limiteur: limiteur, hote: boite, echeanceHttp: echeanceHttp, session: session, jetons: jetons, temoin: temoin)
         }
         return octets.flatMap { decoder($0, manifeste: manifeste) }
     }
@@ -164,10 +206,11 @@ public enum LecteurPlugin {
     static func lire(boite plugin: PluginDecouvert, exemplaire: ExemplairePlugin, config: String,
                      approbations: ApprobationsPlugins, limiteur: LimiteurExecutions, hote: HoteBoite,
                      echeanceHttp: TimeInterval, session: URLSession?, jetons: JetonsPlugin,
-                     maintenant: Date = Date()) async -> Result<Data, EchecLecturePlugin> {
+                     maintenant: Date = Date(), temoin: TemoinLectures? = nil) async -> Result<Data, EchecLecturePlugin> {
         guard await limiteur.acquerir() else { return .failure(.annule) }
         // UNE collecte pour tout ce rendu : chaque lecture que le module demande y note les jetons qu'elle a posés.
         let collecte = CollecteSecrets()
+        let posts = PostsDuRendu()
         let issue: IssueBoite
         switch approbations.autoriserModule(plugin) {
         case .failure(let refus):
@@ -178,8 +221,10 @@ public enum LecteurPlugin {
             let demande = DemandeRendu(module: module.module, sha256: module.sha256, config: config,
                                        fuseau: TableFuseau.construire(autourDe: maintenant, zone: .current))
             issue = await hote.rendre(demande) { url, noms in
-                await lectureDeBoite(url: url, noms: noms, manifeste: manifeste, exemplaire: exemplaire,
-                                     jetons: jetons, echeance: echeanceHttp, session: session, collecte: collecte)
+                let r = await lectureDeBoite(url: url, noms: noms, manifeste: manifeste, exemplaire: exemplaire,
+                                             jetons: jetons, echeance: echeanceHttp, session: session, collecte: collecte, posts: posts)
+                temoin?.noter(r)
+                return r
             }
             module.nettoyer()
         }
@@ -212,6 +257,10 @@ public enum LecteurPlugin {
     /// Elle ne cite aucune valeur, ni de jeton ni d'adresse : le module la lit.
     static let phraseAdresseRecopiee = "Cette lecture recopie un jeton dans son adresse : elle n'est pas envoyée."
 
+    static let phraseLectureInconnue = "Le manifeste ne déclare pas cette lecture."
+    static let phrasePostDejaParti = "Cette lecture POST est déjà partie pendant ce rendu : une fois suffit."
+    static let phraseEntetesDeLecture = "Une lecture déclarée porte ses propres en-têtes : le module n'en nomme aucun."
+
     /// UNE lecture demandée par le module : site jugé (`adresseDeBoite`), en-têtes nommés formés (`entetes(nommes:)`,
     /// trousseau lu APRÈS le jugement), puis envoyée par la session des sondes. Un refus ne touche pas le réseau.
     ///
@@ -222,24 +271,42 @@ public enum LecteurPlugin {
     ///    des en-têtes (la valeur de CETTE lecture, qu'on ne connaît qu'à ce moment) ;
     ///  - la réponse (corps ET en-têtes) est débarrassée de ces valeurs AVANT d'être remise à l'hôte : `•••` à la place.
     ///
+    /// `posts` : les lectures `POST` déjà parties pendant ce rendu. Un `POST` peut agir sur le serveur ; le module, qui peut
+    /// demander seize lectures par rendu, n'en répète aucune.
+    ///
     /// `echeance` borne TOUTE la lecture, rafraîchissement d'une connexion OAuth compris : la boîte n'attend une lecture
     /// que 12 s (`bornes::ATTENTE_LECTURE`), et un rafraîchissement de 8 s suivi d'un GET de 6 s, chacun dans son propre
     /// délai de 10 s, lui arrivait comme un dépassement muet (revue Codex du 25/11/2026). Le GET n'a que ce qui reste.
     static func lectureDeBoite(url: String, noms: [String], manifeste: ManifestePlugin, exemplaire: ExemplairePlugin,
                                jetons: JetonsPlugin, echeance: TimeInterval,
-                               session: URLSession?, collecte: CollecteSecrets? = nil) async -> ResultatHttpBoite {
+                               session: URLSession?, collecte: CollecteSecrets? = nil,
+                               posts: PostsDuRendu = PostsDuRendu()) async -> ResultatHttpBoite {
         let horloge = SuspendingClock(), debut = horloge.now
         let limite = Duration.seconds(max(0.001, echeance))
         // Avant même le jugement du site : une adresse qui recopie un jeton déjà noté n'a pas à être jugée ni à rien lire.
         if collecte?.adresseContientUneValeur(url) == true { return .refusee(phraseAdresseRecopiee) }
+        // Une lecture DÉCLARÉE (`lecture:etats`) : le module n'en choisit que l'identifiant. Adresse, en-têtes et corps viennent
+        // du manifeste que le verdict vient de relire.
+        var declaree: LectureDeclareePlugin?
+        if let id = LectureDeclareePlugin.idDemande(url) {
+            guard let l = manifeste.lectures.first(where: { $0.id.utf8.elementsEqual(id.utf8) }) else { return .refusee(phraseLectureInconnue) }
+            guard noms.isEmpty else { return .refusee(phraseEntetesDeLecture) }
+            declaree = l
+        }
+        let lecture = declaree
         let adresse: String
-        switch exemplaire.adresseDeBoite(manifeste: manifeste, url: url) {
+        switch lecture.map({ exemplaire.adresseDeLectureDeclaree(manifeste: manifeste, lecture: $0) })
+            ?? exemplaire.adresseDeBoite(manifeste: manifeste, url: url) {
         case .success(let a): adresse = a
         case .failure(let e): return .refusee(e.phrase)
         }
         let formes = await auPlus(limite) {
-            await jetons.entetesConnectes(nommes: noms, manifeste: manifeste, exemplaire: exemplaire, adresse: adresse,
-                                          collecte: collecte)
+            if let lecture {
+                return await jetons.entetesConnectes(lecture: lecture, manifeste: manifeste, exemplaire: exemplaire, adresse: adresse,
+                                                     collecte: collecte)
+            }
+            return await jetons.entetesConnectes(nommes: noms, manifeste: manifeste, exemplaire: exemplaire, adresse: adresse,
+                                                 collecte: collecte)
         }
         let entetes: [String: String]
         switch formes {
@@ -251,8 +318,11 @@ public enum LecteurPlugin {
         if collecte?.adresseContientUneValeur(adresse) == true { return .refusee(phraseAdresseRecopiee) }
         let reste = limite - (horloge.now - debut)
         guard reste > .zero else { return .delaiDepasse }
+        // En dernier, juste avant le réseau : une lecture refusée plus haut n'a rien consommé.
+        if let lecture, lecture.methode == .post, !posts.reserver(lecture.id) { return .refusee(phrasePostDejaParti) }
         let secondes = Double(reste.components.seconds) + Double(reste.components.attoseconds) / 1e18
-        let reponse = await lireBrut(http: adresse, echeance: secondes, session: session, entetes: entetes)
+        let reponse = await lireBrut(http: adresse, echeance: secondes, session: session, entetes: entetes,
+                                     methode: lecture?.methode ?? .get, corps: lecture?.corpsEnvoye)
         return sansJeton(reponse, collecte)
     }
 
@@ -325,19 +395,24 @@ public enum LecteurPlugin {
 
     /// Une lecture HTTP rendue TELLE QUELLE au plugin : statut, en-têtes, corps (1 Mo au plus, tenu pendant la lecture).
     /// Un statut d'erreur est une réponse, c'est au plugin d'en juger ; une redirection n'est jamais suivie. Mêmes en-têtes
-    /// d'hôte et même session que `lire(http:)`.
+    /// d'hôte et même session que `lire(http:)`. `methode` et `corps` : ceux d'une lecture déclarée, jamais d'un module.
     public static func lireBrut(http adresse: String, echeance: TimeInterval = 10, session: URLSession? = nil,
                                 corpsMax: Int = ContratBoite.corpsMax,
-                                entetes: [String: String] = [:]) async -> ResultatHttpBoite {
+                                entetes: [String: String] = [:],
+                                methode: MethodeLecture = .get, corps: String? = nil) async -> ResultatHttpBoite {
         guard let a = AdressePlugin.analyser(adresse), a.schema == "http" || a.schema == "https",
               let url = URL(string: adresse) else {
             return .refusee("L'adresse demandée n'est pas lisible.")
         }
         var requete = URLRequest(url: url)
-        requete.httpMethod = "GET"
+        requete.httpMethod = methode.rawValue
         requete.timeoutInterval = echeance
         requete.setValue("application/json", forHTTPHeaderField: "Accept")
         requete.setValue("AtelierDashboard-plugin/2", forHTTPHeaderField: "User-Agent")
+        if methode == .post, let corps {
+            requete.httpBody = Data(corps.utf8)
+            requete.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         for (nom, valeur) in entetes.sorted(by: { $0.key < $1.key }) where SecretPlugin.nomEntetePermis(nom) {
             requete.setValue(valeur, forHTTPHeaderField: nom)
         }
@@ -547,12 +622,12 @@ public enum LecteurPlugin {
             case .timedOut: return .httpDelaiDepasse
             case .cancelled: return .annule
             case .appTransportSecurityRequiresSecureConnection:
-                return .httpReseau("le Mac refuse http:// vers un nom de site, utilisez https:// (ou une adresse IP)")
+                return .httpReseau(raisonHttpInterdit)
             case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet, .dnsLookupFailed:
                 return .httpReseau("connexion impossible")
             case .serverCertificateUntrusted, .secureConnectionFailed, .serverCertificateHasBadDate,
                  .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
-                return .httpReseau("certificat refusé")
+                return .httpReseau(raisonCertificat)
             default: break
             }
         }

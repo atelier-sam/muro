@@ -13,6 +13,12 @@ final class AppointmentTests: XCTestCase {
         XCTAssertFalse(done.inProgress(now)); XCTAssertTrue(done.ended(now))
     }
 
+    func testSansDebutConnuJamaisEnCours() {
+        let sansDate = Appointment(day: "Auj.", time: "15:00", title: "Sans date", place: "", source: "iCal")
+        XCTAssertFalse(sansDate.inProgress(Date()))
+        XCTAssertFalse(sansDate.ended(Date()))
+    }
+
     func testICalCapturesDTEND() {
         let ics = """
         BEGIN:VEVENT

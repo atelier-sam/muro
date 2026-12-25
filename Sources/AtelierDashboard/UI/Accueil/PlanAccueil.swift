@@ -34,9 +34,9 @@ enum EtapeAccueil: Equatable, Hashable, Sendable {
     /// Son nom dans le récapitulatif.
     var titre: String {
         switch self {
-        case .musique: "Musique"
+        case .musique: L("Musique")
         case .meteo: L("Météo")
-        case .rendezVous: "Rendez-vous"
+        case .rendezVous: L("Rendez-vous")
         case .fin: ""
         }
     }

@@ -25,10 +25,10 @@ public enum SourceUnite: String, Sendable, CaseIterable, Codable {
     /// Le mot que la personne lit.
     public var libelle: String {
         switch self {
-        case .natif: "natif"
-        case .plugin: "plugin"
-        case .gabarit: "gabarit"
-        case .theme: "thème"
+        case .natif: L("natif")
+        case .plugin: L("plugin")
+        case .gabarit: L("gabarit")
+        case .theme: L("thème")
         }
     }
 }

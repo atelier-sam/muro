@@ -19,8 +19,9 @@
 //!   (`ok`, `alerte`, `danger`, `actif`, `inactif`) et zéro à deux contrôles d'une liste fermée : une bascule, une valeur
 //!   bornée (le geste du variateur), un choix de deux à six commandes, un bouton d'action (avec confirmation facultative
 //!   pour un geste sensible : la serrure). Un contrôle CITE des commandes du manifeste, comme tout le reste ;
-//! - `entite` (facultatif, tout composant) : l'entité du serveur que l'élément montre. Elle ne sert qu'à l'abonnement
-//!   (`abonnement` du manifeste) : l'hôte n'écoute que les entités des éléments affichés ;
+//! - `entite` (facultatif, tout composant) : l'entité du serveur que l'élément montre. Elle sert à l'abonnement
+//!   (`abonnement` du manifeste : l'hôte n'écoute que les entités des éléments affichés) et aux commandes sur l'élément
+//!   touché (`domaine`), qui l'exigent ;
 //! - un bouton de scène peut aussi déclarer ses `membres` (les éléments qu'elle règle) et ses `couleurs` : le bouton
 //!   se peint alors aux couleurs de la scène ;
 //! - la réponse CITE des commandes par leur identifiant (`basculer`, `regler`, les `boutons` d'une scène) ; elle n'écrit
@@ -115,8 +116,9 @@ pub const MAX_CONTROLES: usize = 2;
 pub const MIN_OPTIONS: usize = 2;
 /// Options d'un choix : six au plus.
 pub const MAX_OPTIONS: usize = 6;
-/// Une entité du serveur (`light.salon`) : soixante-quatre scalaires au plus.
-pub const MAX_ENTITE: usize = 64;
+/// Une entité du serveur (`light.salon`) : cent vingt-huit scalaires au plus, comme celle qu'une commande envoie. Il y en
+/// avait soixante-quatre : Home Assistant forme des identifiants plus longs avec le nom de la pièce et de l'appareil.
+pub const MAX_ENTITE: usize = crate::domaine::MAX_ENTITE_ENVOYEE;
 
 /// Un bouton de scène : une commande du manifeste, le libellé venant du manifeste (rempli par `resoudre`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,15 +364,21 @@ pub enum CodeRiche {
     CommandeSansValeur,
     /// Le composant a besoin d'une commande de réglage que la réponse ne cite pas.
     CommandeManquante,
+    /// Une commande sur l'élément touché, citée par un élément qui ne dit pas son entité.
+    EntiteManquante,
+    /// Une commande sur l'élément touché, dont les familles ne couvrent pas l'entité de l'élément.
+    EntiteHorsDomaines,
 }
 
 impl CodeRiche {
     /// Tous les codes (les vecteurs d'or doivent tous les couvrir).
-    pub const TOUS: [CodeRiche; 4] = [
+    pub const TOUS: [CodeRiche; 6] = [
         CodeRiche::CommandeHorsManifeste,
         CodeRiche::CommandeAvecValeur,
         CodeRiche::CommandeSansValeur,
         CodeRiche::CommandeManquante,
+        CodeRiche::EntiteManquante,
+        CodeRiche::EntiteHorsDomaines,
     ];
 
     /// Le code stable, tel qu'il est écrit dans les vecteurs d'or.
@@ -381,6 +389,8 @@ impl CodeRiche {
             CodeRiche::CommandeAvecValeur => "commande_riche_avec_valeur",
             CodeRiche::CommandeSansValeur => "commande_riche_sans_valeur",
             CodeRiche::CommandeManquante => "commande_riche_manquante",
+            CodeRiche::EntiteManquante => "commande_riche_sans_entite",
+            CodeRiche::EntiteHorsDomaines => "commande_riche_hors_domaines",
         }
     }
 }
@@ -410,6 +420,12 @@ impl RefusRiche {
             CodeRiche::CommandeManquante => {
                 "Ce composant a besoin d'une commande de réglage que la réponse ne cite pas.".to_owned()
             }
+            CodeRiche::EntiteManquante => {
+                format!("La commande « {d} » pilote l'appareil touché, et le plugin ne dit pas lequel c'est.")
+            }
+            CodeRiche::EntiteHorsDomaines => {
+                format!("La commande « {d} » du manifeste ne pilote pas cette famille d'appareils.")
+            }
         }
     }
 }
@@ -437,7 +453,8 @@ pub struct ElementRiche {
 }
 
 /// `light.salon` : un domaine, un point, un objet ; chacun de minuscules, chiffres et tirets bas, sans être vide, et
-/// soixante-quatre scalaires au plus.
+/// cent vingt-huit scalaires au plus. Plus large que ce qu'une commande peut ENVOYER (`Domaine::de_l_entite`) : un capteur
+/// s'affiche et s'écoute sans pouvoir être piloté.
 #[must_use]
 pub fn entite_valide(s: &str) -> bool {
     if s.chars().count() > MAX_ENTITE {
@@ -1109,6 +1126,22 @@ fn verifier_bouton<'a>(id: &str, commandes: &'a [Commande]) -> Result<&'a Comman
     if c.parametres.is_empty() { Ok(c) } else { Err(CodeRiche::CommandeAvecValeur) }
 }
 
+/// Une commande qui cite `{element.entite}` ne vaut que pour un élément qui dit une entité d'une famille déclarée. Jugé
+/// ici pour que l'élément se montre sans geste, avec sa phrase, plutôt que d'échouer au toucher ; l'hôte le rejuge à
+/// l'envoi, sur l'entité que la personne a vue. Premier refus dans l'ordre des citations.
+fn refus_de_l_entite(e: &ElementRiche, commandes: &[Commande]) -> Option<(CodeRiche, String)> {
+    let citees = e.commandes_citees();
+    let sur_element =
+        citees.iter().filter_map(|id| commandes.iter().find(|c| c.id == **id)).filter(|c| c.sur_element());
+    for c in sur_element {
+        let Some(entite) = &e.entite else { return Some((CodeRiche::EntiteManquante, c.id.clone())) };
+        if !c.pilote(entite) {
+            return Some((CodeRiche::EntiteHorsDomaines, c.id.clone()));
+        }
+    }
+    None
+}
+
 fn resoudre_un(mut e: ElementRiche, commandes: &[Commande]) -> ElementRiche {
     if let Some(id) = e.basculer.clone()
         && let Err(code) = verifier_bouton(&id, commandes)
@@ -1155,6 +1188,9 @@ fn resoudre_un(mut e: ElementRiche, commandes: &[Commande]) -> ElementRiche {
             return refuse(e, CodeRiche::CommandeManquante, "regler");
         }
         *bornes = bornes_lues;
+    }
+    if let Some((code, id)) = refus_de_l_entite(&e, commandes) {
+        return refuse(e, code, &id);
     }
     // Les variantes que les commandes citées permettent.
     let (a_regler, a_basculer) = (e.regler.is_some(), e.basculer.is_some());

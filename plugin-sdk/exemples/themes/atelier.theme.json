@@ -1,6 +1,6 @@
 {
   "$description": "Atelier",
-  "$extensions": { "fr.atelier-sam.dashboard": { "theme": 1, "version": "1.0.6" } },
+  "$extensions": { "fr.atelier-sam.dashboard": { "theme": 1, "version": "1.0.7" } },
   "clair": {
     "fond": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.9647058823529412, 0.9450980392156862, 0.9176470588235294], "hex": "#F6F1EA" } },
     "surface": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.9921568627450981, 0.9803921568627451], "hex": "#FFFDFA" } },

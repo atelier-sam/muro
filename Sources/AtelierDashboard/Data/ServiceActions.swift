@@ -22,9 +22,9 @@ enum ServiceActions {
 
     /// Test HTTP rapide d'une URL → code de réponse lisible.
     static func test(url: String) async -> String {
-        guard let u = URL(string: url) else { return "URL invalide" }
+        guard let u = URL(string: url) else { return L("URL invalide") }
         var r = URLRequest(url: u); r.timeoutInterval = 8
-        guard let (_, resp) = try? await URLSession.shared.data(for: r) else { return "injoignable" }
+        guard let (_, resp) = try? await URLSession.shared.data(for: r) else { return L("injoignable") }
         return "HTTP \((resp as? HTTPURLResponse)?.statusCode ?? -1)"
     }
 }

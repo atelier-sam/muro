@@ -47,7 +47,8 @@ enum FenetreAccueil {
             NSApplication.shared.activate(ignoringOtherApps: true)
             return
         }
-        let modele = ModeleAccueil(mur: mur, reglerLieu: { settings.lieuMeteo = $0 })
+        let modele = ModeleAccueil(mur: mur, reglerLieu: { settings.lieuMeteo = $0 }, parolesAChoisir: settings.parolesAChoisir,
+                                   repondreAuxParoles: { settings.repondreAuxParoles($0) })
         modele.fermer = { FenetreAccueil.fermer() }
         let hote = NSHostingController(rootView: AccueilHoteVue(modele: modele, settings: settings,
                                                                 surHauteur: { FenetreAccueil.ajusterHauteur($0) })

@@ -13,7 +13,7 @@
 // invalide (surlongue, substitut, au-delà de U+10FFFF), marque d'ordre des octets, contenu après la valeur,
 // nombre hors de la plage d'un Double (`1e999`), imbrication au-delà de `profondeurMax`.
 //
-// Arbre produit (types Swift natifs, jamais `NSNumber`) : `[String: Any]`, `[Any]`, `String`, `Int` (entier
+// Arbre produit (types Swift natifs, jamais `NSNumber`) : `ObjetJSON` (clés comparées octet par octet), `[Any]`, `String`, `Int` (entier
 // qui tient dans 64 bits, hors `-0`), `Double` (tout autre nombre, `-0` compris : serde_json en fait un
 // flottant lui aussi), `Bool`, `NSNull`.
 
@@ -77,18 +77,16 @@ struct LecteurJSON {
         i += attendu.count
     }
 
-    private mutating func objet(profondeur: Int) throws(ErreurContrat) -> [String: Any] {
+    private mutating func objet(profondeur: Int) throws(ErreurContrat) -> ObjetJSON {
         guard profondeur <= profondeurMax else { throw refus("imbrication trop profonde") }
         i += 1   // {
-        var sortie: [String: Any] = [:]
+        var sortie: ObjetJSON = [:]
         espaces()
         if i < o.count, o[i] == 0x7D { i += 1; return sortie }
         while true {
             espaces()
             guard i < o.count, o[i] == 0x22 else { throw refus("nom de champ attendu") }
-            let cle = try chaine()
-            // `String` compare à l'équivalence canonique : deux écritures du même mot sont une clé dupliquée,
-            // ce qui refuse un peu plus que serde_json (octet pour octet) — du côté sûr.
+            let cle = TexteExact(try chaine())
             guard sortie[cle] == nil else { throw refus("champ dupliqué") }
             espaces()
             guard i < o.count, o[i] == 0x3A else { throw refus("« : » attendu") }

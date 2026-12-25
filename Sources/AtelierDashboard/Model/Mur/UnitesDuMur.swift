@@ -57,7 +57,7 @@ extension EntreePlugin {
 extension ModelePlugins {
     /// `declarations`, sans les pages Maison quand l'unité Maison est retirée.
     func declarations(maisonAjoutee: Bool) -> FormesDeclarees {
-        Dictionary(entrees.filter { $0.estPosable && (maisonAjoutee || !$0.estPageMaison) }.map { ($0.ref, $0.formes) },
+        Dictionary(entrees.filter { estDeclarable($0) && (maisonAjoutee || !$0.estPageMaison) }.map { ($0.ref, $0.formes) },
                    uniquingKeysWith: { premier, _ in premier })
     }
 }

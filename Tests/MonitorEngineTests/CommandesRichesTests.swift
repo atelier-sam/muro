@@ -36,6 +36,14 @@ private enum VecteursRiches {
                 o["corps"] = ["v": "{valeur.v}"]
                 o["parametres"] = ["v": p]
             }
+            // Des `domaines` en font une commande sur l'élément touché.
+            if let d = k["domaines"] {
+                var corps = o["corps"] as? [String: Any] ?? [:]
+                corps["entity_id"] = "{element.entite}"
+                o["corps"] = corps
+                o["domaines"] = d
+                o["url"] = "http://nas.local:8123/api/services/\((d as? [String])?.first ?? "?")/toggle"
+            }
             return o
         }
         return try manifesteV2(commandes: brutes).commandes

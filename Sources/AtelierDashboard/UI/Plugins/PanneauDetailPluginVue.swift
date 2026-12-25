@@ -127,7 +127,13 @@ final class ModelePanneauDetail {
     private func traiter(_ e: NSEvent) -> Bool {
         // Un événement d'une AUTRE fenêtre (Réglages, popover) n'est pas pour la carte du mur.
         if let w = e.window, let mur = FenetreMurale.fenetre, w !== mur { return false }
-        guard let g = Self.geste(type: e.type, keyCode: e.keyCode, modificateurs: e.modifierFlags, bouton: e.buttonNumber,
+        // Un doigt posé sur la liste qui défile commence un glissé : le panneau reste ouvert.
+        if e.type == .leftMouseDown, RepereZonePanneau.contient(e) { return false }
+        // Chaque champ n'est lu que sur l'événement qui le porte : `keyCode` d'une molette ou d'un clic lève une exception
+        // d'AppKit, et l'événement était perdu (23/12 : ni défilement, ni fermeture au clic).
+        let bouton = switch e.type { case .leftMouseDown, .rightMouseDown, .otherMouseDown: e.buttonNumber; default: 0 }
+        guard let g = Self.geste(type: e.type, keyCode: e.type == .keyDown ? e.keyCode : 0, modificateurs: e.modifierFlags,
+                                 bouton: bouton,
                                  dx: e.type == .scrollWheel ? e.scrollingDeltaX : 0,
                                  dy: e.type == .scrollWheel ? e.scrollingDeltaY : 0) else { return false }
         return geste(g)
@@ -151,6 +157,39 @@ final class ModelePanneauDetail {
             return abs(dx) > abs(dy) ? .defilement : nil
         default:
             return nil
+        }
+    }
+}
+
+/// Le cadre, dans la fenêtre, de la zone qui défile du panneau ouvert. Une vue d'AppKit : elle seule convertit son cadre à
+/// travers la mise à l'échelle du mur, dans le repère des événements que l'écoute reçoit.
+struct RepereZonePanneau: NSViewRepresentable {
+    final class Vue: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    /// TOUTES les zones vivantes, tenues faiblement : une seule référence pointait vers une copie déjà partie dès que la vue
+    /// était montée deux fois (le mur garde plusieurs pages et se photographie), et le glissé refermait la liste.
+    @MainActor private static let vues = NSHashTable<Vue>.weakObjects()
+
+    func makeNSView(context: Context) -> Vue {
+        let v = Vue()
+        Self.vues.add(v)
+        return v
+    }
+
+    func updateNSView(_ v: Vue, context: Context) {}
+
+    @MainActor static func contient(_ e: NSEvent) -> Bool {
+        contient(e.locationInWindow, fenetre: e.window)
+    }
+
+    /// `fenetre` nil : AppKit donne alors le point à l'écran, et non dans une fenêtre.
+    @MainActor static func contient(_ point: NSPoint, fenetre: NSWindow?) -> Bool {
+        vues.allObjects.contains { v in
+            guard let sienne = v.window, fenetre == nil || fenetre === sienne else { return false }
+            let ici = fenetre == nil ? sienne.convertPoint(fromScreen: point) : point
+            return v.convert(v.bounds, to: nil).contains(ici)
         }
     }
 }
@@ -218,7 +257,9 @@ struct PanneauDetailPluginVue: View {
             Rectangle().fill(p.trait).frame(height: 1).padding(.vertical, (Plan.hauteurFilet - 1) / 2)
             // Plus haut que `hauteurMax` (une file de quarante lignes cachées) : le corps DÉFILE dans le panneau, l'en-tête reste.
             if Plan.hauteur(contenu) > Plan.hauteurMax {
-                ScrollView(.vertical) { corps }.scrollIndicators(.visible)
+                // `DragScroll`, comme partout sur le mur mis à l'échelle : la molette ET le doigt (23/12 : avec un `ScrollView`, la
+                // liste des tâches en attente ne descendait pas).
+                DragScroll { corps }.background(RepereZonePanneau())
             } else {
                 corps
             }
@@ -301,7 +342,7 @@ struct CalquePanneauDetail: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                if let ouvert, let contenu, let ancre = cadres[ouvert] {
+                if let ouvert, let contenu, let ancre = ElementSynthetique.cadre(de: ouvert, dans: cadres) {
                     // POURQUOI un fond qui reçoit le clic, en plus de l'écoute d'AppKit (`ModelePanneauDetail.armer`) : la
                     // fenêtre du mur se déplace par son fond (`isMovableByWindowBackground`). Un clic sur une zone VIDE est
                     // pris par macOS comme le début d'un déplacement et n'atteint jamais l'app, donc jamais l'écoute :

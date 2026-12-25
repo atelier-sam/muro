@@ -61,7 +61,9 @@ struct ExemplairesPluginVue: View {
                 // Fermé quand une version plus récente du plugin a écrit ces réglages : on ne retouche pas ce qu'on ne connaît pas
                 // (V1.9). Le modèle refuse aussi (`modifierExemplaire`) ; ce bouton absent n'est que la politesse de la vue.
                 if case .plusRecent = e.etatExemplaire {} else {
-                    BoutonReglage(titre: L("Régler")) { formulaires.ouvrir(retouche: e.exemplaire) }
+                    BoutonReglage(titre: L("Régler")) {
+                        formulaires.ouvrir(retouche: e.exemplaire, sites: modele.sitesDesJetons(plugin: plugin, id: e.exemplaire.id))
+                    }
                         .reglage("exemplaires.regler")
                 }
                 if stocke {
@@ -157,16 +159,20 @@ struct ExemplairesPluginVue: View {
                 } droite: { saisie(champ) }
                 .reglage(ReglageId("exemplaires.champ"))
                 if let refus = champ.refus { ProblemeReglage(texte: refus, dansCarte: true) }
+                if let aide = champ.aideVisible { NoteReglage(texte: aide, dansCarte: true) }
             }
             ForEach(jetons) { jeton in
                 LigneReglage {
-                    NomSousReglage(nom: jeton.libelle + (jeton.requis && !jeton.pose ? " *" : ""), sous: jeton.phrase,
+                    NomSousReglage(nom: jeton.libelle + (jeton.obligatoire ? " *" : ""), sous: jeton.phrase,
                                    ambre: jeton.ambre)
                 } droite: {
                     if let c = jeton.connexion { connexion(jeton, c, brouillon: brouillon) } else { champJeton(jeton, brouillon: brouillon) }
                 }
                 .reglage(ReglageId("exemplaires.jeton"))
-                if let refus = jeton.refus { ProblemeReglage(texte: refus, dansCarte: true) }
+                if let phrase = jeton.refus ?? jeton.demande { ProblemeReglage(texte: phrase, dansCarte: true, erreur: jeton.refusDAdresse) }
+                if let aide = jeton.aideVisible { NoteReglage(texte: aide, dansCarte: true) }
+                if let phrase = jeton.sansAdresse { ProblemeReglage(texte: phrase, dansCarte: true) }
+                if let phrase = jeton.enClair { ProblemeReglage(texte: phrase, dansCarte: true) }
             }
             if !sites.isEmpty {
                 NoteReglage(texte: L("Sites joignables en plus de ceux du plugin : ") + sites.joined(separator: ", "), dansCarte: true)
@@ -205,9 +211,9 @@ struct ExemplairesPluginVue: View {
     @ViewBuilder
     private func champJeton(_ jeton: ChampJeton, brouillon: BrouillonExemplaire) -> some View {
         HStack(spacing: 8) {
-            ChampSecretReglage(indication: jeton.pose ? L("Posé : laisse vide pour le garder") : L("Colle le jeton"),
+            ChampSecretReglage(indication: jeton.indication,
                                texte: Binding(get: { formulaires.brouillon(plugin)?.saisies[jeton.cle] ?? "" },
-                                              set: { formulaires.saisir(plugin, cle: jeton.cle, $0) }), largeur: 220)
+                                              set: { formulaires.saisir(plugin, cle: jeton.cle, $0) }), largeur: 220, rappels: jeton.rappels)
             if jeton.pose, let id = brouillon.modifie {
                 BoutonReglage(titre: L("Effacer"), style: .lien) { modele.effacerJeton(plugin: plugin, id: id, nom: jeton.nom) }
                     .help(L("Retire ce jeton du trousseau ; l'exemplaire ne sera plus lu tant qu'il n'est pas reposé"))

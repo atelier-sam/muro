@@ -98,6 +98,9 @@ codes_erreur! {
     PointInvalide => "point_invalide",
     MusiqueInvalide => "musique_invalide",
     ConnecteurInvalide => "connecteur_invalide",
+    CleEnDouble => "cle_en_double",
+    LecturesTropNombreuses => "lectures_trop_nombreuses",
+    LectureInvalide => "lecture_invalide",
 }
 
 /// Un refus du contrat : un code stable, et ce que le plugin a écrit d'en cause (jamais un secret).
@@ -128,7 +131,7 @@ impl ErreurContrat {
             CodeErreur::SchemaManquant => format!("Le champ « schema » manque{d}."),
             CodeErreur::SchemaIllisible => format!("Le champ « schema » doit être un entier à partir de 1{d}."),
             CodeErreur::SchemaTropRecent => format!(
-                "Ce plugin demande une version du contrat plus récente que celle de ce Dashboard (v{VERSION_CONTRAT}){d}."
+                "Ce plugin demande une version du contrat plus récente que celle de cette app (v{VERSION_CONTRAT}){d}."
             ),
             CodeErreur::IdManquant => format!("Le champ « id » manque{d}."),
             CodeErreur::IdInvalide => {
@@ -189,7 +192,7 @@ impl ErreurContrat {
             CodeErreur::SecretsTropNombreux => format!("Quatre jetons au plus{d}."),
             CodeErreur::SecretInvalide => format!("Un jeton est mal déclaré{d}."),
             CodeErreur::EnteteInvalide => format!("Un en-tête de la requête est mal écrit{d}."),
-            CodeErreur::CommandesTropNombreuses => format!("Huit commandes au plus{d}."),
+            CodeErreur::CommandesTropNombreuses => format!("Douze commandes au plus{d}."),
             CodeErreur::CommandeInvalide => format!("Une commande est mal déclarée{d}."),
             CodeErreur::AbonnementInvalide => format!("L'abonnement en temps réel est mal déclaré{d}."),
             CodeErreur::ModuleInvalide => format!(
@@ -203,8 +206,99 @@ impl ErreurContrat {
             CodeErreur::ConnecteurInvalide => format!(
                 "Le champ « connecteurs » est une liste de huit identifiants au plus (minuscules, chiffres et tirets), sans doublon{d}."
             ),
+            CodeErreur::CleEnDouble => {
+                format!(
+                    "Une même clé est écrite en français et en anglais dans le même objet : garde une seule des deux{d}."
+                )
+            }
+            CodeErreur::LecturesTropNombreuses => format!("Quatre lectures déclarées au plus{d}."),
+            CodeErreur::LectureInvalide => format!("Une lecture est mal déclarée{d}."),
         }
     }
+
+    /// La même phrase en anglais, avec les clés anglaises du contrat. Le détail reste celui du lecteur : un texte du plugin,
+    /// ou une clé, dite alors en anglais elle aussi.
+    #[must_use]
+    pub fn phrase_anglaise(&self) -> String {
+        let d = self.detail.as_deref().map(detail_anglais).map(|d| format!(" ({d})")).unwrap_or_default();
+        let phrase = match self.code {
+            CodeErreur::JsonIllisible => "The file isn't valid JSON",
+            CodeErreur::TailleExcessive => "The file is too large",
+            CodeErreur::SchemaManquant => "\"schema\" is missing",
+            CodeErreur::SchemaIllisible => "\"schema\" must be an integer, 1 or more",
+            CodeErreur::SchemaTropRecent => {
+                "This plugin needs a newer version of the app: this one understands \"schema\" 1 and 2"
+            }
+            CodeErreur::IdManquant => "\"id\" is missing",
+            CodeErreur::IdInvalide => {
+                "\"id\" isn't valid: lowercase letters, digits and hyphens, 40 characters at most"
+            }
+            CodeErreur::NomManquant => "\"name\" is missing or empty",
+            CodeErreur::VersionManquante => "\"version\" is missing or empty",
+            CodeErreur::VersionInvalide => "\"version\" must be SemVer 2.0, such as \"0.1.0\" or \"1.2.3-beta.1\"",
+            CodeErreur::ComposantInconnu => "\"component\" must be stat, list, status, gauge or text",
+            CodeErreur::FormesManquantes => "\"sizes\" must name at least one size, or be left out to accept them all",
+            CodeErreur::FormeInconnue => "\"sizes\" only knows small, medium, wide, tall, large and full",
+            CodeErreur::FormeHorsComposant => "This component can't be drawn in this size",
+            CodeErreur::TransportManquant => "\"transport\" is missing",
+            CodeErreur::TransportInconnu => {
+                "\"transport.type\" must be exec, http, file or wasm (wasm needs \"schema\": 2)"
+            }
+            CodeErreur::ArgvInvalide => "\"argv\" must be a list of 1 to 16 strings",
+            CodeErreur::ArgvRelatif => {
+                "The first item of \"argv\" must be an absolute path or start with {folder}/, without \"..\""
+            }
+            CodeErreur::ShellRefuse => "A shell can't be run as a plugin",
+            CodeErreur::UrlInvalide => "The address isn't valid: it needs a host, and no user name or password",
+            CodeErreur::UrlSchemaRefuse => "Only http and https addresses are read",
+            CodeErreur::CheminInvalide => "\"path\" must be absolute or start with {folder}/, without \"..\"",
+            CodeErreur::RelectureIllisible => "\"refresh_s\" must be an integer",
+            CodeErreur::RelectureTropCourte => "\"refresh_s\" must be at least 10 seconds",
+            CodeErreur::RelectureTropLongue => "\"refresh_s\" can't exceed 86400 seconds",
+            CodeErreur::ActionsTropNombreuses => "At most eight allowed actions",
+            CodeErreur::ActionTypeInconnu => "An allowed action's \"type\" must be url or app",
+            CodeErreur::ActionInvalide => "An allowed action isn't written correctly",
+            CodeErreur::SchemaActionInterdit => "This address scheme is never allowed (file, javascript, data…)",
+            CodeErreur::HotesManquants => "A \"url\" action must name its sites in \"hosts\"",
+            CodeErreur::HoteInvalide => "Invalid site name in \"hosts\"",
+            CodeErreur::AppIdInvalide => "Invalid app identifier",
+            CodeErreur::EpochManquant => {
+                "\"generated_at_epoch\" is missing: without it, an old value would look new (only exec plugins may leave it out)"
+            }
+            CodeErreur::EpochIllisible => "\"generated_at_epoch\" must be a positive integer, in seconds",
+            CodeErreur::StatutManquant => "\"status\" is missing",
+            CodeErreur::StatutInconnu => "\"status\" must be ok, warn, fail or unknown",
+            CodeErreur::DonneesManquantes => "\"data\" is missing",
+            CodeErreur::DonneesInvalides => "\"data\" doesn't match the component",
+            CodeErreur::ReglagesTropNombreux => "At most twelve settings",
+            CodeErreur::ReglageInvalide => "A setting isn't written correctly",
+            CodeErreur::GabaritInvalide => "A \"{setting.…}\" placeholder in the address isn't valid",
+            CodeErreur::SecretsTropNombreux => "At most four secrets",
+            CodeErreur::SecretInvalide => "A secret isn't declared correctly",
+            CodeErreur::EnteteInvalide => "A request header isn't written correctly",
+            CodeErreur::CommandesTropNombreuses => "At most twelve commands",
+            CodeErreur::CommandeInvalide => "A command isn't declared correctly",
+            CodeErreur::AbonnementInvalide => "The live subscription isn't declared correctly",
+            CodeErreur::ModuleInvalide => {
+                "\"module\" is a file name in the plugin's folder: lowercase letters, digits, \". _ -\", ending in .wasm"
+            }
+            CodeErreur::PointInconnu => "Unknown extension point: this app knows \"music.source@1\"",
+            CodeErreur::PointInvalide => "An extension point isn't declared correctly",
+            CodeErreur::MusiqueInvalide => "\"music\" isn't written correctly",
+            CodeErreur::ConnecteurInvalide => {
+                "\"connectors\" is a list of at most eight identifiers (lowercase letters, digits and hyphens), without duplicates"
+            }
+            CodeErreur::CleEnDouble => "The same key is written in French and in English in one object: keep only one",
+            CodeErreur::LecturesTropNombreuses => "At most four declared reads",
+            CodeErreur::LectureInvalide => "A read isn't declared correctly",
+        };
+        format!("{phrase}{d}.")
+    }
+}
+
+/// Le détail d'un refus nomme souvent une clé, seule ou au bout d'un chemin (`serveur : libelle`).
+fn detail_anglais(detail: &str) -> String {
+    detail.split(" : ").map(crate::equivalences::cle_anglaise).collect::<Vec<_>>().join(": ")
 }
 
 impl fmt::Display for ErreurContrat {

@@ -29,6 +29,17 @@ enum ModeBanc {
     /// Décidé UNE fois, au lancement du processus : le mode ne change pas en cours de route.
     static let actif: Bool = demande(par: CommandLine.arguments)
 
+    /// Construit pour le développement (`swift build` sans `-c release`). Un produit VENDU garde son essai et sa licence en mode
+    /// banc : il les lit sans les écrire, et la carte de fin arrête le mur comme d'habitude. L'argument est dans le binaire
+    /// publié : sans rien de lisible, seule une version de développement ouvre donc le mur (`ModeleLicence`).
+    static let developpement: Bool = {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }()
+
     /// Pur : l'écran sur lequel poser la fenêtre d'un banc. Jamais la dalle murale (`EcranMural`), même si elle
     /// est la seule à porter le cadre enregistré de la fenêtre ; `nil` quand elle est le SEUL écran (le banc
     /// laisse alors la fenêtre où le système l'a mise : rien à déplacer sans autre écran).

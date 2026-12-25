@@ -35,6 +35,15 @@ extension ProduitDashboard: ListeDesUnites {
     public static var unites: [InscriptionUnite] { ModulesEnregistres.unites }
 }
 
+// Muro est vendu : ses services en ligne sont ceux qui l'autorisent. La météo vient de MET Norway et les villes de GeoNames
+// (CC BY 4.0) ; la plateforme de Spotify, interdite à une app payante, n'est pas déclarée, donc rien d'elle n'existe ici ; les
+// paroles attendent l'accord de la personne.
+extension ProduitDashboard: MeteoDuProduit {
+    public static var fournisseurMeteo: FournisseurMeteo { .metNorway(agent: EditeurPublic.agentMeteo) }
+}
+
+extension ProduitDashboard: ParolesSurChoix {}
+
 extension ProduitDashboard: LanguesDuProduit {
     public static var langues: [Langue] { [.francais, .anglais] }
 }

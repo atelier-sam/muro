@@ -75,11 +75,13 @@ public struct ReglagePlugin: Equatable, Sendable {
     public let choix: [String]
     /// Un exemplaire ne se lance pas tant qu'un réglage requis n'a ni valeur ni défaut.
     public let requis: Bool
+    /// Une phrase de l'auteur, montrée sous le champ : où trouver ce qu'il faut écrire. Jamais dans l'accord, c'est sa parole.
+    public let aide: String?
 
     public init(cle: String, type: TypeReglagePlugin, libelle: String, defaut: ValeurReglage? = nil,
-                choix: [String] = [], requis: Bool = false) {
+                choix: [String] = [], requis: Bool = false, aide: String? = nil) {
         self.cle = cle; self.type = type; self.libelle = libelle
-        self.defaut = defaut; self.choix = choix; self.requis = requis
+        self.defaut = defaut; self.choix = choix; self.requis = requis; self.aide = aide
     }
 
     /// Réglages permis dans un manifeste.
@@ -92,6 +94,29 @@ public struct ReglagePlugin: Equatable, Sendable {
     public static let borneCle = 32
     /// Le jeton d'un réglage dans un gabarit : `{reglage.cle}`.
     public static let prefixeJeton = "{reglage."
+    /// Ce qui suit la clé d'un réglage de type adresse pour en citer le PROTOCOLE avec le site : `{reglage.serveur.origine}`
+    /// rend `https://ha.exemple.fr`. Une clé ne porte pas de point (`cleValide`) : aucune confusion possible.
+    public static let suffixeOrigine = ".origine"
+
+    /// La clé citée par un gabarit, et s'il en veut l'origine : `serveur.origine` → (`serveur`, vrai).
+    static func lireCitation(_ ecrite: String) -> (cle: String, origine: Bool) {
+        ecrite.hasSuffix(suffixeOrigine) ? (String(ecrite.dropLast(suffixeOrigine.count)), true) : (ecrite, false)
+    }
+
+    /// Le site d'une adresse à gabarits, en indices de scalaires : `debut..<fin`. Une origine en tête (`{reglage.x.origine}/api`)
+    /// tient lieu de protocole et de site : sans cela, un « :// » du chemin passerait pour le vrai. `nil` : aucun site lisible.
+    /// Une seule fonction pour le jugement du manifeste et le remplissage, qui doivent voir le même site.
+    static func site(dans u: [Unicode.Scalar]) -> Range<Int>? {
+        let prefixe = Array(prefixeJeton.unicodeScalars)
+        if u.starts(with: prefixe), let fermeture = u.firstIndex(of: "}"),
+           lireCitation(String(String.UnicodeScalarView(u[prefixe.count..<fermeture]))).origine {
+            return 0..<(fermeture + 1)
+        }
+        guard u.count >= 3,
+              let i = (0...(u.count - 3)).first(where: { u[$0] == ":" && u[$0 + 1] == "/" && u[$0 + 2] == "/" }) else { return nil }
+        let d = i + 3
+        return d..<(u[d...].firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? u.count)
+    }
 
     /// `^[a-z][a-z0-9_]{0,31}$`
     public static func cleValide(_ cle: String) -> Bool {
@@ -108,6 +133,7 @@ public struct ReglagePlugin: Equatable, Sendable {
         var o: [String: Any] = ["cle": cle, "type": type.rawValue, "libelle": libelle, "requis": requis]
         if let defaut { o["defaut"] = defaut.json }
         if !choix.isEmpty { o["choix"] = choix }
+        if let aide { o["aide"] = aide }
         return o
     }
 
@@ -136,6 +162,16 @@ public struct ReglagePlugin: Equatable, Sendable {
         return reglages
     }
 
+    struct AideIllisible: Error {}
+
+    /// `aide` d'un réglage ou d'un jeton : une ligne de texte nu, 200 caractères. Un autre type est refusé ; vide, elle n'existe pas.
+    static func lireAide(_ brut: Any?) -> Result<String?, AideIllisible> {
+        guard let brut else { return .success(nil) }
+        guard let s = JSONLu.chaine(brut) else { return .failure(AideIllisible()) }
+        let propre = TextePlugin.assainir(s, max: TextePlugin.Borne.aide)
+        return .success(propre.isEmpty ? nil : propre)
+    }
+
     private static func lireUn(_ element: Any) throws(ErreurContrat) -> ReglagePlugin {
         guard let o = JSONLu.objet(element) else { throw refus("un réglage doit être un objet") }
 
@@ -161,7 +197,8 @@ public struct ReglagePlugin: Equatable, Sendable {
             }
             for v in liste {
                 guard let s = JSONLu.chaine(v), !s.isEmpty, s.unicodeScalars.count <= borneChoix,
-                      TextePlugin.assainir(s, max: borneChoix) == s, !choix.contains(s) else {
+                      TexteExact(TextePlugin.assainir(s, max: borneChoix)) == TexteExact(s),
+                      !choix.contains(where: { TexteExact($0) == TexteExact(s) }) else {
                     throw refus("\(cle) : choix")
                 }
                 choix.append(s)
@@ -170,8 +207,9 @@ public struct ReglagePlugin: Equatable, Sendable {
             throw refus("\(cle) : « choix » n'a de sens que pour un réglage « choix »")
         }
 
+        guard case .success(let aide) = lireAide(o["aide"]) else { throw refus("\(cle) : aide") }
         let defaut = try lireDefaut(cle: cle, type: type, brut: o["defaut"], choix: choix)
-        return ReglagePlugin(cle: cle, type: type, libelle: libelle, defaut: defaut, choix: choix, requis: requis)
+        return ReglagePlugin(cle: cle, type: type, libelle: libelle, defaut: defaut, choix: choix, requis: requis, aide: aide)
     }
 
     private static func lireDefaut(cle: String, type: TypeReglagePlugin, brut: Any?,
@@ -189,7 +227,7 @@ public struct ReglagePlugin: Equatable, Sendable {
             guard let b = brut as? Bool else { throw invalide }
             return .booleen(b)
         case .choix:
-            guard let s = JSONLu.chaine(brut), choix.contains(s) else { throw invalide }
+            guard let s = JSONLu.chaine(brut), choix.contains(where: { TexteExact($0) == TexteExact(s) }) else { throw invalide }
             return .texte(s)
         case .adresse:
             // Le serveur est choisi par la personne, jamais désigné par le plugin seul.
@@ -205,7 +243,9 @@ public struct ReglagePlugin: Equatable, Sendable {
     ///  - dans le site, le jeton est TOUT le site (rien devant, rien derrière) et le réglage est une adresse ;
     ///  - dans le chemin ou la requête, le réglage n'est pas une adresse ;
     ///  - jamais dans le fragment (`#…`), qui ne part pas au serveur ;
-    ///  - jamais avant `://` ; toute autre accolade est refusée.
+    ///  - jamais avant `://`, sauf `{reglage.cle.origine}` : il porte le protocole ET le site, il est donc tout le début de
+    ///    l'adresse (derrière lui, le chemin, la requête, le fragment ou la fin), et le réglage est une adresse ;
+    ///  - toute autre accolade est refusée.
     static func substituerPourAnalyse(_ url: String, reglages: [ReglagePlugin]) throws(ErreurContrat) -> String {
         func refusGabarit(_ detail: String) -> ErreurContrat { ErreurContrat(.gabaritInvalide, detail) }
 
@@ -213,14 +253,8 @@ public struct ReglagePlugin: Equatable, Sendable {
         let prefixe = Array(prefixeJeton.unicodeScalars)
         func reste(_ i: Int) -> String { extrait(String(String.UnicodeScalarView(u[i...])), 40) }
 
-        var debutSite: Int?
-        if u.count >= 3 {
-            for i in 0...(u.count - 3) where u[i] == ":" && u[i + 1] == "/" && u[i + 2] == "/" { debutSite = i + 3; break }
-        }
-        var finSite: Int?
-        if let d = debutSite {
-            finSite = u[d...].firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? u.count
-        }
+        let lieu = Self.site(dans: u)
+        let debutSite = lieu?.lowerBound, finSite = lieu?.upperBound
         // Le fragment ne part jamais au serveur : un réglage écrit là se déclarerait utile sans jamais rien changer à la
         // requête (revue Codex du 25/11/2026). Aucune clé ne porte « # » : le premier est bien le début du fragment.
         let debutFragment = u.firstIndex(of: "#")
@@ -235,11 +269,19 @@ public struct ReglagePlugin: Equatable, Sendable {
                 }
                 let debutCle = i + prefixe.count
                 guard let fermeture = u[debutCle...].firstIndex(of: "}") else { throw refusGabarit(reste(i)) }
-                let cle = String(String.UnicodeScalarView(u[debutCle..<fermeture]))
+                let ecrite = String(String.UnicodeScalarView(u[debutCle..<fermeture]))
+                let (cle, origine) = lireCitation(ecrite)
                 guard cleValide(cle), let reglage = reglages.first(where: { $0.cle == cle }) else {
-                    throw refusGabarit(extrait(cle, 40))
+                    throw refusGabarit(extrait(ecrite, 40))
                 }
                 let finJeton = fermeture + 1
+                if origine {
+                    let seulDevantLeChemin = i == 0 && (finJeton == u.count || u[finJeton] == "/" || u[finJeton] == "?" || u[finJeton] == "#")
+                    guard reglage.type == .adresse, seulDevantLeChemin else { throw refusGabarit(ecrite) }
+                    sortie.append(contentsOf: "https://exemple.test".unicodeScalars)
+                    i = finJeton
+                    continue
+                }
                 if let df = debutFragment, i > df { throw refusGabarit(cle) }
                 if let d = debutSite, let f = finSite, i >= d, i < f {
                     // Dans le site : le jeton EST le site, et ce réglage est une adresse.

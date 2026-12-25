@@ -1,7 +1,7 @@
 # SDK des plugins de données du Dashboard (contrat v1). Voir docs/plugins.md à la racine du dépôt.
 #
 # Les versions ci-dessous ont été vérifiées sur crates.io le 2026-11-09 (max_stable_version) :
-# serde 1.0.229, serde_json 1.0.154, schemars 1.2.3, clap 4.6.7.
+# serde_json 1.0.157 (trois avis RUSTSEC de décembre avant elle), schemars 1.2.3, clap 4.6.7. serde : 1.0.230 le 24/12, la 1.0.229 a été retirée de crates.io.
 [workspace]
 resolver = "3"
 members = [
@@ -23,9 +23,11 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 schemars = "1.2.3"
+# L'empreinte du corps d'une lecture déclarée (contrat) et celle des modules (boîte).
+sha2 = "0.11.1"
 clap = { version = "4.6.7", features = ["derive"] }
 # Attendre la fin d'un plugin SANS le réaper (waitid + WNOWAIT) et frapper son groupe : sans unsafe, comme l'hôte
 # (revue Codex du 09/11, MED 6). `fs` : les drapeaux d'ouverture (O_NONBLOCK, MED 7).

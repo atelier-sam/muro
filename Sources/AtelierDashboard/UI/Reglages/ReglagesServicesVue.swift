@@ -142,7 +142,7 @@ struct ReglagesServicesVue: View {
 
     private func detail(_ l: VisibiliteServices.Ligne) -> String? {
         if let u = l.url, !u.isEmpty { return u }
-        if let c = l.container { return "conteneur : \(c)" }
+        if let c = l.container { return L("conteneur : \(c)") }
         return nil
     }
 

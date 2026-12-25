@@ -101,6 +101,10 @@ public enum SurfaceId: String, CaseIterable, Sendable {
     case servicesActions
     /// La phrase du flux (« Surveillance en pause ») en tête de la carte, quand elle arrive ou repart carte ouverte.
     case servicesFlux
+
+    // Essai terminé (produit vendu seulement).
+    /// La carte de fin d'essai prend la place du mur, et la rend quand une licence s'active.
+    case finEssai
 }
 
 /// Comment une surface apparaît et repart (le vocabulaire d'AGENTS.md, « Animations »).
@@ -210,6 +214,9 @@ enum SurfacesAnimees {
         case .servicesFlux:
             SurfaceAnimee(id: id, audit: "D13", quoi: "Phrase du flux en tête de la carte Services (arrivée, départ)",
                           style: .remontee, jeton: .petit)
+        case .finEssai:
+            SurfaceAnimee(id: id, audit: "V2", quoi: "Carte de fin d'essai à la place du mur, et le mur qui revient à l'activation",
+                          style: .remontee, jeton: .carte)
         }
     }
 

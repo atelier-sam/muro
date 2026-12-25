@@ -26,6 +26,7 @@ struct ModulePlugin: WidgetParFormes {
     var maintenant: Date = Date()
 
     var ref: WidgetRef { entree.ref }
+    var plafond: Etendue { entree.plafond }
 
     /// Le fond ouvre la carte que la réponse FRAÎCHE décrit ; sans carte (ou réponse périmée), il ne fait rien.
     var detail: DetailDecision { entree.decritUneCarte(maintenant: maintenant) ? .carte(entree.kindCarte) : .aucune }
@@ -61,11 +62,7 @@ struct ModulePlugin: WidgetParFormes {
                 // Comme une tuile native (`WidgetView`) : la carte grandit depuis le CADRE de la tuile (`sourceDeCarte`), le
                 // point touché ne sert que de repli. Un bouton d'action, geste d'un enfant, passe avant ce toucher du fond.
                 return AnyView(carte
-                    .sourceDeCarte(.tuile(kind), rayon: Radius.widget)
-                    .contentShape(Rectangle())
-                    .onTapGesture(coordinateSpace: .named("canvas")) { loc in
-                        c.onOpen(SourceCarte(kind: kind, id: .tuile(kind), point: loc))
-                    })
+                    .sourceDeTuile(kind, onOpen: c.onOpen))
             })
         })
     }
@@ -89,7 +86,7 @@ struct ModulePlugin: WidgetParFormes {
             if let phrase = await modele.lancerGesteMusique(geste) { siEchec(phrase) }
         case .success(let ouverture):
             guard let r = Self.raccourci(libelle: a.libelle, ouverture: ouverture) else {
-                siEchec("L'adresse demandée n'a pas pu être ouverte.")
+                siEchec(L("L'adresse demandée n'a pas pu être ouverte."))
                 return
             }
             ouvreur.ouvrir(r, siEchec: siEchec)
@@ -161,6 +158,7 @@ struct ModulePluginApercu: WidgetParFormes {
     let prix: String?
 
     var ref: WidgetRef { .plugin(id, exemplaire: exemplaire) }
+    var plafond: Etendue { FormesPlugin.plafond(composant) }
     var detail: DetailDecision { .aucune }
 
     init(entree: EntreePlugin) {
@@ -201,7 +199,7 @@ struct CarteApercuPlugin: View {
             Spacer(minLength: 0)
             Image(systemName: TitresWidgets.symbole(composant: composant))
                 .font(.system(size: petit ? 26 : 40)).foregroundStyle(p.textDim)
-            Text(verbatim: petit ? "Plugin" : "Plugin : ses données sont sur le mur")
+            Text(verbatim: petit ? "Plugin" : L("Plugin : ses données sont sur le mur"))
                 .font(Typo.sans(petit ? 13 : 16, weight: .medium)).foregroundStyle(p.textMuted).lineLimit(2)
             Spacer(minLength: 0)
         }

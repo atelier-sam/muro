@@ -9,6 +9,8 @@ import MonitorEngine
 //   Ce qui le nourrit  Plugins · Connexions
 //   Le Mac             Notifications · Avancé
 //
+// Un produit publié y ajoute Licence (s'il se vend) puis Aide.
+//
 // Avant la refonte il y en avait treize, à plat. Musique, Services, Raccourcis, Cookies et Autorisations sont devenus les
 // réglages de LEUR plugin (`SousPageReglages`, ouverts depuis sa fiche) ; Versions est dans chaque fiche ; Widgets s'appelle
 // Disposition et Apparence, Thèmes. Un lien direct d'avant (le voyant des cookies, le bouton Services du popover) passe par
@@ -24,6 +26,19 @@ enum SectionReglages: String, CaseIterable, Identifiable, Hashable, Sendable {
     case connexions
     case notifications
     case avance
+    /// Un produit qui se vend seulement (`ProduitDashboard.vente`).
+    case licence
+    /// Un produit publié seulement (`ProduitDashboard.aide`) : dernière du groupe.
+    case aide
+
+    static let allCases = sections(vendu: ProduitDashboard.vente != nil)
+    static func sections(vendu: Bool, aide: Bool = ProduitDashboard.aide != nil) -> [SectionReglages] {
+        [.general, .disposition, .themes, .plugins, .connexions] + leMac(vendu: vendu, aide: aide)
+    }
+
+    private static func leMac(vendu: Bool, aide: Bool) -> [SectionReglages] {
+        [.notifications, .avance] + (vendu ? [.licence] : []) + (aide ? [.aide] : [])
+    }
 
     var id: String { rawValue }
 
@@ -36,6 +51,8 @@ enum SectionReglages: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .connexions: L("Connexions")
         case .notifications: L("Notifications")
         case .avance: L("Avancé")
+        case .licence: L("Licence")
+        case .aide: L("Aide")
         }
     }
 
@@ -48,6 +65,8 @@ enum SectionReglages: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .connexions: .connexions
         case .notifications: .notifications
         case .avance: .avance
+        case .licence: .licence
+        case .aide: .aide
         }
     }
 
@@ -61,15 +80,20 @@ enum SectionReglages: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .connexions: L("Un compte se connecte une fois, et tous les plugins qui en ont besoin s'en servent. Les secrets restent dans le trousseau du Mac.")
         case .notifications: L("Ce qui te prévient quand un service tombe : sur ce Mac et sur Telegram.")
         case .avance: L("Ce qui tourne en coulisse.")
+        case .licence: L("L'essai, ta clé et ce Mac.")
+        case .aide: L("Un souci, une question, une idée.")
         }
     }
 
     /// Les trois groupes du rail, dans l'ordre de la planche.
-    static let groupes: [(titre: String, sections: [SectionReglages])] = [
+    /// Recalculés à chaque lecture : gardés, leurs titres resteraient dans la langue du premier affichage.
+    static var groupes: [(titre: String, sections: [SectionReglages])] { groupes(vendu: ProduitDashboard.vente != nil) }
+    static func groupes(vendu: Bool, aide: Bool = ProduitDashboard.aide != nil)
+        -> [(titre: String, sections: [SectionReglages])] { [
         (L("Le mur"), [.general, .disposition, .themes]),
         (L("Ce qui le nourrit"), [.plugins, .connexions]),
-        (L("Le Mac"), [.notifications, .avance]),
-    ]
+        (L("Le Mac"), leMac(vendu: vendu, aide: aide)),
+    ] }
 }
 
 /// OÙ ouvrir la fenêtre : une section, et dans Plugins la fiche choisie et la page de réglages d'un plugin. Les appelants

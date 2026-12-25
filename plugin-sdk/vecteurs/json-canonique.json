@@ -1,0 +1,20 @@
+{
+  "schema_vecteurs": 1,
+  "description": "La forme canonique d'un JSON : sans blanc, clés triées par octets UTF-8, seuls le guillemet, la barre oblique inverse et les caractères de contrôle (U+0000 à U+001F, en \\u00xx minuscule) échappés. C'est sous cette forme que le corps d'une lecture déclarée part, s'affiche à l'approbation et s'empreint : un écart d'un octet entre les deux langages ferait approuver autre chose que ce qui part.",
+  "cas": [
+    {"nom": "objet vide", "entree_texte": "{ }", "attendu": "{}"},
+    {"nom": "liste vide", "entree_texte": "[ ]", "attendu": "[]"},
+    {"nom": "les blancs tombent, les clés se trient", "entree_texte": "{ \"b\" : 1 , \"a\" : [ true , false , null ] }", "attendu": "{\"a\":[true,false,null],\"b\":1}"},
+    {"nom": "la barre oblique n'est pas échappée", "entree_texte": "{\"a\": \"x/y\"}", "attendu": "{\"a\":\"x/y\"}"},
+    {"nom": "une barre oblique échappée est la même", "entree_texte": "{\"a\": \"x\\/y\"}", "attendu": "{\"a\":\"x/y\"}"},
+    {"nom": "guillemet et barre oblique inverse", "entree_texte": "[\"a\\\"b\\\\c\"]", "attendu": "[\"a\\\"b\\\\c\"]"},
+    {"nom": "fins de ligne, tabulation et contrôle en \\u00xx", "entree_texte": "[\"a\\nb\\tc\\u001f\"]", "attendu": "[\"a\\u000ab\\u0009c\\u001f\"]"},
+    {"nom": "U+007F et U+2028 tels quels", "entree_texte": "[\"\\u007f\\u2028\"]", "attendu": "[\"\u007f\u2028\"]"},
+    {"nom": "accents et plan 1 tels quels", "entree_texte": "[\"\\u00e9 \\ud83d\\udca1\"]", "attendu": "[\"é \ud83d\udca1\"]"},
+    {"nom": "é décomposé : gardé tel quel, jamais recomposé", "entree_texte": "{\"e\\u0301\": 1}", "attendu": "{\"e\u0301\":1}"},
+    {"nom": "tri par octets : les majuscules d'abord, puis é, puis un caractère du plan 1", "entree_texte": "{\"\\ud83d\\udca1\": 1, \"\\ufb01\": 2, \"b\": 3, \"B\": 4, \"\\u00e9\": 5}", "attendu": "{\"B\":4,\"b\":3,\"\u00e9\":5,\"\ufb01\":2,\"\ud83d\udca1\":1}"},
+    {"nom": "entiers", "entree_texte": "[0, -5, 9007199254740991]", "attendu": "[0,-5,9007199254740991]"},
+    {"nom": "un modèle Jinja traverse sans changer", "entree_texte": "{\"template\": \"{{ states('light.a') }}{% for s in x %}{% endfor %}\"}", "attendu": "{\"template\":\"{{ states('light.a') }}{% for s in x %}{% endfor %}\"}"},
+    {"nom": "deux clés que seul l'accent distingue : deux clés, triées par octets", "entree_texte": "{\"\\u00e9\": 1, \"e\\u0301\": 2}", "attendu": "{\"e\u0301\":2,\"\u00e9\":1}"}
+  ]
+}

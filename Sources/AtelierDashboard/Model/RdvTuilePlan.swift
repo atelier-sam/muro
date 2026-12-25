@@ -1,24 +1,14 @@
 // RdvTuilePlan.swift
 //
-// Combien de rendez-vous la TUILE murale « Prochains RDV » peut montrer dans la hauteur qu'on lui laisse. Règle PURE (sans
-// SwiftUI), testée, sur une hauteur MESURÉE : la même démarche que `RdvCartePlan` pour la carte plein écran.
+// Tout ce qui se CALCULE pour la tuile « Rendez-vous » : la disposition que la place permet, l'instant où en est un
+// rendez-vous (journée entière, en cours, dans moins d'une heure), le mot du jour, les lignes qui tiennent et ce qui passe à
+// « + N », la coupe d'un titre en fin de mot. Règles PURES (ni SwiftUI ni horloge cachée), testées : `RdvTuilePlanTests`.
 //
-// Pourquoi : la tuile empilait toujours 4 lignes de ~44 pt, plus l'en-tête et « + N autres », quelle que soit la place
-// que la grille lui laissait. Sur le mur, la colonne de droite porte la caisse (183 pt) PUIS les rendez-vous : il restait
-// 165 pt pour ~230 pt de contenu, et la carte sortait par le bas de l'écran (28/11 : « le widget des prochains rendez-vous
-// se déplace complètement de l'écran », 7 RDV à venir).
+// Pourquoi compter au lieu de laisser faire : la tuile sortait de l'écran par le bas quand elle empilait plus que sa case
+// (28/11, 7 rendez-vous à venir). Chaque bloc a donc une hauteur FIXE, lue par la vue ET par la règle.
 //
-// Une seule arithmétique (n lignes = la somme de leurs hauteurs plus (n-1) écarts, comme `RdvCartePlan.hauteur`) mais
-// DEUX jeux de mesures, parce que les deux rendus n'ont pas les mêmes polices : la carte plein écran pose des lignes de 70 pt
-// (police 26), la tuile des lignes de 44 pt (polices 12 à 20). Les constantes de la tuile sont prouvées contre le rendu
-// réel (`RdvTuilePlanTests.testLesMesuresSontCellesDuRendu`) : une police retouchée sans elles ferait de nouveau déborder.
-//
-// Deux rendus de la tuile :
-//  - la LISTE (forme `medium`, rail) : en-tête, jusqu'à 4 lignes, « + N autres » ;
-//  - le HÉROS (`large`) : le prochain RDV en grand, puis « À SUIVRE » et jusqu'à 3 lignes.
-// Le texte ne change jamais de taille : seule la quantité de lignes s'ajuste. S'il reste de la place, aucune ligne n'est
-// retirée ; quand des lignes manquent, l'en-tête le dit toujours (« 7 à venir ») et « + N autres » s'ajoute s'il reste la
-// place : les rendez-vous passent avant la phrase, jamais une fin de liste qui se donne pour complète.
+// La tuile répond à « qu'est-ce qui vient, et dans combien de temps ? » : l'heure est le seul grand chiffre, et le jour n'est
+// écrit que s'il n'est pas aujourd'hui.
 
 import Foundation
 import CoreGraphics
@@ -26,28 +16,15 @@ import MonitorEngine
 
 enum RdvTuilePlan {
 
-    // MARK: Mesures du rendu actuel (liste)
-
-    /// Les polices des lignes de texte simples : UNE valeur, lue par la vue ET par le test des mesures.
-    static let policeReste: CGFloat = 14
-    static let policeVide: CGFloat = 16
-    static let policeSuivre: CGFloat = 11
-
-    /// Au plus 4 lignes dans la liste (c'était déjà le plafond : `prefix(4)`).
-    static let lignesMax = 4
-    /// `SectionLabel` (police 13).
-    static let hauteurEnTete: CGFloat = 16
-    /// Une ligne de RDV : jour (12) + heure (20) à gauche, titre (16) + lieu (13) à droite. Fixée à la plus haute des
-    /// variantes (avec ou sans lieu, avec ou sans heure) pour que la règle compte juste.
-    static let hauteurLigne: CGFloat = 39
-    /// « + N autres » (police 14).
-    static let hauteurReste: CGFloat = 17
-    /// « Aucun rendez-vous à venir. » (police 16).
-    static let hauteurVide: CGFloat = 20
-    /// Écart entre l'en-tête, chaque ligne et le « + N autres » (`VStack(spacing: 10)`).
-    static let ecart: CGFloat = 10
-
     // MARK: Le vide
+
+    static let policeVide: CGFloat = 16
+    /// `SectionLabel` (police 13, composant commun à toutes les cartes).
+    static let hauteurEnTete: CGFloat = 16
+    static let hauteurVide: CGFloat = 20
+    static let ecartVide: CGFloat = 10
+    /// Sans agenda (P4b) : l'invitation (`InvitationTexte.agenda`) avec son bouton, à la hauteur de son gabarit tuile.
+    static var hauteurSansAgenda: CGFloat { InvitationPlan.hauteurTuile }
 
     /// Ce que dit une tuile (ou la carte) sans rendez-vous. UNE règle pour la tuile, sa petite forme et la carte plein écran.
     enum Vide: Equatable {
@@ -55,16 +32,13 @@ enum RdvTuilePlan {
         case chargement
         /// Au moins une source est configurée et rien n'est à venir.
         case aucunAVenir
-        /// AUCUNE source configurée (P4b) : la tuile dit comment brancher un agenda. « Aucun rendez-vous à venir. »
-        /// laisserait croire qu'un agenda a été lu.
+        /// AUCUNE source configurée (P4b) : la tuile dit comment brancher un agenda.
         case sansAgenda
-        /// Le calendrier du Mac est choisi mais pas autorisé (A5) : « Aucun rendez-vous » mentirait (rien n'a été lu).
+        /// Le calendrier du Mac est choisi mais pas autorisé (A5) : « rien » mentirait (rien n'a été lu).
         case calendrierAAutoriser
     }
 
-    /// Pur, testé. Sans source configurée, rien n'est jamais « en chargement » (`EtatAgenda.absent`) : `sansAgenda` passe
-    /// devant par sûreté, pour qu'un état incohérent ne promette pas un chargement qui ne viendra pas. Le calendrier du Mac
-    /// choisi est une source (A5) : `sansAgenda` n'arrive pas avec lui ; pas autorisé, il le dit.
+    /// Pur, testé. Sans source configurée, rien n'est jamais « en chargement ». Le calendrier du Mac choisi est une source (A5).
     static func vide(attente: Bool, sansAgenda: Bool, calendrier: EtatCalendrierMur = .nonChoisi) -> Vide {
         if sansAgenda && calendrier == .nonChoisi { return .sansAgenda }
         if attente { return .chargement }
@@ -74,7 +48,9 @@ enum RdvTuilePlan {
     /// Les phrases du vide.
     static let phraseChargement = L("Chargement…")
     static let phraseAucunAVenir = L("Aucun rendez-vous à venir.")
-    /// L'attente quand le calendrier du Mac est lu (A5) : ce qu'on fait, pas un « chargement » anonyme.
+    /// Ce que la TUILE dit quand rien n'est connu (la carte ouverte garde sa phrase). Le modèle ne connaît rien au-delà des
+    /// rendez-vous relevés : sans eux, il n'y a pas de « premier jour où il y a quelque chose » à annoncer.
+    static let phraseRienDePrevu = L("Rien de prévu")
     static let phraseLectureCalendrier = L("Je lis ton calendrier…")
     static let phraseCalendrierAAutoriser = L("Calendrier du Mac non autorisé.")
 
@@ -86,90 +62,206 @@ enum RdvTuilePlan {
         case .aucunAVenir, .sansAgenda: phraseAucunAVenir
         }
     }
-    /// Sans agenda (P4b, redessiné le 01/12) : l'invitation (`InvitationTexte.agenda`) avec son bouton, à la hauteur que
-    /// son gabarit tuile demande (`InvitationPlan.hauteurTuile`) : le plan de la tuile la compte, rien n'est rogné.
-    static var hauteurSansAgenda: CGFloat { InvitationPlan.hauteurTuile }
 
-    /// Ce que la liste montre dans une hauteur donnée.
-    struct Liste: Equatable {
-        /// Lignes de RDV montrées (0 à `lignesMax`).
-        var lignes: Int
-        /// « + N autres » quand des RDV ne tiennent pas ET que la phrase tient ; `nil` quand tout est montré ou qu'elle
-        /// prendrait la place d'une ligne (l'en-tête dit alors le total).
-        var reste: String?
-        /// L'en-tête tient-il ? Faux seulement quand la hauteur ne laisse même pas la place d'une ligne de titre.
-        var enTete: Bool
-        /// Hauteur du contenu retenu (en-tête, lignes, reste), jamais plus que `disponible` quand `enTete` est vrai.
-        var hauteur: CGFloat
+    static func hauteurEtatVide(sansAgenda: Bool) -> CGFloat {
+        hauteurEnTete + ecartVide + (sansAgenda ? hauteurSansAgenda : hauteurVide)
     }
 
-    /// n lignes occupent la somme de leurs hauteurs plus (n-1) écarts.
-    private static func empiler(_ hauteurs: [CGFloat]) -> CGFloat {
-        hauteurs.isEmpty ? 0 : hauteurs.reduce(0, +) + CGFloat(hauteurs.count - 1) * ecart
-    }
+    // MARK: La hauteur naturelle de la tuile moyenne (son plafond sur le mur)
 
-    /// Hauteur d'une liste de `lignes` lignes, avec ou sans « + N autres ».
-    static func hauteurListe(lignes: Int, avecReste: Bool) -> CGFloat {
-        empiler([hauteurEnTete] + Array(repeating: hauteurLigne, count: lignes) + (avecReste ? [hauteurReste] : []))
-    }
+    /// Le contenu de la tuile 2 × 1 à son plus haut : en-tête, écart, heure, titre sur deux lignes, lieu.
+    static let hauteurMoyenne: CGFloat = 128
 
-    /// « + 6 autres » : ce que la tuile dit des RDV qu'elle ne montre pas.
-    static func phraseReste(_ n: Int) -> String { "+ \(n) autres" }
-
-    /// Le plus grand nombre de lignes qui tient dans `disponible`, PUIS « + N autres » s'il reste la place. Les rendez-vous
-    /// passent avant la phrase : l'en-tête dit déjà le total (« 7 à venir »), donc une liste coupée ne se donne jamais pour
-    /// complète même sans la phrase. Avant le 28/11 matin, la phrase était réservée d'abord : au mur (129 pt, 7 RDV) elle
-    /// prenait la place du deuxième rendez-vous pour redire ce que l'en-tête disait. Rien de caché, pas de « + N autres ».
-    static func liste(total: Int, disponible: CGFloat, sansAgenda: Bool = false) -> Liste {
-        guard total > 0 else {
-            let h = empiler([hauteurEnTete, sansAgenda ? hauteurSansAgenda : hauteurVide])
-            return Liste(lignes: 0, reste: nil, enTete: disponible >= hauteurEnTete, hauteur: h)
-        }
-        for lignes in stride(from: min(total, lignesMax), through: 0, by: -1) {
-            guard hauteurListe(lignes: lignes, avecReste: false) <= disponible else { continue }
-            let cache = total - lignes
-            let avecReste = cache > 0 && hauteurListe(lignes: lignes, avecReste: true) <= disponible
-            return Liste(lignes: lignes, reste: avecReste ? phraseReste(cache) : nil, enTete: true,
-                         hauteur: hauteurListe(lignes: lignes, avecReste: avecReste))
-        }
-        // Même l'en-tête seul ne tient pas : la carte est trop basse pour dire quoi que ce soit sans couper une ligne.
-        return Liste(lignes: 0, reste: nil, enTete: disponible >= hauteurEnTete, hauteur: hauteurEnTete)
-    }
-
-    /// La hauteur d'une tuile qui montre TOUT ce qu'elle sait montrer (sa hauteur naturelle), marges comprises : le plafond
-    /// de la carte. Une carte plus haute n'aurait que du vide ; une carte moins haute montre moins de lignes (`liste`).
+    /// Plus haute, la carte n'aurait que du vide ; plus basse, elle montre moins.
     static func hauteurNaturelleTuile(total: Int, marge: CGFloat, sansAgenda: Bool = false) -> CGFloat {
-        liste(total: total, disponible: .infinity, sansAgenda: sansAgenda).hauteur + 2 * marge
+        (total > 0 ? hauteurMoyenne : hauteurEtatVide(sansAgenda: sansAgenda)) + 2 * marge
     }
 
-    // MARK: Mesures du rendu actuel (héros)
+    // MARK: La disposition
 
-    /// Au plus 3 RDV sous « À SUIVRE » (c'était déjà le plafond : `dropFirst().prefix(3)`).
-    static let suivantsMax = 3
-    /// Écart entre les blocs du héros (`VStack(spacing: 12)`) et entre « À SUIVRE » et ses lignes.
-    static let ecartHeros: CGFloat = 12
-    /// Le filet (`Divider` + 2 pt de marge de chaque côté).
-    static let hauteurFilet: CGFloat = 5
-    /// « À SUIVRE » (police 11).
-    static let hauteurSuivre: CGFloat = 14
-    /// Une ligne « jour · heure + titre » (police 15).
-    static let hauteurSuivant: CGFloat = 19
-
-    /// Hauteur du bloc « À SUIVRE » à `n` lignes (n ≥ 1), écarts d'avant le filet compris : deux, celui du haut du héros vers
-    /// le ressort qui le pousse en bas, et celui du ressort vers le filet (le ressort, lui, peut tomber à 0).
-    static func hauteurSuivants(_ n: Int) -> CGFloat {
-        guard n > 0 else { return 0 }
-        return 2 * ecartHeros + hauteurFilet + ecartHeros + hauteurSuivre + CGFloat(n) * (ecartHeros + hauteurSuivant)
+    enum Disposition: Equatable {
+        /// 1 × 1 : l'heure et le titre.
+        case petite
+        /// 1 × 2 : le prochain, puis une liste étroite.
+        case colonne
+        /// 2 × 1 : le prochain à gauche, les deux suivants à droite.
+        case deux
+        /// 2 × 2 : le prochain en haut, la liste par jour dessous.
+        case haute
+        /// 3 × 2 (choisie par la personne) : le prochain à gauche, la liste à droite (jamais une ligne trop longue).
+        case large
     }
 
-    /// Combien de RDV « À SUIVRE » tiennent dans `disponible`, une fois `reserve` prise par le haut du héros (en-tête, heure,
-    /// titre, lieu : mesuré, car le titre et le lieu passent sur une ou deux lignes). `total` : tous les RDV, le premier
-    /// compris. Un « À SUIVRE » sans aucune ligne n'est jamais dessiné.
-    static func suivants(total: Int, disponible: CGFloat, reserve: CGFloat) -> Int {
-        let voulus = min(max(0, total - 1), suivantsMax)
-        for n in stride(from: voulus, through: 1, by: -1) where reserve + hauteurSuivants(n) <= disponible {
-            return n
+    static let largeurEtroite: CGFloat = 240
+    static let hauteurBasse: CGFloat = 240
+    static let largeurDeuxColonnes: CGFloat = 440
+
+    /// Décidée par la place réellement laissée, pas par le nom de la forme : un écran d'une autre forme étire les cases.
+    static func disposition(largeur: CGFloat, hauteur: CGFloat) -> Disposition {
+        if largeur < largeurEtroite { return hauteur < hauteurBasse ? .petite : .colonne }
+        if hauteur < hauteurBasse { return .deux }
+        return largeur >= largeurDeuxColonnes ? .large : .haute
+    }
+
+    // MARK: Où en est un rendez-vous
+
+    enum Instant: Equatable {
+        case journee
+        /// `fraction` : la part écoulée, `nil` quand la fin n'est pas connue.
+        case enCours(fraction: Double?)
+        /// Dans moins d'une heure, en minutes (0 = maintenant).
+        case bientot(Int)
+        case plusTard
+    }
+
+    static let minutesBientot = 60
+
+    static func debutConnu(_ a: Appointment) -> Bool { a.start != .distantPast }
+    static func finConnue(_ a: Appointment) -> Bool { a.end != .distantFuture }
+
+    /// Les rendez-vous qui ne sont pas finis.
+    static func aVenir(_ rdv: [Appointment], maintenant: Date) -> [Appointment] { rdv.filter { !$0.ended(maintenant) } }
+
+    static func instant(_ a: Appointment, maintenant: Date) -> Instant {
+        if a.time.isEmpty { return .journee }
+        guard debutConnu(a) else { return .plusTard }
+        if a.start <= maintenant {
+            guard maintenant < a.end else { return .plusTard }
+            let fraction = finConnue(a) && a.end > a.start
+                ? maintenant.timeIntervalSince(a.start) / a.end.timeIntervalSince(a.start) : nil
+            return .enCours(fraction: fraction)
+        }
+        let minutes = Int(a.start.timeIntervalSince(maintenant) / 60)
+        return minutes < minutesBientot ? .bientot(minutes) : .plusTard
+    }
+
+    // MARK: Le jour et la durée
+
+    /// Le jour à écrire, ou `nil` aujourd'hui : « Demain », le jour de la semaine sur six jours, puis la date (avec l'année
+    /// quand elle change). Sans date connue, le mot que la source a donné.
+    static func jour(_ a: Appointment, maintenant: Date, calendar: Calendar = .current) -> String? {
+        guard debutConnu(a) else { return a.day.isEmpty || a.day == L("Auj.") || a.day == "Auj." ? nil : a.day }
+        let ecart = calendar.dateComponents([.day], from: calendar.startOfDay(for: maintenant),
+                                            to: calendar.startOfDay(for: a.start)).day ?? 0
+        if ecart <= 0 { return nil }
+        if ecart == 1 { return L("Demain") }
+        let f = DateFormatter()
+        f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = Traduction.locale
+        if ecart < 7 {
+            f.dateFormat = "EEEE"
+        } else {
+            let memeAnnee = calendar.component(.year, from: a.start) == calendar.component(.year, from: maintenant)
+            f.dateFormat = memeAnnee ? "EEE d MMM" : "d MMM yyyy"
+        }
+        let texte = f.string(from: a.start)
+        return texte.prefix(1).uppercased() + texte.dropFirst()
+    }
+
+    /// « 45 min », « 1 h », « 1 h 30 » ; `nil` sans fin ou début connus, pour une journée entière, ou au-delà d'un jour.
+    static func duree(_ a: Appointment) -> String? {
+        guard !a.time.isEmpty, debutConnu(a), finConnue(a) else { return nil }
+        let minutes = Int((a.end.timeIntervalSince(a.start) / 60).rounded())
+        guard minutes > 0, minutes < 24 * 60 else { return nil }
+        if minutes < 60 { return L("\(minutes) min") }
+        let h = minutes / 60, m = minutes % 60
+        return m == 0 ? "\(h) h" : "\(h) h \(String(format: "%02d", m))"
+    }
+
+    // MARK: Le bloc du prochain et les lignes
+
+    /// Deux titres au plus sous la même heure ; les autres vont dans la liste.
+    static let titresParTeteMax = 2
+
+    /// Le prochain rendez-vous, avec celui qui commence à la même heure le même jour, puis les suivants.
+    static func tete(_ rdv: [Appointment]) -> (tete: [Appointment], suite: [Appointment]) {
+        guard let premier = rdv.first else { return ([], []) }
+        var tete = [premier]
+        if !premier.time.isEmpty {
+            tete += rdv.dropFirst().prefix(titresParTeteMax - 1).prefix { $0.time == premier.time && $0.day == premier.day }
+        }
+        return (tete, Array(rdv.dropFirst(tete.count)))
+    }
+
+    /// Des identités uniques même quand deux rendez-vous sont identiques (« deux lignes identiques »).
+    static func identites(_ rdv: [Appointment]) -> [String] {
+        var vues: [String: Int] = [:]
+        return rdv.map { a in
+            let n = vues[a.id, default: 0]
+            vues[a.id] = n + 1
+            return n == 0 ? a.id : "\(a.id)#\(n)"
+        }
+    }
+
+    struct Ligne: Identifiable {
+        let id: String
+        let rdv: Appointment
+        /// Le jour écrit AU-DESSUS de cette ligne : la première d'un jour qui n'est ni aujourd'hui ni celui d'avant.
+        let enTeteJour: String?
+    }
+
+    /// Les lignes de la liste, le jour écrit une seule fois. `apres` : le jour déjà dit au-dessus de la liste (celui du
+    /// prochain rendez-vous).
+    static func lignes(_ suite: [Appointment], ids: [String], apres: String?, maintenant: Date,
+                       calendar: Calendar = .current) -> [Ligne] {
+        var precedent = apres
+        return zip(suite, ids).map { a, id in
+            let j = jour(a, maintenant: maintenant, calendar: calendar)
+            let enTete = j != precedent ? j : nil
+            precedent = j
+            return Ligne(id: id, rdv: a, enTeteJour: enTete)
+        }
+    }
+
+    /// Combien de lignes tiennent dans `disponible` points. `hauteurs` : la hauteur de chaque ligne, jour compris ; `ecart`
+    /// entre deux ; `reste` : la hauteur de la ligne « + N » quand elle est écrite dans la liste (0 = écrite ailleurs). Des
+    /// lignes cachées réservent la place de « + N » : ce qui ne tient pas se COMPTE, jamais une fin qui se donne pour complète.
+    static func tient(_ hauteurs: [CGFloat], disponible: CGFloat, ecart: CGFloat, reste: CGFloat) -> Int {
+        for n in stride(from: hauteurs.count, through: 1, by: -1) {
+            let lignes = hauteurs.prefix(n).reduce(0, +) + ecart * CGFloat(n - 1)
+            let suite = n < hauteurs.count && reste > 0 ? ecart + reste : 0
+            if lignes + suite <= disponible { return n }
         }
         return 0
+    }
+
+    // MARK: La coupe en fin de mot
+
+    /// Le texte tel qu'il tient sur `lignes` lignes de `largeur` points, et le nombre de lignes qu'il prend. Coupé ENTRE deux
+    /// mots, suivi de « … » ; seul un mot plus large que la place entière est laissé à la coupe du système (on ne peut pas
+    /// faire autrement). `mesure` : la largeur d'un texte sur une ligne.
+    static func coupe(_ texte: String, lignes: Int, largeur: CGFloat, mesure: (String) -> CGFloat) -> (texte: String, lignes: Int) {
+        let mots = texte.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !mots.isEmpty, lignes > 0, largeur > 0 else { return (texte, texte.isEmpty ? 0 : 1) }
+
+        func compter(_ m: [String]) -> Int {
+            var total = 0
+            var courante = ""
+            for mot in m {
+                let essai = courante.isEmpty ? mot : "\(courante) \(mot)"
+                if mesure(essai) <= largeur { courante = essai; continue }
+                if !courante.isEmpty { total += 1 }
+                // Un mot plus large que la ligne en prend plusieurs ; son reste accueille la suite.
+                let l = mesure(mot)
+                if l > largeur {
+                    total += Int(l / largeur)
+                    courante = String(mot.suffix(max(1, Int(Double(mot.count) * Double(l.truncatingRemainder(dividingBy: largeur) / l)))))
+                } else {
+                    courante = mot
+                }
+            }
+            return total + (courante.isEmpty ? 0 : 1)
+        }
+
+        let entier = compter(mots)
+        if entier <= lignes { return (mots.joined(separator: " "), entier) }
+        for k in stride(from: mots.count - 1, through: 1, by: -1) {
+            var debut = Array(mots.prefix(k))
+            let dernier = debut[k - 1].trimmingCharacters(in: CharacterSet(charactersIn: ",;:.-—–("))
+            if dernier.isEmpty { continue }
+            debut[k - 1] = dernier + "…"
+            let n = compter(debut)
+            if n <= lignes { return (debut.joined(separator: " "), n) }
+        }
+        return (mots.joined(separator: " "), lignes)
     }
 }

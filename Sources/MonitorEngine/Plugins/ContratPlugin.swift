@@ -117,6 +117,11 @@ public enum CodeErreurContrat: String, Sendable, CaseIterable {
     case musiqueInvalide = "musique_invalide"
     // Contrat v2 (bibliothèque de connecteurs, 30/11) : les comptes que le plugin cite sans les embarquer.
     case connecteurInvalide = "connecteur_invalide"
+    // Les clés anglaises (23/12) : les deux écritures de la même clé dans le même objet.
+    case cleEnDouble = "cle_en_double"
+    // Les lectures déclarées d'un module wasm (23/12) : GET, ou POST au corps fixe.
+    case lecturesTropNombreuses = "lectures_trop_nombreuses"
+    case lectureInvalide = "lecture_invalide"
 }
 
 public struct ErreurContrat: Error, Equatable, Sendable {
@@ -179,7 +184,7 @@ public struct ErreurContrat: Error, Equatable, Sendable {
         case .secretsTropNombreux: return "Quatre jetons au plus\(d)."
         case .secretInvalide: return "Un jeton est mal déclaré\(d)."
         case .enteteInvalide: return "Un en-tête de la requête est mal écrit\(d)."
-        case .commandesTropNombreuses: return "Huit commandes au plus\(d)."
+        case .commandesTropNombreuses: return "Douze commandes au plus\(d)."
         case .commandeInvalide: return "Une commande est mal déclarée\(d)."
         case .abonnementInvalide: return "L'abonnement en temps réel est mal déclaré\(d)."
         case .moduleInvalide:
@@ -190,6 +195,10 @@ public struct ErreurContrat: Error, Equatable, Sendable {
         case .musiqueInvalide: return "La lecture de musique rendue par le plugin est mal écrite\(d)."
         case .connecteurInvalide:
             return "Le champ « connecteurs » est une liste de huit identifiants au plus (minuscules, chiffres et tirets), sans doublon\(d)."
+        case .cleEnDouble:
+            return "Une même clé est écrite en français et en anglais dans le même objet : garde une seule des deux\(d)."
+        case .lecturesTropNombreuses: return "Quatre lectures déclarées au plus\(d)."
+        case .lectureInvalide: return "Une lecture est mal déclarée\(d)."
         }
     }
 }
@@ -208,7 +217,15 @@ enum JSONLu {
         return try LecteurJSON.lire(data, profondeurMax: profondeurMax)
     }
 
-    static func objet(_ v: Any?) -> [String: Any]? { v as? [String: Any] }
+    static func objet(_ v: Any?) -> ObjetJSON? { v as? ObjetJSON }
+
+    /// Le même arbre, tel que `JSONSerialization` l'écrit.
+    static func pourFoundation(_ v: Any) -> Any {
+        if let o = v as? ObjetJSON { return o.pourFoundation }
+        if let l = v as? [Any] { return l.map(pourFoundation) }
+        return v
+    }
+
     static func tableau(_ v: Any?) -> [Any]? { v as? [Any] }
     static func chaine(_ v: Any?) -> String? { v as? String }
 
@@ -232,6 +249,8 @@ public enum TextePlugin {
     /// Bornes par champ, en SCALAIRES Unicode (pas en graphèmes : Swift et Rust comptent de la même façon).
     public enum Borne {
         public static let nom = 40
+        /// `aide` : une phrase de l'auteur sous un champ du formulaire (`ReglagePlugin.lireAide`).
+        public static let aide = 200
         public static let titre = 40, libelle = 32, valeur = 12, unite = 8, detail = 64, message = 80
         public static let texte = 280
         public static let ligneTexte = 48, ligneValeur = 16

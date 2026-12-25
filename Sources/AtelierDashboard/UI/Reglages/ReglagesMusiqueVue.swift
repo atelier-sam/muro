@@ -78,7 +78,7 @@ struct ReglagesMusiqueVue: View {
             else { NoteReglage(texte: plan.etat, dansCarte: true) }
             if let autre = plan.proposition {
                 HStack {
-                    BoutonReglage(titre: L("Passer sur « \(autre.forcee?.libelle ?? "Automatique") »")) { settings.choixMusique = autre }
+                    BoutonReglage(titre: L("Passer sur « \(autre.forcee?.libelle ?? L("Automatique")) »")) { settings.choixMusique = autre }
                         .reglage("musique.passerSurAutre")
                     Spacer()
                 }

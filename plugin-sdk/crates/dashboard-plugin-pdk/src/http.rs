@@ -122,6 +122,21 @@ pub fn get(url: &str) -> Result<ReponseHttp, EchecLecture> {
     get_avec(url, &[])
 }
 
+/// Une lecture DÉCLARÉE par le manifeste (`lectures` / `reads`), demandée par son identifiant : adresse, méthode, en-têtes et
+/// corps fixe y sont écrits, le module n'en choisit rien. C'est la seule façon de lire par `POST`. Elle compte dans les
+/// seize lectures du rendu.
+///
+/// # Errors
+/// La lecture n'a pas de réponse (voir [`EchecLecture`]) ; `Refusee` quand le manifeste ne déclare pas cet identifiant.
+pub fn lire(id: &str) -> Result<ReponseHttp, EchecLecture> {
+    get(&adresse_de_lecture(id))
+}
+
+/// L'adresse réservée d'une lecture déclarée (`dashboard_plugin::lecture_declaree::PREFIXE_LECTURE`).
+fn adresse_de_lecture(id: &str) -> String {
+    format!("lecture:{id}")
+}
+
 /// Un GET avec les en-têtes que le manifeste déclare, NOMMÉS (`"authorization"`, sans casse) : le Dashboard les forme
 /// d'après le manifeste, jeton compris. Un nom que le manifeste ne déclare pas refuse la lecture entière.
 ///
@@ -164,6 +179,11 @@ mod tests {
         assert!(m.contains("503") && !m.contains("secret"), "le corps n'est jamais recopié : {m}");
         let Err(Erreur::Service(m)) = reponse(302, "").reussie() else { unreachable!("302 devait échouer") };
         assert!(m.contains("302"), "{m}");
+    }
+
+    #[test]
+    fn une_lecture_declaree_se_demande_par_son_adresse_reservee() {
+        assert_eq!(adresse_de_lecture("etats"), "lecture:etats");
     }
 
     #[test]

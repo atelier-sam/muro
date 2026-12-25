@@ -51,16 +51,38 @@ portée du plugin.
 }
 ```
 
+**Le manifeste court.** Cinq champs suffisent : `id`, `nom`, `version`, `composant`, `transport`. Les autres ont un défaut.
+
+**Les clés anglaises (23/12).** Chaque clé du manifeste et de la réponse a aussi son nom anglais (`name`, `component`, `sizes`,
+`refresh_s`, `data`, `value`…), et chaque mot fermé le sien (`up`, `flat`, `address`…). Les clés françaises restent valables pour
+toujours, et les deux langues se mêlent clé par clé. **La même clé écrite dans les deux langues dans le même objet est refusée**
+(`cle_en_double`) : choisir serait deviner. La table est unique, écrite dans `equivalences.rs` (SDK) et `EquivalencesPlugin.swift`
+(hôte), prouvée égale par `vecteurs/equivalences.json` ; elle est recopiée à la fin de [plugins.en.md](plugins.en.md#key-names).
+L'arbre est ramené au français avant toute lecture : les règles de cette page valent telles quelles pour un document anglais.
+L'approbation, elle, porte sur les **octets** du fichier : un plugin déjà approuvé le reste, et réécrire ses clés en anglais le
+suspend.
+
+```json
+{
+  "id": "free-space",
+  "name": "Free space",
+  "version": "0.1.0",
+  "component": "stat",
+  "transport": { "type": "exec", "argv": ["/usr/bin/python3", "{folder}/plugin.py"] }
+}
+```
+
 | Champ | Règle |
 |---|---|
-| `schema` | `1` ou `2` (le 2 ouvre `reglages`, voir plus bas). Un schéma plus récent est refusé avec sa phrase. |
+| `schema` | `1` (par défaut) ou `2` (le 2 ouvre `reglages`, voir plus bas). Un schéma plus récent est refusé avec sa phrase. |
 | `id` | `[a-z0-9][a-z0-9-]{0,39}` ; nomme le dossier. |
 | `nom` | 40 caractères au plus ; texte assaini (pas de retour à la ligne, pas de caractère de contrôle). |
+| `nom_traduit` | Schéma 2, facultatif (en anglais `translated_name`) : le nom dans l'autre langue, mêmes règles. La bibliothèque ne montre que des noms écrits dans le manifeste. Installé par elle, un plugin porte partout (galerie, accord, mur, Réglages) le nom de la langue en service ; posé à la main, il porte `nom`. |
 | `version` | **SemVer 2.0 strict**, 64 caractères au plus (voir « La version d'une unité ») : `0.1.0` passe, `v1`, `1.0` et `beta` sont refusés avec une phrase. Jamais tronquée. |
 | `composant` | `stat`, `list`, `status`, `gauge` ou `text`. |
-| `formes` | Les formes que le plugin sait remplir, **la préférée d'abord**. Au moins une, toutes prises parmi celles que le composant supporte (tableau plus bas). |
+| `formes` | Les formes que le plugin sait remplir, **la préférée d'abord**. Absentes : toutes celles du composant, la plus petite d'abord. Écrites : au moins une, toutes prises parmi celles que le composant supporte (tableau plus bas). |
 | `transport` | `exec`, `http` ou `file` (ci-dessous). |
-| `relecture_s` | 10 à 86 400 secondes, 60 par défaut. |
+| `relecture_s` | 10 à 86 400 secondes, 300 par défaut (60 avant le 23/12). |
 | `actions_autorisees` | Huit au plus : ce que la réponse pourra demander d'ouvrir, et rien d'autre. |
 | `reglages` | Schéma 2 : ce que la personne règle pour chaque exemplaire (voir « Les réglages et les exemplaires »). |
 | `secrets` | Schéma 2 : quatre jetons au plus, que la personne pose au trousseau de son Mac (voir « Les jetons »). |
@@ -227,7 +249,45 @@ fichier et ne lance aucun plugin. Le panneau **Disposition** dit « Plugin offic
 - En schéma 1, `wasm` est un `transport_inconnu` (« wasm demande « schema »: 2 »). Ordre des refus : module, sites,
   en-têtes.
 
-Ce que la boîte fait d'un rendu. L'hôte n'a ni fichier, ni réseau, ni horloge précise, ni environnement : seuls les
+#### Les lectures déclarées (`lectures` / `reads`, 23/12)
+
+Certains serveurs ne répondent à une question que par `POST` (`/api/template` de Home Assistant). Un module ne peut pas
+écrire ce corps lui-même : une lecture deviendrait une écriture que personne n'a approuvée. Le **manifeste** l'écrit, et le
+module ne fait que demander la lecture par son nom.
+
+```json
+"lectures": [{ "id": "maison", "methode": "POST", "url": "{reglage.serveur.origine}/api/template",
+               "corps": { "template": "{{ states | count }}" },
+               "entetes": { "Authorization": "Bearer {secret.jeton}" } }]
+```
+
+- **Quatre au plus**, avec le transport `wasm` seulement. `id` : l'alphabet d'une clé de réglage, unique.
+- **`url`** : jugée comme celle d'une commande ; son site est l'un des `hotes`, ou un réglage de type `adresse`. Elle n'appelle
+  **jamais un service** (`/api/services/…`, sous n'importe quelle écriture : `%2F`, `//`, `/./`), même en `GET`. Jugée au
+  manifeste, puis une fois remplie : un réglage ne peut pas en faire un service. En `POST`, tout `/api/` est refusé sauf
+  `/api/template` : un webhook, un évènement ou une phrase à l'assistant agiraient à chaque relecture. Les en-têtes `X-Original-URL` et
+  `X-Rewrite-URL`, qui remplacent l'adresse derrière un relais, sont refusés.
+- **`corps`** : un objet ou une liste JSON, avec `POST` seulement. **FIXE** : aucun gabarit, dans aucune des deux langues
+  (`{{ … }}` d'un modèle Jinja n'en est pas un) ; entiers, 64 valeurs, 4 niveaux, 8 Ko sous sa forme **canonique** (clés
+  triées, sans espace). Cette forme est à la fois ce qui part, ce que l'écran d'approbation montre et ce dont la
+  capacité porte l'empreinte : il ne peut pas y avoir d'écart entre les trois.
+- **Le module la demande par une adresse réservée**, `http-get("lecture:maison", "")` ; en Rust, `http::lire("maison")`. Il ne
+  nomme aucun en-tête : ceux de la lecture sont écrits. La boîte garde sa version `2.0.0`, aucun module n'est à recompiler,
+  et une app plus ancienne refuse la lecture proprement.
+- **Un `POST` ne part qu'une fois par rendu** : le module qui redemande la même lecture reçoit un refus. Un `GET` se relit.
+- Tout le reste est celui d'une lecture : seize par rendu en tout, jeton lu APRÈS avoir jugé le site et masqué dans la
+  réponse, aucune redirection, 1 Mo, 10 s.
+- **Ce que l'approbation dit** : le site, la méthode, « contenu fixe », l'adresse entière, tous les en-têtes et ce contenu. ⚠ Un `POST` peut agir
+  sur le serveur, et une lecture part **sans toucher**, à chaque relecture : c'est écrit sur l'écran.
+- Un plugin qui n'a que des lectures déclarées n'a pas besoin d'`entetes` dans son transport : sans eux, son module ne peut
+  envoyer le jeton nulle part ailleurs.
+
+Codes : `lecture_invalide`, `lectures_trop_nombreuses`. En enregistrement (`run --reponses`), une lecture déclarée se range
+sous l'adresse où elle part, ou sous `lecture:<id>`.
+
+#### Ce que la boîte fait d'un rendu
+
+L'hôte n'a ni fichier, ni réseau, ni horloge précise, ni environnement : seuls les
 imports du paquet `dashboard:plugin@2.0.0` (`plugin-sdk/wit/`) sont fournis, tout autre import refuse le module
 (`acces-refuse`). Par rendu : 2 s de calcul, 32 Mo de mémoire, 512 Ko de pile, 30 s en tout, 16 lectures, une
 réponse de 256 Ko, 100 lignes de journal (lues par `dashboard-plugin run`, jamais montrées par l'application). Une
@@ -292,15 +352,34 @@ sur le mur et sa place à lui.
 | `requis` | Vrai : tant que la valeur manque, l'exemplaire est « à régler », jamais lu, jamais posé au mur. |
 | `defaut` | La valeur proposée, du bon type. **Jamais pour une `adresse`** : voir plus bas. |
 | `choix` | Pour le type `choix` seulement : 1 à 16 valeurs (40 caractères), la valeur par défaut en fait partie. |
+| `aide` | Facultatif : une phrase montrée sous le champ, qui dit où trouver ce qu'il faut écrire. Voir « L'aide d'un champ ». |
+
+### L'aide d'un champ (`aide` / `help`, 24/12)
+
+Un réglage et un jeton acceptent une `aide` : une phrase, une ligne, 200 caractères au plus (assainie, coupée au-delà ; un autre
+type que du texte est refusé). C'est du texte nu : une adresse y reste du texte, rien n'est cliquable. Elle se lit sous le champ dans
+« Connecter » et dans « Gérer » ; quand le champ est refusé, l'erreur prend sa place. Elle n'entre jamais dans l'accord : c'est ta
+parole, pas ce que l'application garantit. Dis le chemin exact (« Ouvre ton profil, puis « Sécurité » ») : `validate` conseille une
+aide à chaque jeton à coller qui n'en a pas.
+
+**Une app plus ancienne** l'ignore. La version publique 0.1.2 ne regarde, dans un réglage ou un jeton, que les champs qu'elle connaît :
+le plugin s'installe et marche, sans la phrase.
 
 ### Une adresse est choisie par la personne
 
-Un réglage `adresse` est un site et un port éventuel (`nas.local:8123`), jamais un schéma, un chemin, un identifiant ni
-des crochets. **Le manifeste ne peut pas la désigner seul** : pas de `defaut`, jamais. Le formulaire « Ajouter un
+Un réglage `adresse` est un site et un port éventuel (`nas.local:8123`), avec ou sans protocole (`https://ha.exemple.fr`),
+jamais un chemin, un identifiant ni des crochets. **Le manifeste ne peut pas la désigner seul** : pas de `defaut`, jamais. Le formulaire « Ajouter un
 exemplaire » (Réglages > Plugins) dit ce que la personne accorde avant qu'elle ne l'ajoute : « Ce plugin pourra joindre
 « nas.local:8123 » pour cet exemplaire, et rien d'autre. » Les sites qu'un exemplaire peut joindre sont : celui que le
 manifeste écrit en clair, plus ceux que la personne a choisis POUR CET EXEMPLAIRE. La cave n'hérite pas du site du
 salon.
+
+**Le protocole (23/12).** `{reglage.serveur}` rend le site seul, comme avant. `{reglage.serveur.origine}`
+(`{setting.server.origin}`) rend le protocole ET le site, et ne s'écrit qu'en tête d'une adresse. Sans protocole tapé :
+`https`, **sauf** pour la maison, où c'est `http` : une adresse privée (les trois plages de la RFC 1918), `localhost`,
+`127/8`, un nom en `.local`. Une écriture douteuse (`010.0.0.1`, `10.1`, un nom d'un seul mot, `100.64/10`) n'est pas la
+maison : `https`. Le formulaire montre l'origine retenue avant d'ajouter l'exemplaire. Les 52 cas sont dans
+`vecteurs/adresses-reglage.json`.
 
 ### Où une valeur peut entrer dans une adresse
 
@@ -405,6 +484,7 @@ remplit l'en-tête, au moment de la requête, depuis le trousseau du Mac.
 |---|---|
 | `nom` | Même alphabet qu'une clé de réglage (`[a-z][a-z0-9_]{0,31}`), unique. Quatre jetons au plus. |
 | `libelle` | Le mot que la personne lit au formulaire et à l'écran d'approbation (assaini). |
+| `aide` | Facultatif : où trouver ce jeton, en une phrase (voir « L'aide d'un champ »). |
 | `hotes` | **Les sites où le jeton peut partir**, et nulle part ailleurs : soit une liste de sites exacts (`["nas.local:8123"]`, quatre au plus, jamais un motif `*.exemple.fr`, jamais un schéma ni un chemin), soit `adresse:<cle>` : le site que la personne a choisi POUR CET EXEMPLAIRE, dans un réglage de type `adresse`. |
 
 **Les en-têtes.** Huit au plus, dans le transport `http` d'un plugin de schéma 2 seulement (un `entetes` sur un `exec` ou
@@ -426,11 +506,24 @@ déclare y sont écrits), ni sur l'entrée d'un plugin `exec` (8 Ko de réglages
 (`PATH` et `HOME` seulement), ni dans une phrase d'échec, ni dans un journal. Un plugin `exec` qui déclare un jeton ne
 le reçoit donc jamais ; seul le transport `http`, lu par le Dashboard, s'en sert.
 
+**Pour quelle adresse elle a été donnée (24/12).** Une clé dont les sites sont `adresse:<cle>` est rangée avec le site que la personne
+avait écrit : protocole, hôte, port. À chaque envoi (lecture, commande, écoute, essai), le Dashboard compare ce site à l'adresse de
+l'exemplaire. S'ils diffèrent, rien ne part, et la carte dit que la clé est à redonner. Changer l'adresse redemande donc la clé ; changer un
+autre réglage, écrire le port par défaut ou des majuscules, non. Quand l'adresse est facultative et laissée vide, la clé ne part nulle part :
+les requêtes qui la portent échouent, les autres lectures continuent, et le formulaire le dit sous la clé. Des sites écrits dans le manifeste ne redemandent rien : la personne
+les a acceptés.
+
 **Où elle part.** Avant de lire le trousseau, le Dashboard compare le site de la requête (hôte ET port, égalité exacte)
 aux sites du jeton. Hors de cette liste : la requête ne part pas, le trousseau n'est pas lu, la phrase nomme le jeton et
 le site refusé. Les redirections ne sont pas suivies (un `302` ne mène pas le jeton chez un autre), et la session ne
 garde aucun cookie. Une valeur remplie qui ne serait pas de l'ASCII imprimable (ou qui dépasserait 1 024 caractères)
 n'est pas envoyée non plus.
+
+**Le protocole compte aussi (23/12).** Pour un jeton lié à `adresse:<cle>`, le Dashboard compare aussi le protocole : celui que
+la personne a tapé, ou le défaut ci-dessus si le manifeste cite `{reglage.<cle>.origine}`. L'égalité est exacte et jugée avant
+de lire le trousseau : un jeton accordé en `https` ne part jamais en `http`, ni par une lecture, ni par une commande, ni par
+l'abonnement (qui parle `wss` dès que l'adresse est en `https`). Un manifeste d'avant, pour une adresse sans protocole, garde
+son sens : le site seul.
 
 **Un exemplaire sans son jeton n'est pas lu.** Si un en-tête cite un jeton que le trousseau n'a pas, l'exemplaire est
 « à régler » (la phrase nomme le libellé du jeton, jamais sa valeur), jamais lancé, jamais posé au mur. Un jeton déclaré
@@ -532,7 +625,7 @@ grammaire d'un `id` de plugin ; aucun doublon. Absent ou vide : rien n'est cité
 normalisé). Un identifiant que le Dashboard ne connaît pas reste valable au contrat : c'est l'hôte qui dit, dans la fiche,
 « « x » (pas livré avec ce Dashboard) », sans lien. Dans un manifeste de schéma 1, `connecteurs` est un champ inconnu.
 
-Les connecteurs livrés : `square`, `spotify`, `agenda` (Google Agenda, adresse iCal privée), `telegram`, `homeassistant`.
+Les connecteurs livrés : `square`, `agenda` (Google Agenda, adresse iCal privée), `telegram`, `homeassistant`.
 Ce que le Dashboard en fait :
 
 - **Retirer** efface les secrets du compte du trousseau ET note le connecteur comme retiré : aucune couche (trousseau,
@@ -572,16 +665,123 @@ commande, `action_non_declaree`.
 
 | Champ d'une commande | Règle |
 |---|---|
-| `id` | Même alphabet qu'une clé de réglage, unique. Huit commandes au plus. |
+| `id` | Même alphabet qu'une clé de réglage, unique. Douze commandes au plus (huit avant le 23/12). |
 | `libelle` | Le texte du bouton : 24 caractères, assaini. |
 | `methode` | `POST` ou `PUT`. Jamais une lecture ni une suppression. |
-| `url` | Jugée comme l'adresse d'un transport `http` : `http` ou `https`, gabarits `{reglage.cle}` dans le chemin et la requête (valeur encodée), ou comme TOUT le site (un réglage de type `adresse`). |
+| `url` | Jugée comme l'adresse d'un transport `http` : `http` ou `https`, gabarits `{reglage.cle}` dans le chemin et la requête (valeur encodée), ou comme TOUT le site (un réglage de type `adresse`). Aucune adresse d'un manifeste (commande, lecture, transport, connexion) ne contient `..`, écrit ou encodé. |
 | `corps` | Facultatif : un objet ou une liste JSON. 64 valeurs au plus, 4 niveaux, des **entiers** seulement (une valeur réglée se cite par gabarit), des chaînes de 256 caractères au plus dont les seuls gabarits sont `{reglage.cle}` (jamais `{secret.…}`, jamais une adresse). Une chaîne qui n'est QUE un gabarit prend le **type** du réglage : un réglage `nombre` envoie `128`, un `booleen` envoie `true`. Rempli, il ne dépasse pas 16 Ko. |
 | `entetes` | Comme ceux d'un transport `http` (un jeton s'y cite), **sans** `Content-Type` : l'hôte pose `application/json` quand il y a un corps. |
 | `parametres` | Facultatif, **un seul** : `{ "niveau": { "type": "entier", "min": 0, "max": 100, "pas": 1 } }`. Fait de la commande une commande **à valeur** : voir plus bas. |
 
-**Rien venu de la réponse du plugin n'entre dans une commande.** Les gabarits ne lisent que ce que la personne a saisi,
-exemplaire par exemplaire, et, pour une commande à valeur, ce que ton **geste** a posé.
+| `domaines` | Facultatif : les familles d'appareils que la commande pilote. Fait d'elle une commande **sur l'élément touché** : voir ci-dessous. |
+
+**Rien venu de la réponse du plugin n'entre dans une commande, à une exception près : l'entité de l'élément touché.** Les
+gabarits ne lisent que ce que la personne a saisi, exemplaire par exemplaire, et, pour une commande à valeur, ce que ton
+**geste** a posé.
+
+### La commande sur l'élément touché (`domaines` / `domains`, 23/12)
+
+Sans elle, une lampe de plus demande un réglage et une commande de plus. Avec elle, une commande vaut pour toutes les lampes
+que la réponse montre :
+
+```json
+{ "id": "basculer", "libelle": "Basculer", "methode": "POST",
+  "url": "{reglage.serveur.origine}/api/services/light/toggle",
+  "domaines": ["light"],
+  "corps": { "entity_id": "{element.entite}" },
+  "entetes": { "Authorization": "Bearer {secret.jeton}" } }
+```
+
+- **`domaines`** : de une à huit familles, parmi `light`, `switch`, `input_boolean`, `cover`, `climate`, `fan`, `lock`,
+  `media_player`, `scene`, `script`, `vacuum`, `input_select`, `select`. Une commande qui cite `{element.entite}`
+  (`{element.entity}`) les déclare, et l'inverse.
+- **`{element.entite}`** n'existe que dans le **corps**, et doit être TOUTE la chaîne. Dans l'adresse, un en-tête, un morceau de
+  texte ou une commande sans `domaines` : manifeste refusé.
+- **Une seule cible.** « Pilote tes lampes » n'est vrai que si la requête ne peut rien viser d'autre :
+  - `"entity_id": "{element.entite}"` est à la **racine** du corps, une seule fois ;
+  - aucune autre clé de cible, à aucune profondeur : `entity_id`, `area_id`, `device_id`, `label_id`, `floor_id`, `target` ;
+  - aucun texte ni nom de champ qui ait la forme d'une entité (`lock.entree`, `song.mp3` aussi : dans le doute, refusé). Un
+    réglage dont la valeur en a la forme arrête la commande au toucher ;
+  - un script n'a que `turn_on`, `turn_off` et `toggle` : `script/ouvrir_porte` lancerait CE script, quoi qu'on touche. `reload` est
+    refusé pour toutes les familles ;
+  - l'adresse est exactement `/api/services/<famille>/<service>`, d'une famille déclarée. `homeassistant` n'en est pas une :
+    `homeassistant.toggle` agirait sur toutes. Une bascule pour cinq familles s'écrit donc en cinq commandes.
+- **Ce qui part est l'entité de l'élément que la personne a VU.** Elle est figée au moment où la tuile se dessine, puis rejugée
+  à l'envoi : `^[a-z_]+\.[a-z0-9_]+$`, 128 caractères au plus, minuscules exigées (jamais corrigées), famille déclarée, et
+  encore présente dans la réponse courante de CET exemplaire, sur un élément qui cite cette commande. Sinon rien ne part, le
+  trousseau n'est pas lu, et une phrase le dit. Un élément dont l'entité change entre l'affichage et le toucher est refusé, et
+  sa confirmation en attente tombe.
+- Un élément sans entité, ou d'une famille non déclarée, se montre **sans geste**, avec sa phrase
+  (`commande_riche_sans_entite`, `commande_riche_hors_domaines`). Un simple bouton de la réponse (`actions`) n'a pas
+  d'élément : il ne peut pas citer une telle commande.
+- **L'approbation le dit** : « Pilote n'importe quel appareil de ces familles sur … : lampes, prises… ». Une famille de plus est
+  une capacité en hausse : nouvel accord.
+
+### La confirmation demandée par l'app
+
+Sous `/api/` (Home Assistant), l'app **demande une confirmation, sauf si elle prouve que la commande est sans danger**. C'est **l'hôte**
+qui la pose, à partir de la requête qui va partir, réglages remplis. Le plugin ne peut pas l'éviter, avec ou sans `domaines`, depuis une
+tuile, un bouton ou un geste. Sans réponse en 30 s, rien ne part ; un oui donné moins d'une demi-seconde après la question est ignoré
+(le second toucher d'un double toucher).
+
+Une commande part **sans question** quand tout ceci est vrai à la fois :
+
+- son adresse est exactement `/api/services/<famille>/<service>`, écrite en entier dans le manifeste : aucun réglage dans le chemin, ni
+  `%`, ni `//`, ni requête (seule exception : `?return_response`) ;
+- le service n'est ni `reload` (il relit toute la famille), ni `play_media` (une enceinte Alexa **obéit** à la phrase qu'on lui
+  envoie) ;
+- aucun en-tête n'a un effet que l'app ignore : `Authorization`, `Accept`, `Accept-Language` passent, et ceux dont la valeur est un jeton
+  **seul**, précédé au plus d'un mot (`Bearer {secret.jeton}`). `X-HTTP-Method-Override` non, ni un jeton au milieu d'un texte ;
+- la cible est l'une des deux :
+  - pour `light`, `fan`, `climate`, `humidifier` et `media_player` : **n'importe laquelle** de la famille (une entité, une liste, un
+    groupe, une pièce, `all`, un réglage). Le corps ne nomme aucun appareil d'une autre famille ;
+  - pour `switch`, `scene`, `input_boolean`, `input_number`, `input_select`, `number`, `select` et `vacuum` : **une** entité de cette
+    famille, `"entity_id"` à la racine du corps, touchée ou écrite en clair. `{reglage.…}` n'en est pas une : la question est posée, et la
+    personne peut la retenir.
+
+Tout le reste demande : script, webhook, évènement, assistant, intention, plusieurs prises à la fois, `homeassistant.*`, automatisation,
+`button`, `valve`, services d'une intégration (`mqtt.publish`, `zwave_js.*`, `shell_command.*`).
+
+- **Une serrure (`lock`) ou une alarme (`alarm_control_panel`)** : à chaque fois, sans exception, même hors de `/api/`, dès que la
+  requête en cite une, en-têtes compris.
+- **Un ouvrant** (`cover` : volet, store, garage, portail) : de même, où qu'il soit cité.
+- Le `confirmer` d'une `action` reste utile pour le reste ; quand l'app pose sa question, il s'efface.
+
+**Ce que dit la question.** Les faits d'abord, écrits par l'app et tirés de la requête ; tes mots ensuite, à part.
+
+| Ligne | Contenu |
+|---|---|
+| Titre et bouton | le verbe du **service** qui part (« Déverrouiller ? »), pour `lock`, `cover`, `valve`, `alarm_control_panel`, `button` et `input_button`. Sinon « Envoyer cette commande ? » |
+| Appareil | l'entité réelle, entière, et « d'autres que la commande ne nomme pas » pour une pièce, un groupe ou « tout » |
+| Commande | l'adresse après le site, toujours |
+| Contenu | le corps rempli, s'il dit autre chose que l'entité |
+| En-têtes | ceux à l'effet inconnu, avec leur valeur, un jeton cité par son nom |
+| Plugin | le libellé de ton bouton et le nom que tu donnes à l'appareil, sans leurs guillemets |
+
+Sans verbe connu, la question ajoute « L'app ne sait pas tout ce que cela peut changer chez toi. »
+
+**« Ne plus demander »** retient, pour un exemplaire :
+
+- **le site, le service et l'entité**, si la commande vise UNE entité et rien d'autre, d'une famille citée plus haut ou `cover`. Fermer le
+  garage ne vaut pas l'ouvrir. Le reste du corps n'en fait pas partie : retenir `cover/set_cover_position` vaut pour toutes les positions ;
+- **la commande exacte** (méthode, adresse, corps et en-têtes remplis, à l'octet près) pour `play_media`, `button/press`,
+  `input_button/press`, et pour un serveur sous `/api/` dont l'adresse n'est pas une route de Home Assistant (un pont Hue).
+
+Jamais pour une serrure, une alarme, un script, une automatisation, un webhook, l'assistant, un évènement ou un service inconnu. Le choix se
+retire dans la fiche du plugin (« Redemander »), et tombe si l'exemplaire est réglé autrement, si l'accord est retiré, ou si une mise à
+jour ajoute une capacité.
+
+**L'écran d'accord l'annonce**, une ligne par commande : « L'app te demandera d'abord. » ou « Part dès que tu touches, sans autre
+question. »
+
+⚠ **Ce que cette règle ne couvre pas** : une prise (`switch`), une ambiance (`scene`), un interrupteur, un nombre ou une liste
+(`input_boolean`, `input_number`, `input_select`, `number`, `select`) **qui commande** une serrure ou un portail, directement ou par une
+automatisation. L'app voit partir `switch.portail` et ne sait pas ce qu'il ouvre ; montre-la en `action` avec `confirmer`. L'écran d'accord
+ajoute à ces commandes « même si l'appareil commande une porte ». Ni un serveur qui n'est pas sous
+`/api/` : un relais (Node-RED, Homebridge) fait ce qu'il veut de ce qu'il reçoit, l'app ne reconnaît que les noms qu'elle y lit. Ni une
+lecture `GET` : un webhook que tu as ouvert au `GET` agit dès qu'un module le lit.
+
+Vecteurs : `entites-commande.json` (27 cas), et les cas « élément » de `manifestes-v2.json` et `commandes-riches.json`.
 
 ### Les commandes à valeur (V1.7)
 
@@ -595,8 +795,7 @@ cite `{valeur.niveau}` dans son corps.
   "parametres": { "niveau": { "type": "entier", "min": 0, "max": 100, "pas": 5 } } }
 ```
 
-- **D'où vient la valeur** : de ton geste (glisser sur la tuile, molette, flèches), jamais de la réponse du plugin. La règle
-  « rien venu de la réponse n'entre dans une commande » tient donc toujours. L'**hôte** borne la valeur à `[min, max]`
+- **D'où vient la valeur** : de ton geste (glisser sur la tuile, molette, flèches), jamais de la réponse du plugin. L'**hôte** borne la valeur à `[min, max]`
   et la pose sur la grille `min + k × pas` (moitié vers le haut, jamais au-delà de la dernière marche entière) : un geste
   énorme donne le maximum, un geste infini ou « pas un nombre » **ne part pas**.
 - **Les types** : `entier` (nombres entiers) ou `decimal` (au millième : `min`, `max` et `pas` sont des multiples de
@@ -624,9 +823,11 @@ de la réponse du serveur, et ne relit rien. Une seule requête est en route par
 toucher dit « déjà en route ». Un délai dépassé se dit tel quel : on ne sait pas si le serveur a pris la commande.
 
 **Ce que la personne lit avant d'approuver.** Un bloc « Les commandes qu'il pourra envoyer » : ce qu'est une commande
-(envoyée à ton toucher, jamais seule, jamais en boucle), puis une ligne par commande (le bouton, la méthode, l'adresse
-telle que le manifeste l'écrit, la présence d'un corps, l'en-tête qui porte un jeton, et une mise en garde si l'adresse
-est en `http` avec un jeton). **Ajouter une commande à un plugin déjà approuvé le suspend** (l'empreinte du manifeste change).
+(envoyée à ton toucher, jamais seule, jamais en boucle), puis, pour chaque commande : le bouton, l'adresse entière
+telle que le manifeste l'écrit, tous ses en-têtes et son corps exact, et une mise en garde si un jeton peut partir sans
+chiffrement. **Tout ce qui part fait partie de l'accord** (format 4 des capacités, 23/12) : le corps, les en-têtes, le texte du bouton, les bornes d'une
+valeur, et le **défaut** de chaque réglage que la requête cite (un champ laissé vide suit le défaut du manifeste du jour ; l'écran dit
+« si tu laisses « Lampe » vide, c'est "light.salon" qui part »). En changer un est une capacité en hausse, donc un accord complet. Un plugin approuvé et inchangé reste en service ; son accord passe au nouveau format sans rien demander. **Ajouter une commande à un plugin déjà approuvé le suspend** (l'empreinte du manifeste change).
 
 **Le cas Home Assistant.** `POST /api/services/light/toggle` avec `{"entity_id": "light.salon"}` et un jeton « longue
 durée ». Crée pour cela, côté Home Assistant, un **utilisateur dédié sans droits d'administration** qui ne peut piloter
@@ -665,7 +866,8 @@ commandes du manifeste quand la personne touche ou glisse. `donnees` reste oblig
 | `accessoire` | `texte` **ou** `valeur` (+ `unite`), `teinte` ; `icone` ; `controles` : de 0 à 2 (voir « L'accessoire universel ») | celles de ses contrôles, sans valeur sauf `valeur` |
 
 Tout élément peut porter `entite` (`domaine.objet`, `light.salon`) : l'entité du serveur qu'il montre. C'est la **liste
-fermée** de ce que l'abonnement écoute (voir « Le temps réel ») ; sans elle l'élément se lit comme avant et reste hors du flux.
+fermée** de ce que l'abonnement écoute (voir « Le temps réel »), et ce qu'une commande sur l'élément touché envoie (128 caractères
+au plus) ; sans elle l'élément se lit comme avant et reste hors du flux.
 
 - **La réponse cite, elle n'écrit pas.** Aucune adresse, aucun corps, aucun texte de bouton : seulement des identifiants de
   commandes du manifeste. La **valeur** d'un réglage vient du geste, bornée par l'hôte (règle des commandes à valeur) ;
@@ -675,14 +877,15 @@ fermée** de ce que l'abonnement écoute (voir « Le temps réel ») ; sans elle
 - **Une citation refusée désactive son élément seul**, qui reste à l'écran avec sa phrase : `commande_hors_manifeste` (le
   manifeste ne la déclare pas), `commande_riche_avec_valeur` (un bouton qui attend une valeur),
   `commande_riche_sans_valeur` (une commande de réglage qui n'a pas la forme du composant), `commande_riche_manquante`
-  (un thermostat sans `regler`).
+  (un thermostat sans `regler`), `commande_riche_sans_entite` et `commande_riche_hors_domaines` (une commande sur l'élément
+  touché que cet élément ne permet pas).
 - **Un composant inconnu** (un nom que ce Dashboard ne connaît pas) n'est pas un trou : la carte le dit en phrase. Les
   composants sont **fermés** : le plugin choisit lequel, le Dashboard le dessine.
 - **Les variantes** d'un variateur sont des préférences (`remplissage`, `detaillee`, `interrupteur`), la première qui tient
   dans la tuile est dessinée ; une variante que les commandes citées ne permettent pas disparaît (sans `basculer`,
   pas d'`interrupteur` ; sans `regler`, ni remplissage ni détaillée).
 - **Schéma 1** : `commandes_riches` est ignoré, comme tout champ inconnu de sa version.
-- **Les vecteurs d'or** `plugin-sdk/vecteurs/commandes-riches.json` (120 cas, calculés à la main) sont lus par le SDK Rust
+- **Les vecteurs d'or** `plugin-sdk/vecteurs/commandes-riches.json` (130 cas, calculés à la main) sont lus par le SDK Rust
   (`riche.rs`) et par l'app (`RichePlugin.swift`) : les deux côtés rendent le même arbre. `accessoires-icones.json` fixe la
   liste fermée des icônes, que l'app vérifie existante sur ce Mac.
 
@@ -744,7 +947,7 @@ et c'est l'**hôte**, jamais le plugin, qui tient la connexion.
   `nom[:port]` **ou** `adresse:<clé>` (l'adresse que la personne a choisie dans les réglages : même règle que le transport
   `http`). `secret` : le nom d'un secret du manifeste, **lu par l'hôte** dans le trousseau, jamais passé au plugin ni écrit
   ailleurs, et seulement vers un site que ce jeton nomme (le manifeste est refusé sinon). `securise` : `wss` plutôt que `ws`
-  (faux par défaut : un Home Assistant du réseau local parle en `ws`). `attributs` : douze au plus, ceux que le plugin lit.
+  (faux par défaut : un Home Assistant du réseau local parle en `ws` ; une adresse accordée en `https` parle toujours `wss`). `attributs` : douze au plus, ceux que le plugin lit.
 - **Filtré aux entités affichées** : l'abonnement ne demande que les `entite` de la dernière réponse, rien d'autre.
 - **Seulement quand la page est regardée** : la connexion s'ouvre quand une tuile Maison est visible et que l'app n'est pas
   occultée, et se ferme sinon. Rien ne tourne en tâche de fond pour un mur éteint.
@@ -861,7 +1064,7 @@ une santé.
 
 | Source | Ce qu'elle lit | Ce qu'elle sait faire |
 |---|---|---|
-| Spotify | l'application Spotify du Mac, par `osascript` borné, enrichie par l'API Web quand tu l'as autorisée | lecture, pause, suivant, précédent, volume, position, aléatoire, répétition, playlist, file d'attente, paroles |
+| Spotify | l'application Spotify du Mac, par `osascript` borné | lecture, pause, suivant, précédent, volume, position, aléatoire, répétition, paroles si tu les acceptes |
 | ce qui joue sur le Mac | ce que macOS annonce (Apple Music, un navigateur, un lecteur de fichiers), par `mediaremote-adapter` 0.9.1 embarqué | titre, artiste, pochette, progression ; lecture, pause, suivant, précédent SI l'application les annonce (`supportedCommands`) ; ni volume, ni playlist, ni file d'attente, ni paroles |
 
 **Le réglage (M3).** Par défaut **Automatique** : le mur montre ce qui joue (`ArbitreMusique`, pur et testé). Spotify qui
@@ -1111,8 +1314,10 @@ illisible). Les cas de `vecteurs/gabarits-musique.json` sont lus par `cargo test
 }
 ```
 
-- `generated_at_epoch` (secondes depuis 1970) et `status` (`ok`, `warn`, `fail`, `unknown`) sont obligatoires : sans
-  eux la réponse entière est refusée.
+- `status` (`ok`, `warn`, `fail`, `unknown`) est obligatoire : sans lui la réponse entière est refusée.
+- `generated_at_epoch` (secondes depuis 1970) est l'heure de la mesure. Un `exec` peut l'omettre : son programme vient d'être
+  lancé, l'absence vaut « maintenant ». Pour `file`, `http` et `wasm` il est obligatoire : un fichier ou une adresse peut servir
+  une vieille réponse, qui passerait pour neuve.
 - `donnees` suit le composant déclaré dans le manifeste (tableau suivant).
 - `actions` : cinq au plus. Une action mal écrite est **écartée seule**, comme une ligne mal écrite d'une liste : le
   plugin ne perd pas le reste pour une erreur.
@@ -1302,6 +1507,7 @@ Réglages > Plugins avec un écran qui dit, en phrases :
 - ce que le plugin pourra demander d'ouvrir, et rien d'autre ;
 - les jetons qu'il utilisera (schéma 2) : leur libellé, leur nom, les sites où ils partent, les en-têtes qui les
   portent ;
+- les lectures déclarées : leur site, leur méthode, leur contenu fixe, et les familles d'appareils qu'une commande peut piloter ;
 - qu'il ne choisit ni sa place ni son importance ;
 - UNE question, éteinte par défaut : « peut-il passer devant le reste du mur quand il répond en panne ? ».
 
@@ -1318,7 +1524,8 @@ Aucune approbation n'est mise à jour en silence. Un registre illisible ne vaut 
 **La version dans l'approbation (V1.9) : l'approbation lie (id, version, SHA-256).** Le registre note, à côté de l'empreinte,
 la `version` du manifeste approuvé et la liste de ses **capacités** (ce que le plugin peut faire : le programme lancé, l'adresse
 ou le fichier lu, chaque adresse ou application qu'il peut demander d'ouvrir, chaque jeton avec chacun de ses sites, chaque
-commande, l'écoute d'un serveur). Trois règles :
+commande avec ses familles, chaque lecture déclarée avec l'empreinte de son corps, l'écoute d'un serveur). Un accord donné par une
+version de Muro qui ne savait pas montrer les lectures déclarées est suspendu si le manifeste en porte. Trois règles :
 
 - **La version n'autorise jamais, l'empreinte décide.** Une version qui change change le manifeste, donc son empreinte, donc
   l'écran revient : à capacités égales aussi (aucun numéro ne passe en silence). La version dit CE qui a changé : la première
@@ -1486,29 +1693,114 @@ logiciel malveillant déjà installé.
 Réglages › Plugins › « Catalogue » liste les plugins PUBLIÉS. Le catalogue n'ajoute aucun accord : un plugin installé par lui
 arrive dans le dossier des plugins et attend l'approbation de sa fiche, comme un plugin déposé à la main.
 
-**Tant qu'il n'a pas de nom, le catalogue n'est pas publié.** L'application embarque son adresse et la liste des clés publiques
-de confiance (`ConfigurationCatalogue.officielle`, `Sources/MonitorEngine/Plugins/Catalogue/ConfigurationCatalogue.swift`) :
-toutes deux vides aujourd'hui. Sans adresse https OU sans clé, la galerie dit « Le catalogue n'est pas encore publié. » et
-AUCUNE requête ne part. Le jour du nom, on y écrit l'adresse de `index.json` et la clé publique (32 octets, base64) ; la clé
-privée ne vit jamais dans le dépôt ni dans l'application.
+**L'adresse et les clés.** Le produit déclare l'adresse de `index.json` (`CatalogueDuProduit`) ; le cœur porte les clés
+publiques de confiance (`ConfigurationCatalogue.officielle`,
+`Sources/MonitorEngine/Plugins/Catalogue/ConfigurationCatalogue.swift`). La clé privée ne vit jamais dans le dépôt ni dans
+l'application. Un produit sans adresse https dit « Le catalogue n'est pas encore publié. » et AUCUNE requête ne part. Une
+adresse qui ne répond pas se dit calmement, et se retente dans l'heure.
 
 **L'index** est `index.json` et sa signature détachée `index.json.sig` (ed25519, 64 octets en base64, à la même adresse +
 `.sig`) :
 
 ```json
-{ "schema": 1, "genere": 1764670000, "plugins": [
-  { "id": "flux-exemple", "version": "1.1.0", "auteur": "…", "source": "https://…", "commit": "<40 ou 64 hex>",
-    "wasm": "https://…/plugin.wasm", "sha256": "<64 hex>", "manifeste": { …le plugin.json entier… } } ] }
+{ "schema": 2, "genere": 1798070000,
+  "plugins": [
+    { "type": "carte", "id": "flux-exemple", "version": "1.1.0", "auteur": "…", "source": "https://…", "commit": "<40 ou 64 hex>",
+      "wasm": "https://…/plugin.wasm", "sha256": "<64 hex>", "publie_le": 1798060000,
+      "nom": { "fr": "Flux d'exemple", "en": "Sample feed" },
+      "description": { "fr": "Les titres d'un site.", "en": "Headlines from a site." },
+      "mots_cles": { "fr": ["actualités", "journal", "rss"], "en": ["news", "headlines", "rss"] }, "categorie": "infos",
+      "nouveautes": { "fr": "Lit aussi Atom.", "en": "Reads Atom too." },
+      "exemple": { …une réponse datée… }, "controles": { "reconstruit": true, "failles": 0, "relu": true },
+      "manifeste": { …le plugin.json entier… } } ],
+  "retraits": [
+    { "id": "flux-exemple", "versions": ["1.0.0"], "modules": ["<64 hex>"], "raison": { "fr": "…", "en": "…" }, "le": 1798065000 } ] }
 ```
 
-Lecture stricte, des deux côtés (Swift `IndexCatalogue`, Rust `dashboard_plugin::catalogue`, prouvés par les mêmes vecteurs
+| Champ | Règle |
+|---|---|
+| `type` | `carte`, `connecteur`, `theme`, `presentation_musique` ou `source_musique`. Seuls `carte` et `source_musique` (un plugin qui remplit `musique.source@1`) se publient aujourd'hui. L'app passe une fiche dont elle ne lit pas le type, et garde le reste de l'index. |
+| `auteur` | Un compte GitHub. |
+| `nom` | 30 caractères au plus par langue : lettres latines (accents compris, écrits en un seul caractère), chiffres, espaces et ponctuation courante. Tout autre caractère est refusé, et nommé dans le message. Les deux noms sont exactement ceux de `plugin.json` : `nom`, et `nom_traduit` si l'autre langue en a un différent. Un `nom_traduit` que la fiche n'emploie pas est refusé. |
+| `description` | Une phrase par langue, 80 caractères au plus. |
+| `mots_cles` | De 3 à 6 par langue, 24 caractères au plus chacun, sans doublon. |
+| `categorie` | `maison`, `musique`, `infos`, `mac`, `travail` ou `autre`. |
+| `nouveautes` | Ce que cette version apporte : une ligne par langue, 120 caractères au plus. |
+| `exemple` | Une réponse jugée comme une vraie, et assez pleine pour chaque taille de `formes` (tableau ci-dessous). |
+| `publie_le`, `le` | Des secondes depuis 1970, jamais après `genere`. |
+| `controles` | `reconstruit` : le code, au commit dit, redonne le même module. `failles` : failles connues des dépendances. `relu` : une personne a lu cette version. |
+| `versions` | Une liste, comparée mot pour mot, ou `"toutes"` (passées et à venir). |
+| `modules` | Obligatoire. Les empreintes (`sha256`, 64 caractères hexadécimaux minuscules) des modules que ce retrait arrête, 1000 au plus, chacune une fois. L'outil les remplit. Vide seulement avec `modules_inconnus`. |
+| `modules_inconnus` | `true`, ou absent. L'empreinte d'une version visée est introuvable, et l'éditeur l'a retirée quand même : elle ne s'arrête que par son nom. |
+| `raison` | 280 caractères au plus par langue. L'app la montre. |
+
+Un texte est nu : ni `<`, `>`, `*`, `_`, `` ` ``, `[`, `]`, `{`, `}`, `\`, `|`, `~`, `#`, ni adresse, ni retour à la ligne. Il est
+refusé, jamais réparé. `retraits` est obligatoire, même vide. Une version, ou un module, que le même index retire n'est pas proposé.
+
+**Une fiche illisible ne coûte qu'elle.** L'app lit d'abord la forme de l'index et `retraits`, puis chaque fiche seule. Une fiche
+refusée n'est ni montrée, ni installable, ni proposée en mise à jour ; le journal du moteur dit combien et pourquoi ; un plugin déjà
+posé continue de marcher. Deux fiches du même `id` sont écartées toutes les deux. `retraits` ou une forme illisibles refusent l'index
+entier, et l'app garde le précédent. Le SDK, qui publie, refuse tout l'index à la première fiche fausse.
+
+**Les textes se comparent octet par octet** (UTF-8), en Swift (`TexteExact`) comme en Rust : « é » en un caractère et « é » en deux sont
+deux clés d'objet, deux valeurs d'un `choix`, deux libellés. L'égalité ordinaire de Swift les confondrait, et une fiche publiée serait
+illisible dans l'app.
+
+**Aucune image de l'auteur.** Les aperçus se dessinent avec la vraie carte (`--render-plugin`) et la réponse d'exemple, une fois
+par taille. L'exemple doit donc remplir chacune :
+
+| Composant | `medium` | `wide` | `tall`, `large` | `full` |
+|---|---|---|---|---|
+| `stat` | `libelle` | et `detail` | et `detail` | et `detail` |
+| `gauge` | `libelle` | `libelle` | et `texte` | et `texte` |
+| `status` | `message` | `message` | `message` | `message` |
+| `text` | – | – | `titre` | `titre` |
+| `list` | 3 lignes | 4 lignes | 6 lignes | 8 lignes |
+
+`small` ne demande rien de plus que le contrat. L'exemple peut porter la grande carte (`carte`) : si elle ne se lit pas, il est
+refusé. Une pochette de musique est une image : elle est refusée dans l'exemple.
+
+Des règles strictes, des deux côtés (Swift `IndexCatalogue`, Rust `dashboard_plugin::catalogue`, prouvés par les mêmes vecteurs
 `plugin-sdk/vecteurs/catalogue.json`) : clé inconnue ou en double refusée, adresses en https seulement, `id` et `version` égaux
 à ceux du manifeste, transport `wasm` seulement (un `exec` publié serait du code natif hors de la boîte). La signature est
-vérifiée AVANT de lire le JSON. `genere` ne recule jamais : un index plus ancien que la copie gardée est refusé (rejeu).
+vérifiée AVANT de lire le JSON. `genere` ne recule jamais : un index plus ancien que le dernier accepté est refusé (rejeu), même
+si la copie gardée a été effacée. Un index d'un autre schéma est refusé en entier, retraits compris : un schéma 3 se publierait à
+une AUTRE adresse, et celui-ci continuerait d'être signé pour les apps qui le lisent.
 
-**Une lecture par jour au plus** (en fond, et à l'ouverture de la galerie au plus toutes les dix minutes). Hors ligne, la
-dernière copie SIGNÉE gardée (`~/Library/Application Support/AtelierDashboard/catalogue/`) est montrée, et re-vérifiée à chaque
+**Une lecture par jour au plus** (en fond, et à l'ouverture de la galerie au plus toutes les dix minutes), une par heure après
+un échec. Hors ligne, la dernière copie SIGNÉE gardée (dossier `catalogue/` de l'app) est montrée, et re-vérifiée à chaque
 lecture : une copie dont la signature ne passe plus (altérée, clé retirée de l'application) est jetée.
+
+**Une version retirée s'arrête** à la lecture suivante, si c'est la bibliothèque qui l'a posée (marque `.catalogue`). L'app dit la
+raison, ne supprime rien, et ne relance jamais : ni l'interrupteur ni « Oublier » n'y changent rien. L'arrêt est noté dans le
+registre des approbations : il tient sans réseau et après une relance. Une nouvelle version demande l'approbation complète. Un
+retrait levé par un index plus récent laisse éteinte la version qu'il visait : la personne la rallume. Une autre version, approuvée
+depuis, n'est pas touchée. Une marque `.catalogue` illisible reste celle de la bibliothèque : le retrait se juge sur la version du
+manifeste, et la mise à jour suivante demande l'approbation complète. Les retraits se relisent aussi juste après une
+pose : un index arrivé pendant le téléchargement a pu retirer cette version, qui ne tourne alors pas. Une note d'arrêt restée pour un
+plugin sans marque (la personne l'a posé elle-même) est levée.
+
+**Un module retiré s'arrête sous n'importe quel nom.** Le même fichier `.wasm`, redonné dans un dossier d'un autre nom, avec une autre
+version ou sans marque, s'arrête aussi, et ne peut pas être ajouté à la main : l'app dit la raison avant de demander l'accord. Elle garde
+les empreintes retirées dans le registre des approbations, donc aussi hors ligne. Un plugin `exec` n'est jamais concerné. Changer un octet
+du module change son empreinte. Ce lot arrête la redistribution du même fichier, pas un auteur décidé à recommencer : contre lui, il y a
+l'accord de la personne, la boîte du plugin et la relecture.
+
+**Un index a 30 jours.** Un réseau hostile pourrait bloquer l'index, ou resservir sans fin celui d'avant un retrait. L'âge se
+compte donc depuis `genere`, que la signature couvre, pas depuis la dernière lecture. Passé 30 jours, l'app n'installe ni ne met rien à jour.
+Dès qu'un plugin de la bibliothèque ou un module `.wasm` posé à la main est là, elle dit aussi depuis combien de temps la liste des
+retraits n'a pas été vérifiée. Elle n'arrête aucun plugin : elle ne distingue pas une attaque d'une panne. Un `genere` à plus d'un jour dans le FUTUR prouve que l'heure du Mac est fausse : l'âge ne se
+connaît plus, l'index vaut comme périmé, et l'app dit « L'heure de ce Mac semble fausse. » **Qui tient la bibliothèque signe donc un index neuf chaque semaine, même sans
+changement.**
+
+**Un lien `muro://plugin/<id>`** amène le plugin jusqu'à la demande d'accord (`ModeleCatalogue.preparer`) : l'app trouve la fiche,
+télécharge le module et le vérifie, puis s'arrête. Rien n'est écrit dans le dossier des plugins ni approuvé : le module attend en
+mémoire, et il est jeté si la personne s'en va. Le lien est comparé mot pour mot (`plugin-sdk/vecteurs/liens.json`) ; tout autre
+lien est ignoré. Un site qui en enchaîne n'obtient qu'une préparation à la fois. Un plugin absent, retiré ou injoignable se dit
+en une phrase, sans jamais montrer la fiche d'un autre à sa place.
+
+**Chercher** (`RecherchePlugins`) se fait sur le Mac, dans l'index gardé et les plugins du dossier : nom, mots clés, auteur,
+description, dans les deux langues, sans accents ni casse, avec une faute légère. Aucun mot cherché ne sort du Mac.
 
 **Installer** : le module est téléchargé (https, 16 Mio au plus), son SHA-256 comparé à la fiche, une archive refusée ; le
 manifeste que le module PORTE (section `dashboard-plugin/manifeste`, posée par `dashboard-plugin build`) doit égaler celui de
@@ -1521,20 +1813,78 @@ points, connecteurs, connexions) sont comparées à celles que le registre a not
 - égales ou en baisse, accord actif : un « Confirmer » dans la galerie suffit ; tout est rejugé sur le disque avant
   d'enregistrer l'accord (manifeste, empreinte du module, capacités) ;
 - en hausse, ou qu'on ne sait pas comparer (accord d'avant la V1.9, plugin éteint ou refusé) : la fiche du plugin s'ouvre sur
-  l'approbation complète, et « Ce qui s'ajoute depuis ton accord » y est dit en rouge, en premier.
+  l'approbation complète, et « Ce qui s'ajoute depuis ton accord » y est dit en rouge, en premier ;
+- autre `auteur` ou autre `source` que ceux de l'accord (le registre les note, `PublicationApprouvee`) : l'approbation complète aussi,
+  quelles que soient les capacités, avec « Ce plugin a changé d'auteur : X, avant Y. » en rouge ;
+- un jeton dont le `libelle` a changé : l'approbation complète, avec « Le jeton « X » s'appelle maintenant « Y ». » ;
+- un réglage de texte ou de nombre de plus (clé ou libellé) : la confirmation simple le nomme, « Demande un nouveau réglage : « … » ».
 
-**Publier, côté auteur** (aucune GitHub Action : tout se joue en local) :
+### Publier dans la bibliothèque
+
+Tout le monde peut proposer un plugin, avec un compte GitHub. Il n'y a pas de compte Muro, et rien à acheter. Le formulaire
+n'est pas encore ouvert ; ton plugin peut déjà être prêt.
+
+1. Écris un plugin `wasm` (`muro-plugin init mon-plugin --modele rust`) : la bibliothèque ne publie rien d'autre. Il faut Rust. Le
+   dossier créé prend le kit dans le dépôt public de Muro, par une étiquette, et porte une licence MIT, que tu peux changer.
+2. Remplis `publication.toml` : type, nom, description, mots clés, catégorie, nouveautés, en français et en anglais. Garde dans
+   `exemple.json` des données d'exemple, jamais les tiennes : tout le monde les verra. Aucune image n'est acceptée, ta carte se
+   dessine avec cet exemple.
+3. `muro-plugin build .`, puis `muro-plugin catalogue verifier .` relit la présentation et dit ce que ton plugin demandera.
+   `muro-plugin build . --locked` construit comme le robot : depuis zéro, avec les versions exactes de `Cargo.lock`. Il refuse de partir
+   si un dossier `target` existe déjà.
+4. Pousse le code dans un dépôt public, `Cargo.lock` compris, avec l'étiquette de la version. Donne ensuite au formulaire l'adresse du
+   dépôt et la version. Le reste se lit dans le plugin.
+
+Le module construit ne porte pas les chemins de ta machine, donc pas le nom de ta session, même quand tu prends le kit dans un
+dossier. Seule exception : un chemin que ton code écrit lui-même, par exemple avec `env!("CARGO_MANIFEST_DIR")`.
+
+Le robot juge tout le dépôt, pas seulement le dossier du plugin. Il refuse, où que ce soit : `build.rs`, une clé `build` dans un
+`Cargo.toml`, `.cargo`, `rust-toolchain`, un sous-module, un lien symbolique qui sort du dépôt, un dossier `target` livré avec le code,
+et une dépendance qui ne vient ni de crates.io ni du kit de Muro. Il refuse aussi un second `Cargo.lock`, une seconde table
+`[workspace]`, `workspace.exclude`, une clé de `[package]` ou de `[workspace]` qu'il ne connaît pas, et un `.gitattributes` qui porte
+`working-tree-encoding`, `filter`, `ident` ou `eol` : le code récupéré est, à l'octet près, celui du commit. Le dossier du plugin s'écrit avec
+des lettres sans accent, des chiffres, `.`, `_` et `-`. Un dépôt porte un seul plugin, 5 000 fichiers et 50 Mio au plus.
+
+Ce qui se passe ensuite :
+
+- **Un robot contrôle chaque version.** Il construit le module depuis ton code sur deux machines neuves, qui doivent donner le même, valide le manifeste,
+  cherche les failles connues des dépendances et fait tourner le plugin dans la boîte. Il écrit le résultat sur ta demande, avec
+  la raison d'un refus.
+- **Une personne relit** toute première version, et toute version qui change ce que le plugin peut faire (un site, un jeton, une
+  commande), son auteur, son dépôt, son nom, ses réglages ou le libellé d'un jeton.
+- **Ton nom ne doit pas se confondre avec un autre** : casse, accents et espaces ne comptent pas, `I`, `l` et `1` se valent, `O` et
+  `0` aussi.
+- **Une mise à jour qui ne change rien de cela** paraît après les contrôles et 48 h d'attente : un compte volé se découvre en général avant.
+- **Une version peut être retirée.** L'app l'arrête alors et dit la raison. Une version corrigée se propose comme une autre.
+
+La limite, à savoir avant d'installer : un plugin accepté reste dans la boîte, mais il peut afficher une information fausse, ou
+envoyer aux sites qu'il annonce ce que tu y as saisi. C'est pourquoi l'app montre ces sites et demande ton accord.
+
+### Tenir la bibliothèque
 
 ```bash
-dashboard-plugin build ./mon-plugin                       # le module porte son manifeste
-dashboard-plugin catalogue verifier fiches/mon-plugin.toml --precedent index.json
-dashboard-plugin catalogue indexer fiches/ --precedent index.json --sortie index.json
+dashboard-plugin catalogue verifier plugins/mon-plugin.toml --precedent index.json
+dashboard-plugin catalogue indexer plugins/ --precedent index.json --retraits retraits.toml --sortie index.json
+dashboard-plugin catalogue indexer plugins/ --premier-index --sortie index.json   # une seule fois : il n'existe encore aucun index
 dashboard-plugin catalogue signer index.json --cle /chemin/de/la/cle   # ou --cle - (entrée standard)
 ```
 
 `verifier` télécharge le module, compare l'empreinte, refuse une archive, valide le manifeste et dit les capacités qui
-montent ou baissent par rapport à l'index précédent. La clé privée se lit d'un fichier ou de l'entrée standard, jamais d'un
-argument. Le vecteur croisé `plugin-sdk/vecteurs/catalogue/` (index produit et signé par la CLI avec une clé de TEST publique,
+montent ou baissent par rapport à l'index précédent. `indexer` refuse un module qui ne se reconstruit pas à l'identique, une
+première version que personne n'a relue, ou une version non relue dont changent les capacités, l'auteur, le dépôt, le nom ou les
+réglages, des nouveautés recopiées de la version d'avant, et un retrait publié qui aurait disparu. Un retrait se lève exprès, version par version : `--lever <id>@<version>`, ou `<id>@toutes`
+pour un retrait de toutes les versions ; le rapport écrit chaque version levée. Une version levée libère son module, sauf si un autre
+retrait le cite encore. `indexer` complète `modules` avec les empreintes que l'index précédent connaît. Un jeton modifié demande aussi une relecture.
+Deux plugins dont les noms se confondent à l'œil (sans casse, accents ni espaces ; `I`, `l`, `1` et `|` se valent, `O` et `0` aussi),
+dans une langue ou l'autre, sont refusés, avec leurs deux identifiants.
+
+**Un module introuvable n'arrête pas l'index** : la fiche déjà publiée reste (sauf si sa version est retirée), une fiche neuve est
+laissée de côté. L'index est écrit et se signe ; la commande le dit et finit avec le code 3. Les autres : 0 tout est à jour, 1 une
+fiche ou un retrait est refusé, 2 mauvais appel ou lecture impossible. Dans ces deux cas, rien n'est écrit.
+
+`--precedent` est obligatoire : l'oublier perdrait les retraits. Une fiche dont la version, l'empreinte et l'adresse sont
+celles de l'index précédent est reprise telle quelle, contrôles du jour compris, sans retélécharger le module : un hébergement disparu
+n'empêche pas de publier un retrait. Pour corriger un de ses textes, il faut donc une version neuve. La clé privée se lit d'un fichier ou de l'entrée standard, jamais d'un argument. Le vecteur croisé `plugin-sdk/vecteurs/catalogue/` (index produit et signé par la CLI avec une clé de TEST publique,
 sans valeur) est vérifié par l'application (`CatalogueCroiseTests`).
 
 ## Où arrive un plugin sur le mur
@@ -1605,11 +1955,11 @@ Un espace de travail Rust (édition 2024, rustc 1.88 ou plus) :
 | Membre | Rôle |
 |---|---|
 | `crates/dashboard-plugin` | Le contrat en Rust : manifeste, réponse, filtre d'actions, fraîcheur, texte assaini. Sans accès au réseau ni aux processus. Les types servent à écrire un plugin Rust (`Reponse::nouvelle(...).en_json()`). |
-| `crates/dashboard-plugin-cli` | L'exécutable `dashboard-plugin` : `init` (`--transport wasm` pour un plugin wasm), `validate`, `build`, `run`, `render`, `theme verifier`, `gabarit verifier`. |
+| `crates/dashboard-plugin-cli` | L'exécutable `dashboard-plugin`, livré dans Muro sous le nom `muro-plugin` : `init` (`--modele python`, `fichier`, `shell` ou `rust`), `validate`, `build`, `run`, `render`, `install`, `mcp`, `theme verifier`, `gabarit verifier`. |
 | `crates/dashboard-plugin-hote` | La boîte WebAssembly (V2) : wasmtime, interpréteur Pulley, imports `dashboard:plugin@2.0.0` seulement. L'application la lance (Contents/Helpers) ; `dashboard-plugin run` rend un plugin wasm dans la MÊME boîte. |
-| `crates/dashboard-plugin-pdk` | Ce qu'un plugin wasm écrit en Rust importe : `exporter!(rendre)`, `http::get`, réglages, journal, les types du contrat, et `temps` : les dates RFC 3339 et RFC 822 lues en secondes depuis 1970, le jour local d'un instant et son vrai minuit (trait `Fuseau` : le fuseau du Mac par `decalage-a`, ou un fuseau fixe dans les tests ; un minuit sauté par un changement d'heure donne le premier instant du jour, un minuit double le premier), l'écriture d'un instant en RFC 3339 UTC. `decalage_minutes()` reste pour écrire une heure murale. |
+| `crates/dashboard-plugin-pdk` | Ce qu'un plugin wasm écrit en Rust importe : `exporter!(rendre)`, `http::get`, `http::lire` (une lecture déclarée), réglages, journal, les types du contrat, et `temps` : les dates RFC 3339 et RFC 822 lues en secondes depuis 1970, le jour local d'un instant et son vrai minuit (trait `Fuseau` : le fuseau du Mac par `decalage-a`, ou un fuseau fixe dans les tests ; un minuit sauté par un changement d'heure donne le premier instant du jour, un minuit double le premier), l'écriture d'un instant en RFC 3339 UTC. `decalage_minutes()` reste pour écrire une heure murale. |
 | `exemples/stat-rust`, `exemples/disque-fichier` | Deux plugins complets : un `exec` écrit en Rust (`charge`, composant `stat`) et un `file` (jauge de disque, `ecrire.sh` tient le fichier à jour). |
-| `exemples/home-assistant`, `exemples/flux-rss` | Deux plugins wasm (hors de l'espace de travail : cible `wasm32-unknown-unknown`, chacun son `[workspace]`). Home Assistant : une lampe, une prise, un capteur et des scènes, avec leurs objets pilotables, le jeton dans l'en-tête `Authorization` seulement. Flux RSS : un flux RSS ou Atom d'un site choisi, en liste. Chacun a ses réponses enregistrées (`essai/reponses.json`) : `dashboard-plugin run exemples/home-assistant --reponses exemples/home-assistant/essai/reponses.json --reglage serveur=maison.local:8123 --reglage lampe=light.salon`. |
+| `exemples/home-assistant`, `exemples/flux-rss` | Deux plugins wasm (hors de l'espace de travail : cible `wasm32-unknown-unknown`, chacun son `[workspace]`). Home Assistant (1.0.0) : la maison entière, pièce par pièce, par une lecture déclarée et des commandes sur l'élément touché ; aucune entité à recopier. Flux RSS : un flux RSS ou Atom d'un site choisi, en liste. Chacun a ses réponses enregistrées (`essai/reponses.json`) : `dashboard-plugin run exemples/home-assistant --reponses exemples/home-assistant/essai/reponses.json --reglage server=ha.local:8123`. |
 
 Les exemples wasm sont construits puis rendus de bout en bout par `crates/dashboard-plugin-cli/tests/exemples_wasm.rs`
 (le vrai binaire, `build --hors-ligne` puis `run`) : sur leurs réponses enregistrées, et Home Assistant contre un faux
@@ -1618,7 +1968,7 @@ vrai Home Assistant n'est joint par les tests.
 
 Les schémas JSON (`schemas/plugin.schema.json`, `schemas/reponse.schema.json`) sont **dérivés** des types par schemars
 et versionnés ; un test échoue s'ils dérivent. Les **vecteurs d'or** (`vecteurs/*.json` : manifestes, manifestes de
-schéma 2, réponses, textes, adresses, filtre d'actions, fraîcheur, JSON, thèmes, valeurs et commandes riches, gabarits de
+schéma 2, réponses, clés anglaises, textes, adresses, filtre d'actions, fraîcheur, JSON, thèmes, valeurs et commandes riches, gabarits de
 musique) sont lus par `cargo test` ET par les tests Swift (`ContratPluginTests.swift`, `ThemeJetonsTests.swift`,
 `GabaritMusiqueTests.swift`) : si le Swift et le Rust ne disent pas la
 même chose d'un document, l'un des deux tests rougit. Un fichier que seul un côté lirait prouverait la moitié du contrat
@@ -1628,8 +1978,13 @@ nom de chaque fichier soit cité entre guillemets dans les sources de lecture de
 contrôle positif (un vecteur que personne ne cite est vu). Un fichier de vecteurs ajouté sans lecteur d'un côté fait
 rougir les deux gardes ; retirer l'une des deux, l'autre tient.
 
+**Livré avec Muro.** L'outil est dans `/Applications/Muro.app/Contents/Helpers/muro-plugin` : ni Rust ni ce dépôt pour un plugin
+en script, en fichier ou par adresse. Le compiler ici reste utile pour un plugin wasm.
+
 ```sh
 cargo build --release -p dashboard-plugin-cli          # le binaire est target/release/dashboard-plugin
+dashboard-plugin init ~/mes-plugins/place-libre --modele python   # deux fichiers, manifeste court, clés anglaises
+dashboard-plugin install ~/mes-plugins/place-libre                # vérifie, puis copie chez Muro (n'approuve jamais)
 dashboard-plugin init ~/mes-plugins/horloge --composant stat --formes small,medium
 dashboard-plugin validate ~/mes-plugins/horloge                 # le manifeste, avec les refus de l'application
 dashboard-plugin run ~/mes-plugins/horloge                      # lance comme le Dashboard, dit ce qu'il en comprendrait
@@ -1656,6 +2011,31 @@ Codes de sortie : **0** tout va bien ; **1** le plugin est refusé (manifeste, r
   dépendent du jour, la fraîcheur se juge alors à cette heure.
   `--brut` écrit aussi la réponse telle que le module l'a donnée, avant le bilan.
 - `render` demande le dessin à l'application : voir ci-dessous.
+- `install` vérifie le plugin (manifeste, fichiers nommés, module wasm jugé), puis le copie dans
+  `~/Library/Application Support/Muro/plugins/<id>`. **Il n'approuve jamais** et ne lit ni n'écrit le registre des approbations :
+  la personne le fait dans Réglages > Plugins. Tout lien symbolique, à la source ou à l'arrivée, est refusé ; les fichiers
+  cachés, `target`, `node_modules` et `__pycache__` ne sont pas copiés. `--forcer` remplace une version installée, sauf celle
+  que le catalogue a posée.
+- Les messages de ces commandes suivent la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`) : français s'il est français,
+  anglais sinon ; `--lang fr|en` tranche. Chaque option a son nom anglais (`--template`, `--sizes`, `--response`, `--output`…).
+
+### Le serveur MCP (`mcp`)
+
+`muro-plugin mcp` est un serveur [MCP](https://modelcontextprotocol.io) sur l'entrée et la sortie standard : un agent y trouve le
+guide (`guide`) et les gestes (`create_plugin`, `validate_plugin`, `run_plugin`, `render_plugin` qui rend l'image PNG,
+`install_plugin`, `list_plugins`). Noms, descriptions et erreurs en anglais.
+
+```sh
+claude mcp add --scope user muro -- /Applications/Muro.app/Contents/Helpers/muro-plugin mcp
+codex mcp add muro -- /Applications/Muro.app/Contents/Helpers/muro-plugin mcp
+```
+
+Il parle la version `2026-07-28` du protocole (chaque requête porte sa version, sans poignée de main) et les versions à
+`initialize` jusqu'à `2025-11-25`. **Trois interdits** : il n'approuve jamais un plugin ; il ne lit aucun jeton (ni trousseau, ni
+`DASHBOARD_SECRET_…`, que `run` lit pour une personne à son terminal) ; il n'écrit que dans le dossier nommé et dans celui des
+plugins (chemin absolu, sans `..`, jamais à travers un lien). L'image d'un aperçu passe par un dossier temporaire retiré
+aussitôt. `run_plugin` et `render_plugin` lancent le programme du plugin avec les droits de la personne : c'est à l'agent de
+demander l'accord que son hôte prévoit.
 
 ### Le mode `--render-plugin` de l'application
 
@@ -1674,7 +2054,7 @@ dessin impossible, 73 écriture impossible.
 `dashboard-plugin render` cherche d'abord, dans le binaire de l'application, le marqueur
 `atelier-dashboard-render-plugin/1` : un Dashboard plus ancien qui ignorerait `--render-plugin` ouvrirait toute
 l'application (fenêtre, moteur, réseau) au lieu de dessiner. Le binaire est pris dans `--hote`, sinon
-`ATELIER_DASHBOARD_BIN`, sinon `/Applications/AtelierDashboard.app/Contents/MacOS/AtelierDashboard`.
+`ATELIER_DASHBOARD_BIN`, sinon l'app qui contient l'outil, sinon `/Applications/Muro.app`, sinon `/Applications/AtelierDashboard.app`.
 
 ## Ce qui est prouvé, et comment
 

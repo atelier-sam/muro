@@ -5,13 +5,15 @@
 //! Les phrases d'un échec sont celles de la carte (`EchecBoite.phrase`, `ProtocoleBoite.swift`) : ce que l'auteur lit
 //! ici est ce que la personne lirait sur son mur.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use dashboard_plugin::adresse;
+use dashboard_plugin::MethodeLecture;
+use dashboard_plugin::adresse::AdresseReglee;
+use dashboard_plugin::lecture_declaree::id_demande;
 use dashboard_plugin::manifeste::{Manifeste, Transport};
 use dashboard_plugin::point::MUSIQUE_SOURCE;
 use dashboard_plugin::reglage::{Reglage, TypeReglage};
@@ -24,6 +26,7 @@ use serde_json::Value;
 
 use crate::cli::maintenant;
 use crate::collecte::{Collecte, PHRASE_ADRESSE_RECOPIEE};
+use crate::dit;
 use crate::erreur::{ErreurCli, Resultat};
 use crate::fuseau::{self, ZoneDemandee};
 use crate::lectures::{self, Enregistree, Garde};
@@ -48,6 +51,9 @@ pub struct DemandeBoite<'a> {
     pub horloge: Option<i64>,
     /// Le fuseau que lit le plugin (`--fuseau`, `--decalage`) ; sans eux, celui du Mac.
     pub zone: ZoneDemandee,
+    /// Les jetons peuvent-ils être lus dans l'environnement (`DASHBOARD_SECRET_…`) ? Jamais pour le serveur MCP : un agent
+    /// n'a pas à faire partir le jeton d'une personne.
+    pub jetons: bool,
 }
 
 impl DemandeBoite<'_> {
@@ -81,7 +87,12 @@ impl LectureVue {
     pub fn ligne(&self, numero: usize) -> String {
         let entetes =
             if self.entetes.is_empty() { String::new() } else { format!(" [en-têtes : {}]", self.entetes.join(", ")) };
-        format!("  {numero}. GET {}{entetes} → {}", self.url, self.issue)
+        // Une lecture déclarée n'est pas forcément un GET, et ses en-têtes sont ceux du manifeste : son nom suffit.
+        let quoi = match id_demande(&self.url) {
+            Some(id) => dit!("lecture déclarée {id}", "declared read {id}"),
+            None => format!("GET {}{entetes}", self.url),
+        };
+        format!("  {numero}. {quoi} → {}", self.issue)
     }
 }
 
@@ -90,11 +101,11 @@ impl LectureVue {
 fn avec_contexte(phrase: String, journal: Option<&str>, lectures: &[LectureVue]) -> String {
     let mut texte = phrase;
     if let Some(l) = journal {
-        texte.push_str("\nDernière ligne du journal : ");
+        texte.push_str(&dit!("\nDernière ligne du journal : ", "\nLast log line: "));
         texte.push_str(l);
     }
     if !lectures.is_empty() {
-        texte.push_str("\nLectures faites :");
+        texte.push_str(&dit!("\nLectures faites :", "\nRequests made:"));
         for (i, l) in lectures.iter().enumerate() {
             texte.push('\n');
             texte.push_str(&l.ligne(i + 1));
@@ -172,16 +183,23 @@ fn lire_valeur(r: &Reglage, brut: &str) -> Result<ValeurReglage, String> {
             if r.choix.iter().any(|c| c == brut) {
                 Ok(ValeurReglage::Texte(brut.to_owned()))
             } else {
-                Err(format!("« {brut} » n'est pas l'un des choix ({})", r.choix.join(", ")))
+                Err(dit!(
+                    "« {brut} » n'est pas l'un des choix ({})",
+                    "\"{brut}\" isn't one of the choices ({})",
+                    r.choix.join(", ")
+                ))
             }
         }
         TypeReglage::Adresse => {
-            // Gardée comme la personne l'écrit ; le site doit se lire (`AdresseReglage.normaliser`).
+            // Gardée comme la personne l'écrit, protocole compris ; elle doit se lire (`AdresseReglee.lire`).
             let rogne = brut.trim();
-            if adresse::normaliser_site(rogne).is_some() {
+            if AdresseReglee::lire(rogne).is_some() {
                 Ok(ValeurReglage::Texte(rogne.to_owned()))
             } else {
-                Err(format!("« {brut} » ne se lit pas comme un site (nas.local ou nas.local:8123)"))
+                Err(dit!(
+                    "« {brut} » ne se lit pas comme une adresse (nas.local:8123 ou https://ha.exemple.fr)",
+                    "\"{brut}\" isn't an address (nas.local:8123 or https://ha.example.com)"
+                ))
             }
         }
         TypeReglage::Nombre => brut
@@ -191,11 +209,11 @@ fn lire_valeur(r: &Reglage, brut: &str) -> Result<ValeurReglage, String> {
             .ok()
             .filter(|n| n.is_finite())
             .map(ValeurReglage::Nombre)
-            .ok_or_else(|| format!("« {brut} » n'est pas un nombre")),
+            .ok_or_else(|| dit!("« {brut} » n'est pas un nombre", "\"{brut}\" isn't a number")),
         TypeReglage::Booleen => match brut.trim().to_ascii_lowercase().as_str() {
             "oui" | "true" | "1" => Ok(ValeurReglage::Booleen(true)),
             "non" | "false" | "0" => Ok(ValeurReglage::Booleen(false)),
-            _ => Err(format!("« {brut} » n'est ni oui ni non")),
+            _ => Err(dit!("« {brut} » n'est ni oui ni non", "\"{brut}\" is neither true nor false")),
         },
     }
 }
@@ -216,13 +234,17 @@ fn valeurs_effectives(m: &Manifeste, saisies: &[String]) -> Resultat<BTreeMap<St
     let mut saisi: BTreeMap<&str, &str> = BTreeMap::new();
     for s in saisies {
         let Some((cle, valeur)) = s.split_once('=') else {
-            return Err(ErreurCli::appel(format!("--reglage « {s} » : il faut cle=valeur.")));
+            return Err(ErreurCli::appel(dit!(
+                "--reglage « {s} » : il faut cle=valeur.",
+                "Setting \"{s}\": write key=value."
+            )));
         };
         if !m.reglages.iter().any(|r| r.cle == cle) {
             let connus = m.reglages.iter().map(|r| r.cle.as_str()).collect::<Vec<_>>().join(", ");
-            let connus = if connus.is_empty() { "aucun".to_owned() } else { connus };
-            return Err(ErreurCli::appel(format!(
-                "--reglage « {cle} » : ce plugin ne le déclare pas (réglages : {connus})."
+            let connus = if connus.is_empty() { dit!("aucun", "none") } else { connus };
+            return Err(ErreurCli::appel(dit!(
+                "--reglage « {cle} » : ce plugin ne le déclare pas (réglages : {connus}).",
+                "Setting \"{cle}\": this plugin doesn't declare it (settings: {connus})."
             )));
         }
         saisi.insert(cle, valeur);
@@ -230,9 +252,10 @@ fn valeurs_effectives(m: &Manifeste, saisies: &[String]) -> Resultat<BTreeMap<St
     let mut valeurs = BTreeMap::new();
     for r in &m.reglages {
         let valeur = match saisi.get(r.cle.as_str()) {
-            Some(brut) => {
-                Some(lire_valeur(r, brut).map_err(|e| ErreurCli::appel(format!("--reglage {} : {e}.", r.cle)))?)
-            }
+            Some(brut) => Some(
+                lire_valeur(r, brut)
+                    .map_err(|e| ErreurCli::appel(dit!("--reglage {} : {e}.", "Setting {}: {e}.", r.cle)))?,
+            ),
             None => depuis_defaut(r),
         };
         match valeur {
@@ -240,9 +263,12 @@ fn valeurs_effectives(m: &Manifeste, saisies: &[String]) -> Resultat<BTreeMap<St
                 valeurs.insert(r.cle.clone(), v);
             }
             None if r.requis => {
-                return Err(ErreurCli::appel(format!(
+                return Err(ErreurCli::appel(dit!(
                     "Le réglage « {} » ({}) est requis et n'a pas de défaut : --reglage {}=…",
-                    r.cle, r.libelle, r.cle
+                    "Setting \"{}\" ({}) is required and has no default: give it a value ({}=…).",
+                    r.cle,
+                    r.libelle,
+                    r.cle
                 )));
             }
             None => {}
@@ -258,7 +284,15 @@ fn configuration(m: &Manifeste, exemplaire: &str, valeurs: &BTreeMap<String, Val
     if m.schema < 2 {
         return "{}".to_owned();
     }
-    let reglages: BTreeMap<&str, Value> = valeurs.iter().map(|(k, v)| (k.as_str(), v.json())).collect();
+    // Une adresse passe par son SITE seul, protocole écrit ou non : c'est ce qu'un module a toujours reçu.
+    let site = |cle: &str, v: &ValeurReglage| match v {
+        ValeurReglage::Texte(s) if m.reglages.iter().any(|r| r.cle == cle && r.type_ == TypeReglage::Adresse) => {
+            AdresseReglee::lire(s).map(|a| Value::String(a.site()))
+        }
+        _ => None,
+    };
+    let reglages: BTreeMap<&str, Value> =
+        valeurs.iter().map(|(k, v)| (k.as_str(), site(k, v).unwrap_or_else(|| v.json()))).collect();
     let mut arbre: BTreeMap<&str, Value> = BTreeMap::new();
     if m.points.lit(MUSIQUE_SOURCE) {
         arbre.insert("musique", serde_json::json!({ "lecture": null }));
@@ -277,11 +311,14 @@ enum Source {
 }
 
 struct ReseauAuteur {
+    jetons: bool,
     garde: Garde,
     source: Source,
     /// Les jetons posés par les lectures de CE rendu : le module n'en voit jamais la valeur, même renvoyée par son service
     /// (`collecte.rs`). Une collecte par rendu, comme `CollecteSecrets` côté app.
     collecte: Arc<Collecte>,
+    /// Les lectures `POST` déjà parties pendant ce rendu, par leur adresse réservée (`lecture:etats`).
+    posts: Mutex<BTreeSet<String>>,
     vues: Arc<Mutex<Vec<LectureVue>>>,
     journal: Arc<Mutex<Vec<String>>>,
 }
@@ -329,26 +366,40 @@ impl ReseauAuteur {
         let enregistre = matches!(self.source, Source::Enregistrees(_));
         // Le jeton est noté au moment où la garde le demande, c'est-à-dire APRÈS qu'elle a jugé le site.
         let jeton = |nom: &str| {
-            let valeur = lectures::jeton_de_l_environnement(nom)
+            let valeur = self
+                .jetons
+                .then(|| lectures::jeton_de_l_environnement(nom))
+                .flatten()
                 .or_else(|| enregistre.then(|| JETON_DES_ENREGISTREMENTS.to_owned()));
             if let Some(v) = &valeur {
                 self.collecte.ajouter(v);
             }
             valeur
         };
-        let remplis = self.garde.juger(url, entetes, &jeton).map_err(EchecHttp::Refusee)?;
+        let requete = self.garde.demander(url, entetes, &jeton).map_err(EchecHttp::Refusee)?;
+        // Un `POST` peut agir sur le serveur : une fois par rendu et par lecture (`PostsDuRendu` dans l'app).
+        if requete.methode == MethodeLecture::Post
+            && !self.posts.lock().unwrap_or_else(PoisonError::into_inner).insert(url.to_owned())
+        {
+            return Err(EchecHttp::Refusee(dit!(
+                "cette lecture POST est déjà partie pendant ce rendu : une fois suffit",
+                "this POST read has already been sent during this render: once is enough"
+            )));
+        }
         // Le jeton de CETTE lecture est maintenant noté : une adresse qui le porte est refusée avant d'être envoyée.
-        if self.collecte.adresse_contient_une_valeur(url) {
+        if self.collecte.adresse_contient_une_valeur(&requete.url) {
             return Err(EchecHttp::Refusee(PHRASE_ADRESSE_RECOPIEE.to_owned()));
         }
         let reponse = match &self.source {
-            Source::Enregistrees(table) => match table.get(url) {
+            // Une lecture déclarée s'enregistre sous l'adresse où elle part, ou sous celle que le module demande
+            // (`lecture:etats`) quand le serveur importe peu.
+            Source::Enregistrees(table) => match table.get(&requete.url).or_else(|| table.get(url)) {
                 Some(e) => lectures::servir_enregistree(e),
                 None => Err(EchecHttp::Refusee(format!(
                     "aucune réponse enregistrée pour cette adresse (--reponses) : {url}"
                 ))),
             },
-            Source::Vraies => lectures::lire_par_curl(url, &remplis, lectures::attente_jusqu_a(echeance)),
+            Source::Vraies => lectures::lire_par_curl(&requete, lectures::attente_jusqu_a(echeance)),
         }?;
         Ok(self.collecte.masquer_reponse(reponse))
     }
@@ -356,13 +407,13 @@ impl ReseauAuteur {
 
 fn dire_issue(issue: &Result<ReponseHttp, EchecHttp>) -> String {
     match issue {
-        Ok(r) => format!("{}, {} octets", r.statut, r.corps.len()),
-        Err(EchecHttp::Refusee(raison)) => format!("refusée : {raison}"),
-        Err(EchecHttp::Injoignable(raison)) => format!("injoignable : {raison}"),
-        Err(EchecHttp::DelaiDepasse) => "pas de réponse à temps".to_owned(),
-        Err(EchecHttp::TropGrosse) => "corps de plus de 1 Mo".to_owned(),
-        Err(EchecHttp::Redirection(s)) => format!("redirection {s}, jamais suivie"),
-        Err(EchecHttp::TropDeLectures) => "seize lectures déjà faites".to_owned(),
+        Ok(r) => dit!("{}, {} octets", "{}, {} bytes", r.statut, r.corps.len()),
+        Err(EchecHttp::Refusee(raison)) => dit!("refusée : {raison}", "refused: {raison}"),
+        Err(EchecHttp::Injoignable(raison)) => dit!("injoignable : {raison}", "unreachable: {raison}"),
+        Err(EchecHttp::DelaiDepasse) => dit!("pas de réponse à temps", "no answer in time"),
+        Err(EchecHttp::TropGrosse) => dit!("corps de plus de 1 Mo", "body over 1 MB"),
+        Err(EchecHttp::Redirection(s)) => dit!("redirection {s}, jamais suivie", "redirect {s}, never followed"),
+        Err(EchecHttp::TropDeLectures) => dit!("seize lectures déjà faites", "sixteen requests already made"),
     }
 }
 
@@ -378,28 +429,62 @@ pub fn phrase_echec(e: &Echec) -> String {
         .map(|d| format!(" ({d})"))
         .unwrap_or_default();
     match e {
-        Echec::ModuleIllisible(_) => format!("Le module du plugin n'a pas pu être lu{suite}."),
-        Echec::Empreinte => "Le module a changé depuis son approbation : il n'est pas lancé.".to_owned(),
+        Echec::ModuleIllisible(_) => {
+            dit!("Le module du plugin n'a pas pu être lu{suite}.", "The plugin's module couldn't be read{suite}.")
+        }
+        Echec::Empreinte => dit!(
+            "Le module a changé depuis son approbation : il n'est pas lancé.",
+            "The module changed since it was approved: it isn't run."
+        ),
         Echec::ModuleInvalide(_) => {
-            format!("Ce fichier n'est pas un module WebAssembly que la boîte sait lancer{suite}.")
+            dit!(
+                "Ce fichier n'est pas un module WebAssembly que la boîte sait lancer{suite}.",
+                "This file isn't a WebAssembly module the sandbox can run{suite}."
+            )
         }
-        Echec::AccesRefuse(_) => format!("Le module demande un accès que la boîte ne donne pas{suite}."),
+        Echec::AccesRefuse(_) => dit!(
+            "Le module demande un accès que la boîte ne donne pas{suite}.",
+            "The module asks for access the sandbox doesn't give{suite}."
+        ),
         Echec::VersionPlusRecente(_) => {
-            format!("Le module est écrit pour une version plus récente du Dashboard{suite}.")
+            dit!(
+                "Le module est écrit pour une version plus récente du Dashboard{suite}.",
+                "The module was written for a newer version of the app{suite}."
+            )
         }
-        Echec::Instanciation(_) => format!("Le module n'a pas pu démarrer{suite}."),
-        Echec::EcheanceCalcul => "Le plugin a calculé plus de 2 s : il a été arrêté.".to_owned(),
+        Echec::Instanciation(_) => dit!("Le module n'a pas pu démarrer{suite}.", "The module couldn't start{suite}."),
+        Echec::EcheanceCalcul => dit!(
+            "Le plugin a calculé plus de 2 s : il a été arrêté.",
+            "The plugin computed for more than 2 s: it was stopped."
+        ),
         Echec::EcheanceTotale => {
-            format!("Le plugin n'a pas fini en {} s : il a été arrêté.", bornes::DUREE_TOTALE.as_secs())
+            dit!(
+                "Le plugin n'a pas fini en {} s : il a été arrêté.",
+                "The plugin didn't finish within {} s: it was stopped.",
+                bornes::DUREE_TOTALE.as_secs()
+            )
         }
-        Echec::Memoire => "Le plugin a demandé plus de 32 Mo de mémoire : il a été arrêté.".to_owned(),
-        Echec::Pile => "Le plugin s'est enfoncé trop loin (pile pleine) : il a été arrêté.".to_owned(),
-        Echec::Piege(_) => format!("Le plugin s'est arrêté sur une faute{suite}."),
+        Echec::Memoire => dit!(
+            "Le plugin a demandé plus de 32 Mo de mémoire : il a été arrêté.",
+            "The plugin asked for more than 32 MB of memory: it was stopped."
+        ),
+        Echec::Pile => dit!(
+            "Le plugin s'est enfoncé trop loin (pile pleine) : il a été arrêté.",
+            "The plugin overflowed its stack: it was stopped."
+        ),
+        Echec::Piege(_) => dit!("Le plugin s'est arrêté sur une faute{suite}.", "The plugin crashed{suite}."),
         Echec::ReponseTropGrosse => {
-            format!("La réponse du plugin dépasse {} Ko.", dashboard_plugin::reponse::TAILLE_MAX / 1024)
+            dit!(
+                "La réponse du plugin dépasse {} Ko.",
+                "The plugin's answer is larger than {} KB.",
+                dashboard_plugin::reponse::TAILLE_MAX / 1024
+            )
         }
-        Echec::ConfigTropGrosse => "La configuration de cet exemplaire est trop longue : rien n'est lancé.".to_owned(),
-        Echec::Annule => "La lecture a été annulée.".to_owned(),
+        Echec::ConfigTropGrosse => dit!(
+            "La configuration de cet exemplaire est trop longue : rien n'est lancé.",
+            "This instance's configuration is too long: nothing was run."
+        ),
+        Echec::Annule => dit!("La lecture a été annulée.", "The read was cancelled."),
         Echec::ApplicationPartie => "La boîte a perdu le fil du Dashboard pendant le rendu.".to_owned(),
         Echec::Occupe => "La boîte rend déjà deux plugins : celui-ci sera lu au prochain passage.".to_owned(),
         Echec::Doublon => "Un rendu de ce plugin est déjà en cours.".to_owned(),
@@ -411,13 +496,25 @@ pub fn phrase_echec(e: &Echec) -> String {
 pub fn phrase_erreur_plugin(e: &ErreurPlugin) -> String {
     match e {
         ErreurPlugin::Configuration(m) => {
-            format!("Le plugin dit que ses réglages ne vont pas : « {} »", texte::assainir_ligne(m, 200))
+            dit!(
+                "Le plugin dit que ses réglages ne vont pas : « {} »",
+                "The plugin says its settings are wrong: \"{}\"",
+                texte::assainir_ligne(m, 200)
+            )
         }
         ErreurPlugin::Service(m) => {
-            format!("Le plugin dit que son service ne répond pas comme prévu : « {} »", texte::assainir_ligne(m, 200))
+            dit!(
+                "Le plugin dit que son service ne répond pas comme prévu : « {} »",
+                "The plugin says its service didn't answer as expected: \"{}\"",
+                texte::assainir_ligne(m, 200)
+            )
         }
         ErreurPlugin::Interne(m) => {
-            format!("Le plugin dit qu'il a rencontré un problème : « {} »", texte::assainir_ligne(m, 200))
+            dit!(
+                "Le plugin dit qu'il a rencontré un problème : « {} »",
+                "The plugin says it hit a problem: \"{}\"",
+                texte::assainir_ligne(m, 200)
+            )
         }
     }
 }
@@ -426,13 +523,18 @@ pub fn phrase_erreur_plugin(e: &ErreurPlugin) -> String {
 /// l'empreinte que la personne a approuvée).
 fn module_du_plugin(m: &Manifeste, dossier: &str) -> Resultat<(PathBuf, String)> {
     let Some(chemin) = m.chemin_module(dossier).map(PathBuf::from) else {
-        return Err(ErreurCli::appel("Ce plugin n'est pas un module WebAssembly."));
+        return Err(ErreurCli::appel(dit!(
+            "Ce plugin n'est pas un module WebAssembly.",
+            "This plugin isn't a WebAssembly module."
+        )));
     };
     let meta = std::fs::metadata(&chemin).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            ErreurCli::plugin(format!(
-                "Le module « {} » n'existe pas : construis-le d'abord (`dashboard-plugin build {dossier}`).",
-                chemin.display()
+            ErreurCli::plugin(dit!(
+                "Le module « {} » n'existe pas : construis-le d'abord (`{} build {dossier}`).",
+                "The module \"{}\" doesn't exist: build it first (`{} build {dossier}`).",
+                chemin.display(),
+                crate::langue::programme()
             ))
         } else {
             ErreurCli::lecture(&chemin, &e)
@@ -456,7 +558,8 @@ fn module_du_plugin(m: &Manifeste, dossier: &str) -> Resultat<(PathBuf, String)>
 pub fn verifier_module(chemin: &Path) -> Resultat<String> {
     let octets = std::fs::read(chemin).map_err(|e| ErreurCli::lecture(chemin, &e))?;
     let emp = empreinte(&octets);
-    let moteur = Moteur::nouveau().map_err(|e| ErreurCli::plugin(format!("La boîte ne démarre pas : {e}.")))?;
+    let moteur = Moteur::nouveau()
+        .map_err(|e| ErreurCli::plugin(dit!("La boîte ne démarre pas : {e}.", "The sandbox doesn't start: {e}.")))?;
     moteur.charger(chemin, &emp).map_err(|e| ErreurCli::plugin(phrase_echec(&e)))?;
     Ok(emp)
 }
@@ -467,8 +570,58 @@ pub fn verifier_module(chemin: &Path) -> Resultat<String> {
 /// Une saisie de réglage refusée, des réponses enregistrées illisibles, un module absent ; un échec de la boîte ou
 /// une erreur du plugin, en phrase de carte (suivie de la dernière ligne du journal, comme sur le mur).
 pub fn rendre_dans_la_boite(d: &DemandeBoite<'_>) -> Resultat<BilanBoite> {
+    rendre(d)?.map_err(ErreurCli::plugin)
+}
+
+/// Fait tourner un plugin une fois, SANS réseau, avec des réglages d'exemple : ce que le robot contrôle. Un plugin qui dit
+/// lui-même qu'il ne peut pas rendre (son service ne répond pas) tient dans la boîte ; une faute, une limite dépassée ou une
+/// réponse que le contrat refuse, non.
+///
+/// # Errors
+/// Le plugin ne tient pas (1), ou le disque ne répond pas (2).
+pub fn essayer(m: &Manifeste, dossier: &Path) -> Resultat<()> {
+    let tmp = lectures::Temporaire::nouveau().map_err(|e| ErreurCli::appel(format!("dossier temporaire : {e}")))?;
+    let vide = tmp.chemin.join("reponses.json");
+    std::fs::write(&vide, r#"{"lectures":[]}"#).map_err(|e| ErreurCli::ecriture(&vide, &e))?;
+    let saisies: Vec<String> = m
+        .reglages
+        .iter()
+        .filter(|r| r.requis && depuis_defaut(r).is_none())
+        .map(|r| {
+            let exemple = match r.type_ {
+                TypeReglage::Texte => "exemple",
+                TypeReglage::Nombre => "1",
+                TypeReglage::Booleen => "oui",
+                TypeReglage::Choix => r.choix.first().map_or("", String::as_str),
+                TypeReglage::Adresse => "exemple.invalid",
+            };
+            format!("{}={exemple}", r.cle)
+        })
+        .collect();
+    let dossier = dossier.to_str().ok_or_else(|| ErreurCli::appel("dossier hors UTF-8"))?;
+    let rendu = rendre(&DemandeBoite {
+        manifeste: m,
+        dossier,
+        exemplaire: EXEMPLAIRE_PRINCIPAL,
+        saisies: &saisies,
+        reponses: Some(&vide),
+        horloge: None,
+        zone: ZoneDemandee::Constante(0),
+        jetons: false,
+    })?;
+    match rendu {
+        Ok(b) => crate::lecture::reponse(&b.octets, m, maintenant()).map(|_| ()),
+        Err(_) => Ok(()),
+    }
+}
+
+/// Le rendu, ou la phrase d'un plugin qui dit lui-même qu'il ne peut pas rendre. Un échec de la boîte est une erreur.
+fn rendre(d: &DemandeBoite<'_>) -> Resultat<Result<BilanBoite, String>> {
     if !matches!(d.manifeste.transport, Transport::Wasm { .. }) {
-        return Err(ErreurCli::appel("Ce plugin n'est pas un module WebAssembly."));
+        return Err(ErreurCli::appel(dit!(
+            "Ce plugin n'est pas un module WebAssembly.",
+            "This plugin isn't a WebAssembly module."
+        )));
     }
     let valeurs = valeurs_effectives(d.manifeste, d.saisies)?;
     let textes = valeurs.iter().map(|(k, v)| (k.clone(), v.en_texte())).collect();
@@ -482,15 +635,18 @@ pub fn rendre_dans_la_boite(d: &DemandeBoite<'_>) -> Resultat<BilanBoite> {
 
     // Le fuseau se juge avant de lancer la boîte : un nom inconnu est dit tout de suite, pas après la compilation.
     let horloge = d.horloge()?;
-    let moteur = Moteur::nouveau().map_err(|e| ErreurCli::plugin(format!("La boîte ne démarre pas : {e}.")))?;
+    let moteur = Moteur::nouveau()
+        .map_err(|e| ErreurCli::plugin(dit!("La boîte ne démarre pas : {e}.", "The sandbox doesn't start: {e}.")))?;
     let module = moteur.charger(&chemin, &emp).map_err(|e| ErreurCli::plugin(phrase_echec(&e)))?;
     let vues = Arc::new(Mutex::new(Vec::new()));
     let journal = Arc::new(Mutex::new(Vec::new()));
     let collecte = Arc::new(Collecte::default());
     let reseau = ReseauAuteur {
+        jetons: d.jetons,
         garde,
         source,
         collecte: Arc::clone(&collecte),
+        posts: Mutex::default(),
         vues: Arc::clone(&vues),
         journal: Arc::clone(&journal),
     };
@@ -505,15 +661,15 @@ pub fn rendre_dans_la_boite(d: &DemandeBoite<'_>) -> Resultat<BilanBoite> {
     let avec_journal =
         |phrase: String| avec_contexte(collecte.masquer_texte(&phrase), derniere_ligne.as_deref(), &lectures);
     match rendu.fin {
-        FinRendu::Reponse(json) => Ok(BilanBoite {
+        FinRendu::Reponse(json) => Ok(Ok(BilanBoite {
             octets: json.into_bytes(),
             duree: rendu.duree,
             calcul: rendu.calcul,
             lectures,
             journal,
             configuration: config,
-        }),
-        FinRendu::Erreur(e) => Err(ErreurCli::plugin(avec_journal(phrase_erreur_plugin(&e)))),
+        })),
+        FinRendu::Erreur(e) => Ok(Err(avec_journal(phrase_erreur_plugin(&e)))),
         FinRendu::Echec(e) => Err(ErreurCli::plugin(avec_journal(phrase_echec(&e)))),
     }
 }
@@ -590,7 +746,8 @@ mod tests {
             ("pieces=beaucoup", "n'est pas un nombre"),
             ("mode=midi", "n'est pas l'un des choix"),
             ("actif=peut-etre", "ni oui ni non"),
-            ("serveur=http://ha.local", "ne se lit pas comme un site"),
+            ("serveur=ftp://ha.local", "ne se lit pas comme une adresse"),
+            ("serveur=http://ha.local/api", "ne se lit pas comme une adresse"),
             ("serveur", "cle=valeur"),
         ] {
             let Err(e) = valeurs_effectives(&m, &saisies(&["serveur=ha.local", s])) else {
@@ -658,9 +815,11 @@ mod tests {
         let Ok(m) = Manifeste::depuis_json(brut.as_bytes()) else { unreachable!("manifeste d'essai refusé") };
         let Ok(garde) = Garde::nouvelle(&m, BTreeMap::new()) else { unreachable!("garde d'essai refusée") };
         ReseauAuteur {
+            jetons: true,
             garde,
             source,
             collecte: Arc::new(Collecte::default()),
+            posts: Mutex::default(),
             vues: Arc::new(Mutex::new(Vec::new())),
             journal: Arc::new(Mutex::new(Vec::new())),
         }
@@ -752,6 +911,37 @@ mod tests {
         let ok = "http://api.exemple.fr/x?page=2";
         let mut r = reseau("api.exemple.fr", enregistrees(vec![sobre(ok)]));
         assert!(lire(&mut r, ok, &["authorization"]).is_ok());
+    }
+
+    /// Un `POST` déclaré part une fois par rendu ; un `GET` se relit ; et une adresse qui ne devient un service qu'une fois
+    /// remplie est refusée à ce moment-là.
+    #[test]
+    fn un_post_declare_ne_part_qu_une_fois_par_rendu_et_jamais_vers_un_service() {
+        let brut = r#"{"schema":2,"id":"essai","nom":"Essai","version":"1.0.0","composant":"text","formes":["medium"],
+            "transport":{"type":"wasm","module":"plugin.wasm","hotes":["api.exemple.fr"]},
+            "reglages":[{"cle":"porte","type":"texte","libelle":"Porte","defaut":"api"}],
+            "lectures":[{"id":"un","methode":"POST","url":"http://api.exemple.fr/un"},
+                        {"id":"deux","methode":"POST","url":"http://api.exemple.fr/deux"},
+                        {"id":"etat","methode":"GET","url":"http://api.exemple.fr/etat"},
+                        {"id":"ruse","methode":"POST","url":"http://api.exemple.fr/{reglage.porte}/services/lock/unlock"}]}"#;
+        let Ok(m) = Manifeste::depuis_json(brut.as_bytes()) else { unreachable!("manifeste d'essai refusé") };
+        let valeurs = BTreeMap::from([("porte".to_owned(), "api".to_owned())]);
+        let Ok(garde) = Garde::nouvelle(&m, valeurs) else { unreachable!("garde d'essai refusée") };
+        let ok = || Enregistree::Reponse(ReponseHttp { statut: 200, entetes: vec![], corps: b"ok".to_vec() });
+        let source = enregistrees(["un", "deux", "etat", "ruse"].map(|l| (format!("lecture:{l}"), ok())).into());
+        let mut r = ReseauAuteur { garde, ..reseau("api.exemple.fr", source) };
+        assert!(
+            lire(&mut r, "lecture:un", &[]).is_ok() && lire(&mut r, "lecture:deux", &[]).is_ok(),
+            "une fois chacune"
+        );
+        let encore = lire(&mut r, "lecture:un", &[]);
+        assert!(matches!(&encore, Err(EchecHttp::Refusee(m)) if m.contains("déjà partie")), "{encore:?}");
+        assert!(
+            lire(&mut r, "lecture:etat", &[]).is_ok() && lire(&mut r, "lecture:etat", &[]).is_ok(),
+            "un GET se relit"
+        );
+        let ruse = lire(&mut r, "lecture:ruse", &[]);
+        assert!(matches!(&ruse, Err(EchecHttp::Refusee(m)) if m.contains("n'appelle pas un service")), "{ruse:?}");
     }
 
     #[test]

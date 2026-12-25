@@ -43,6 +43,8 @@ struct PagedDashboard: View {
     var showLyrics: Bool = false
     var parolesEnAttente: Bool = false
     var onToggleLyrics: () -> Void = {}
+    /// « Afficher les paroles ? », tant que la personne n'a pas répondu.
+    var questionParoles: QuestionParoles? = nil
     var lyricsOffset: Double = 0
     var onNudgeLyrics: (Double) -> Void = { _ in }
     var detailOpen: Bool = false      // détail ouvert → molette/auto gelés
@@ -53,6 +55,8 @@ struct PagedDashboard: View {
     var modules: [any WidgetModule] = RegistreWidgets.natifs
     /// Le mur : la disposition rangée par la personne, après les échanges des alertes en cours (R2).
     var disposition: DispositionMur = .parDefautDesNatifs
+    /// Ce que chaque page du mur montre sur CET écran (`ModeleDispositionMur.affichage`) ; nil : `disposition`, sur la référence.
+    var affichage: AffichageMur? = nil
     /// La rangée de raccourcis de l'en-tête (R1), la même sur les trois pages.
     var raccourcis: [Raccourci] = RegistreUnites.rangeeDeDepart(fixe: true)
     /// Un raccourci mène à une page ou à une carte (`RootView.ouvrirPage`).
@@ -135,7 +139,8 @@ struct PagedDashboard: View {
     }
 
     /// La page regardée : le choix de la personne, à défaut la première.
-    private var regardee: DashPage? { courante ?? pages.first }
+    /// Avant l'apparition, la page d'ARRIVÉE : sans elle, le mur naissait sur la première page puis glissait vers la sienne.
+    private var regardee: DashPage? { courante ?? initial.flatMap { pages.contains($0) ? $0 : nil } ?? pages.first }
 
     /// Les pages de la BANDE : celles du mur, plus la page regardée si elle vient de disparaître (elle part en glissant,
     /// elle ne s'efface pas d'un coup). Pure et testée.
@@ -308,8 +313,8 @@ struct PagedDashboard: View {
         // La page regardée anime aussitôt ; la quittée finit son glissement puis s'arrête (cf `PagesVivantes`).
         // `.task(id:)` annule l'attente d'un changement précédent : des tapes rapprochées gardent leurs pages
         // vivantes jusqu'à 0,9 s après la dernière, jamais une page figée en plein glissement.
-        // La page regardée, pour l'appui long (boîte non observée : rien ne se redessine).
-        .onChange(of: regardee, initial: true) { _, page in pointeur.regarder(page) }
+        // La page regardée, pour l'appui long (boîte non observée : rien ne se redessine) et pour « Partager mon mur ».
+        .onChange(of: regardee, initial: true) { _, page in noterRegardee(page) }
         .task(id: courante) {
             vivantes.regarder(regardee)
             try? await Task.sleep(for: PagesVivantes.delaiGlissement)
@@ -399,6 +404,12 @@ struct PagedDashboard: View {
         }
     }
 
+    /// Hors de `body` : une ligne de plus dans sa fermeture, et le compilateur renonce à typer toute la vue.
+    private func noterRegardee(_ page: DashPage?) {
+        pointeur.regarder(page)
+        if let page { FenetrePartage.pageRegardee = page }
+    }
+
     /// Regarder une page : l'identité et son rang dans la bande (le rang sert si la page disparaît sous les yeux).
     private func regarder(_ page: DashPage) {
         // Le film de la musique part dans la MÊME mise à jour que la page regardée (donc dans la transaction animée de la bande).
@@ -436,6 +447,7 @@ struct PagedDashboard: View {
 
     @ViewBuilder private func page(_ pg: DashPage) -> some View {
         if pg == .dashboard || pg == .murSuite {
+            let montre = (affichage ?? .reference(disposition)).page(pg == .dashboard ? .premiere : .seconde)
             DashboardScene(p: p, d: d, ns: ns,
                            monitorBlind: monitorBlind, feedStale: feedStale, feedAgeSeconds: feedAgeSeconds,
                            probeFault: probeFault, probesSuspect: probesSuspect,
@@ -443,8 +455,8 @@ struct PagedDashboard: View {
                            coverColors: coverColors, dynamism: dynamism, levels: levels,
                            onControl: onControl,
                            onOpen: ouvrirDepuisLeMur,
-                           modules: modules, placements: disposition.placements(page: pg == .dashboard ? .premiere : .seconde),
-                           entete: entete, goal: goal)
+                           modules: modules, placements: montre.placements,
+                           entete: entete, goal: goal, grille: montre.grille)
         } else if pg == .ambient {
             AmbientScene(p: p, d: d, ns: ns, coverColors: coverColors, coverDark: coverDark,
                          dynamism: dynamism, levels: levels,
@@ -455,11 +467,16 @@ struct PagedDashboard: View {
                          onPageDuMur: { goTo($0) },
                          onOpen: ouvrirDepuisLeMur,
                          monitorBlind: monitorBlind, feedStale: feedStale,
-                         probeFault: probeFault, probesSuspect: probesSuspect)
+                         probeFault: probeFault, probesSuspect: probesSuspect,
+                         panneau: affichage?.panneauMusique, modules: modules, goal: goal)
+                .environment(\.questionParoles, questionParoles)
         } else if let unite = RegistreUnites.page(pg) {
             unite.contenu(ContextePage(p: p, d: d, ns: ns, entete: entete,
                                        visible: appVisible && regardee == pg, courante: regardee == pg,
                                        detailOuvert: detailOpen, onOpen: onOpen, injections: injections))
+                .contenuPlein()
+                .modifier(EntreeDuMur(rang: 0))
+                .background(p.bg)
         }
     }
 

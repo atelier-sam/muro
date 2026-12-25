@@ -69,19 +69,20 @@ public final class PleinCadreNatif {
 struct CouchePleinCadre: View {
     let modele: PleinCadreNatif
     let echelle: CGFloat
+    var canevas: CGSize = RepereCanevas.mur
     let visible: Bool
 
     var body: some View {
         ZStack {
             if visible, modele.surface == nil, let i = modele.incrustation {
                 i.contenu(echelle)
-                    .frame(width: RepereCanevas.mur.width * echelle, height: RepereCanevas.mur.height * echelle,
+                    .frame(width: canevas.width * echelle, height: canevas.height * echelle,
                            alignment: .topLeading)
                     .apparition(.fondu)
             }
             if visible, let s = modele.surface {
                 s.contenu(echelle)
-                    .frame(width: RepereCanevas.mur.width * echelle, height: RepereCanevas.mur.height * echelle)
+                    .frame(width: canevas.width * echelle, height: canevas.height * echelle)
                     .apparition(.fondu)
             }
         }

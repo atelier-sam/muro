@@ -86,8 +86,11 @@ struct SaisieReglagePluginTests {
         let r = try reglage("adresse")
         #expect(try r.valider(saisie: " NAS.local:8123 ").get() == .texte("nas.local:8123"))
         #expect(try r.valider(saisie: "192.0.2.20").get() == .texte("192.0.2.20"))
+        // Le protocole écrit par la personne se GARDE : c'est lui qui dit où son jeton peut partir.
+        #expect(try r.valider(saisie: "http://nas.local").get() == .texte("http://nas.local"))
+        #expect(try r.valider(saisie: " HTTPS://HA.exemple.fr/ ").get() == .texte("https://ha.exemple.fr"))
         let refus: [String: String] = [
-            "http://nas.local": "sans « http:// »", "nas.local/api": "le chemin est celui du plugin",
+            "ftp://nas.local": "seuls « https:// » et « http:// »", "nas.local/api": "le chemin est celui du plugin",
             "moi:secret@nas.local": "pas d'identifiant", "nas.local:0": "port", "nas.local:70000": "port",
             "nas local": "pas valable", "[::1]": "pas valable", "": "",
         ]
@@ -168,7 +171,7 @@ struct ExemplairePluginTests {
     func tousLesRefus() throws {
         let m = try manifesteV2(reglages: [reglageAdresse, reglageEntite,
                                            ["cle": "seuil", "type": "nombre", "libelle": "Seuil", "requis": false]])
-        let v = ExemplairePlugin.depuisSaisie(manifeste: m, nom: " ", saisies: ["serveur": "http://x", "seuil": "beaucoup"], existants: [],
+        let v = ExemplairePlugin.depuisSaisie(manifeste: m, nom: " ", saisies: ["serveur": "http://x/y", "seuil": "beaucoup"], existants: [],
                                             jetonsPoses: [])
         let cles = Set(v.refus.map(\.cle))
         // Le nom vide, l'adresse mal écrite, le nombre illisible ET l'entité obligatoire laissée vide : tout d'un coup.

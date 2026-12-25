@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import MonitorEngine
 
 // MARK: - La porte de position branchée sur CoreLocation (« Utiliser ma position », Réglages › Météo › Lieu)
 //
@@ -38,7 +39,7 @@ final class PositionCoreLocation: FournisseurPosition {
                                        ville: ville, fuseau: fuseau))
     }
 
-    nonisolated static let phraseParDefaut = "La position du Mac n'a pas pu être lue."
+    nonisolated static var phraseParDefaut: String { L("La position du Mac n'a pas pu être lue.") }
 
     /// La ville et le fuseau de la position ; (nil, nil) si le repère inverse échoue.
     /// Hors de l'acteur principal : les repères (`CLPlacemark`) ne traversent pas d'acteur, seuls deux textes en sortent.
@@ -51,8 +52,8 @@ final class PositionCoreLocation: FournisseurPosition {
     nonisolated static func issue(_ erreur: Error) -> IssuePosition {
         switch (erreur as? CLError)?.code {
         case .denied?: return .refusee
-        case .locationUnknown?: return .echec("Le Mac n'a pas trouvé sa position (aucun réseau Wi-Fi alentour ?).")
-        case .network?: return .echec("Pas de réseau : la position du Mac n'a pas pu être lue.")
+        case .locationUnknown?: return .echec(L("Le Mac n'a pas trouvé sa position (aucun réseau Wi-Fi alentour ?)."))
+        case .network?: return .echec(L("Pas de réseau : la position du Mac n'a pas pu être lue."))
         default: return .echec(phraseParDefaut)
         }
     }
@@ -87,7 +88,7 @@ private final class DemandeUnique: NSObject, @preconcurrency CLLocationManagerDe
         case .denied:
             finir(.issue(.refusee))
         case .restricted:
-            finir(.issue(.echec("La localisation est bloquée sur ce Mac (profil de gestion ou contrôle parental).")))
+            finir(.issue(.echec(L("La localisation est bloquée sur ce Mac (profil de gestion ou contrôle parental)."))))
         case .authorizedAlways, .authorizedWhenInUse:
             guard !positionDemandee else { return }
             positionDemandee = true
@@ -95,7 +96,7 @@ private final class DemandeUnique: NSObject, @preconcurrency CLLocationManagerDe
             echeance = Task { [weak self] in
                 try? await Task.sleep(for: PositionCoreLocation.echeance)
                 guard !Task.isCancelled else { return }
-                self?.finir(.issue(.echec("Le Mac n'a pas donné sa position (\(PositionCoreLocation.echeance.components.seconds) s).")))
+                self?.finir(.issue(.echec(L("Le Mac n'a pas donné sa position (\(PositionCoreLocation.echeance.components.seconds) s)."))))
             }
         @unknown default:
             finir(.issue(.echec(PositionCoreLocation.phraseParDefaut)))

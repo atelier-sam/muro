@@ -296,15 +296,15 @@ public enum TelegramClient {
     /// distant pour tout le lot (au lieu d'une par service), plancher local compris (cf `sendAlertWithCooldown`).
     static func servicesEnCooldown(_ ids: [String], cooldownSeconds: TimeInterval,
                                    planchersLocaux: [String: TimeInterval],
-                                   magasin: any MagasinCooldown = TelegramClient.magasin) async -> Set<String> {
-        guard cooldownSeconds > 0, !ids.isEmpty else { return [] }
+                                   magasin: any MagasinCooldown = TelegramClient.magasin) async -> [String: TimeInterval] {
+        guard cooldownSeconds > 0, !ids.isEmpty else { return [:] }
         let distant = await magasin.lire()
         let enCooldown = PlanAlertes.enCooldown(
             ids,
             dernierEnvoi: { max(distant.states[$0]?.lastAlertTs ?? 0, planchersLocaux[$0] ?? 0) },
             cooldownSecondes: cooldownSeconds,
             maintenant: Date().timeIntervalSince1970)
-        for id in ids where enCooldown.contains(id) {
+        for id in ids where enCooldown[id] != nil {
             FileHandle.standardError.write(Data("[telegram] skip \(id): cooldown actif\n".utf8))
         }
         return enCooldown

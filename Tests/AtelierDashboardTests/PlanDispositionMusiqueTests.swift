@@ -227,4 +227,36 @@ final class PlanDispositionMusiqueTests: XCTestCase {
         XCTAssertEqual(DispositionMusique.taille(.infinity), CGSize(width: 864, height: 341))
         XCTAssertEqual(DispositionMusique.taille(ProposedViewSize(width: 700, height: 300)), CGSize(width: 700, height: 300))
     }
+
+    /// Debout (23/12) : dans les deux dispositions on lit de haut en bas, sans que rien ne se recouvre ni ne sorte du bloc.
+    func testDeboutToutSEmpileSansSeRecouvrir() {
+        let taille = CGSize(width: 524, height: 820)
+        var m = Plan.Mesures()
+        m.badge = CGSize(width: 230, height: 17)
+        m.titreLecteur = CGSize(width: 420, height: 120)
+        m.titreParoles = CGSize(width: 300, height: 60)
+        m.artisteLecteur = CGSize(width: 440, height: 29)
+        m.artisteParoles = CGSize(width: 200, height: 21)
+        m.progression = 29
+        m.playlist = 20
+        m.commandes = 54
+        m.reserveTitre = 60
+        let plan = Plan(taille: taille, mesures: m, debout: true)
+        let lecteur: [RoleMusique] = [.pochette, .badge, .titreLecteur, .artisteLecteur, .progression, .commandes, .playlist]
+        let paroles: [RoleMusique] = [.pochette, .badge, .titreParoles, .artisteParoles, .progression, .commandes, .paroles]
+        for (p, roles) in [(0.0, lecteur), (1.0, paroles)] {
+            var bas: CGFloat = 0
+            for role in roles {
+                let cadre = plan.placement(role, p: p).cadre
+                XCTAssertGreaterThanOrEqual(cadre.minY, bas - 0.01, "\(role) à p=\(p)")
+                XCTAssertGreaterThanOrEqual(cadre.minX, 0, "\(role) à p=\(p)")
+                XCTAssertLessThanOrEqual(cadre.maxX, taille.width + 0.01, "\(role) à p=\(p)")
+                bas = cadre.maxY
+            }
+            XCTAssertLessThanOrEqual(bas, taille.height + 0.01, "p=\(p)")
+        }
+        XCTAssertGreaterThan(plan.placement(.pochette, p: 0).taille.width, plan.placement(.pochette, p: 1).taille.width)
+        XCTAssertGreaterThan(plan.placement(.paroles, p: 1).taille.height, 150, "les paroles gardent de quoi se lire")
+        XCTAssertEqual(Plan.rendu(.progression, p: 1, debout: true).opacite, 1, "la barre reste avec les paroles")
+    }
 }

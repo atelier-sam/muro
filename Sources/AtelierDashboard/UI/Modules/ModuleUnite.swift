@@ -88,11 +88,17 @@ public protocol ModuleUnite: UniteDashboard {
     var kind: WidgetKind { get }
     /// Son nom dans les Réglages, l'éditeur du mur et les phrases d'alerte.
     var titre: String { get }
+    /// Une phrase pour la personne qui choisit quoi mettre sur son mur (bibliothèque). Défaut : nil, on dit alors ce que l'unité
+    /// apporte (`ReglagesUnite.apporte`). La phrase vit dans le module : une unité privée ne la pose pas dans le cœur.
+    var resume: String? { get }
     /// Son pictogramme SF Symbols.
     var symbole: String { get }
     /// Les formes de tuile qu'elle sait remplir, la préférée d'abord. Vide : jamais une tuile du mur (elle vit dans
     /// l'en-tête, ou s'ouvre par un bouton).
     var formes: [Forme] { get }
+    /// La plus grande place où sa tuile reste belle : le mur ne l'agrandit jamais au-delà (`AdaptationMur.remplir`), sauf la
+    /// forme que la personne a choisie elle-même. Défaut : 2 × 2.
+    var plafond: Etendue { get }
     /// Sa case dans le mur par défaut ; nil = absente de la table (posée hors du mur par la réparation).
     var poseParDefaut: PoseParDefaut? { get }
     /// Sa forme moyenne est-elle BORNÉE par la bande (une liste qui grandit avec les données, pas sa case) ?
@@ -118,8 +124,16 @@ public protocol ModuleUnite: UniteDashboard {
     var attendSurUnMurDejaRange: Bool { get }
     /// Garde-t-elle sa plus grande taille par défaut (la musique : 14/12) ? Défaut : non.
     var verrouParDefaut: Bool { get }
+    /// La largeur sous laquelle sa carte ouverte ne tient plus : sur un écran plus étroit, elle se réduit en entier (`contenuPlein`).
+    var largeurMinimaleDeCarte: CGFloat { get }
+    /// La même sur un écran en hauteur : une carte qui se met debout la baisse jusqu'à la largeur du canevas.
+    var largeurMinimaleDeCarteDebout: CGFloat { get }
     /// A-t-elle quelque chose à dire à l'instant (pur) ? Lu pour la présence `siADire`. Défaut : oui.
     func aQuelqueChoseADire(_ d: DisplayState, now: Date) -> Bool
+    /// Sa tuile a-t-elle quelque chose à montrer (une donnée, ou un bouton utile comme « Brancher ») ? Une carte sans
+    /// contenu (« indisponible », « pas encore lu ») garde la plus petite forme que sa place permet, sur un écran qui n'est
+    /// pas la référence. Défaut : oui.
+    func aUnContenu(_ d: DisplayState) -> Bool
 
     /// Le contenu de sa tuile dans `forme` (le cadre, la marge et le geste sont ceux du mur : `WidgetView`).
     @MainActor func tuile(forme: Forme, contexte c: ContexteWidget) -> AnyView
@@ -154,6 +168,8 @@ public extension ModuleUnite {
     /// RETOUR dans sa carte ouverte : remonte d'un niveau DANS la carte (un panneau, un dossier) plutôt que de la fermer.
     /// Rend vrai si la carte l'a pris. Par défaut : rien dedans, la carte se ferme.
     @MainActor func retourInterne() -> Bool { false }
+    var resume: String? { nil }
+    var plafond: Etendue { .plafondParDefaut }
     var poseParDefaut: PoseParDefaut? { nil }
     func borneeParLaBande(_ forme: Forme) -> Bool { false }
     func extensibleDansLaBande(_ forme: Forme) -> Bool { true }
@@ -163,7 +179,11 @@ public extension ModuleUnite {
     var presenceParDefaut: PresenceCarte { .toujours }
     var attendSurUnMurDejaRange: Bool { false }
     var verrouParDefaut: Bool { false }
+    /// Dessinée pour la référence tant que l'unité ne dit pas qu'elle se resserre.
+    var largeurMinimaleDeCarte: CGFloat { 960 }
+    var largeurMinimaleDeCarteDebout: CGFloat { largeurMinimaleDeCarte }
     func aQuelqueChoseADire(_ d: DisplayState, now: Date) -> Bool { true }
+    func aUnContenu(_ d: DisplayState) -> Bool { true }
 }
 
 /// Le registre des unités du mur : le cœur ne connaît qu'elle, jamais une unité par son nom.

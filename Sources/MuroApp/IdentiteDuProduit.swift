@@ -22,3 +22,7 @@ extension ProduitMoteur: IdentiteDuProduit {
                   icone: "Sources/MuroApp/AppIcon.icns")
     }
 }
+
+extension ProduitMoteur: CatalogueDuProduit {
+    public static var adresseDuCatalogue: String? { EditeurPublic.adresseCatalogue }
+}

@@ -3,7 +3,8 @@ import XCTest
 
 /// La page demandée avant une relance s'ouvre une fois, et seulement si elle est déclarée.
 final class PageAuLancementTests: XCTestCase {
-    private let suite = "essai.page-au-lancement"
+    /// Un nom par processus : `swift test --parallel` joue ces essais en même temps, et chacun effaçait le réglage des autres.
+    private let suite = "essai.page-au-lancement.\(ProcessInfo.processInfo.processIdentifier)"
     private var reglages: UserDefaults!
 
     override func setUp() {

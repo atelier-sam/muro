@@ -243,7 +243,7 @@ public struct PlanBibliotheque: Equatable, Sendable {
             guard let e = groupe.first, let m = e.manifeste, m.connecteurs.contains(id.rawValue) else { return nil }
             switch e.approbation {
             case .approuve, .desactive: break
-            case .nonApprouve, .refuse, .suspendu: return nil
+            case .nonApprouve, .refuse, .suspendu, .retire: return nil
             }
             return Usager(id: "plugin:\(e.pluginId)", nom: TextePlugin.assainir(PlanApprobationPlugin.calculer(e).nom, max: 64),
                           usage: L("déclaré dans son manifeste"))
@@ -258,25 +258,25 @@ public struct PlanBibliotheque: Equatable, Sendable {
                 guard let m = entree.manifeste, !m.secrets.isEmpty else { continue }
                 switch entree.approbation {
                 case .approuve, .desactive: break
-                case .nonApprouve, .refuse, .suspendu: continue
+                case .nonApprouve, .refuse, .suspendu, .retire: continue
                 }
                 let plugin = TextePlugin.assainir(PlanApprobationPlugin.calculer(entree).nom, max: 64)
                 let x = entree.exemplaire
                 let exemplaire = (x.id == ExemplairePlugin.principal && x.nom.isEmpty) ? ""
-                    : " (« \(TextePlugin.assainir(x.nomAffiche, max: 40)) »)"
+                    : L(" (« \(TextePlugin.assainir(x.nomAffiche, max: 40)) »)")
                 for s in m.secrets {
                     let pose = entree.jetonsPoses.contains(s.nom)
                     let sites: String = switch s.hotes {
                     case .liste(let l): l.map { TextePlugin.assainir($0, max: 80) }.joined(separator: ", ")
-                    case .adresse: "l'adresse que tu choisis"
+                    case .adresse: L("l'adresse que tu choisis")
                     }
                     let qui = L("utilisée par \(plugin)\(exemplaire)")
                     // Une connexion OAuth d'exemplaire se fait dans son formulaire : la ligne dit chez qui.
-                    let chez = s.oauth2.map { " · connexion chez \(PlanApprobationPlugin.site($0.autorisation))" } ?? ""
+                    let chez = s.oauth2.map { L(" · connexion chez \(PlanApprobationPlugin.site($0.autorisation))") } ?? ""
                     let manque = s.oauth2 == nil ? L("Pas de jeton posé") : L("Pas connecté")
                     sortie.append(Jeton(id: "jeton:\(entree.id):\(s.nom)", nom: TextePlugin.assainir(s.libelle, max: 80),
                                         sous: "\(sites) · \(qui)\(chez)",
-                                        probleme: pose ? nil : "\(manque) : \(qui)", pluginId: entree.pluginId))
+                                        probleme: pose ? nil : L("\(manque) : \(qui)"), pluginId: entree.pluginId))
                 }
             }
         }
@@ -286,10 +286,9 @@ public struct PlanBibliotheque: Equatable, Sendable {
     /// La précision lue sous les champs de « Connecter » (reprise de l'ancienne page).
     private static func note(_ c: Connecteur) -> String? {
         switch c.id {
-        case .spotify: L("Le device contrôlé est ce Mac (Spotify doit y jouer). L'identifiant (client id) est celui de ton application, sur developer.spotify.com › Dashboard.")
         case .telegram: L("Le jeton du bot ne vit qu'ici, dans le trousseau (jamais dans les préférences). L'identifiant de la conversation et les événements à notifier se règlent dans Notifications.")
         case .square: L("Un jeton d'accès en lecture suffit (ventes et rendez-vous). L'identifiant de la boutique est sur developer.squareup.com › Locations.")
-        default: nil
+        default: c.note
         }
     }
 

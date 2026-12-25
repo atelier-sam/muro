@@ -162,6 +162,10 @@ public enum CodeRiche: String, CaseIterable, Equatable, Sendable, Error {
     case commandeAvecValeur = "commande_riche_avec_valeur"
     case commandeSansValeur = "commande_riche_sans_valeur"
     case commandeManquante = "commande_riche_manquante"
+    /// Une commande sur l'élément touché, citée par un élément qui ne dit pas son entité.
+    case entiteManquante = "commande_riche_sans_entite"
+    /// Une commande sur l'élément touché, dont les familles ne couvrent pas l'entité de l'élément.
+    case entiteHorsDomaines = "commande_riche_hors_domaines"
 }
 
 public struct RefusRiche: Error, Equatable, Sendable {
@@ -181,6 +185,8 @@ public struct RefusRiche: Error, Equatable, Sendable {
         case .commandeAvecValeur: "La commande « \(detail) » attend une valeur : ce n'est pas un simple bouton."
         case .commandeSansValeur: "La commande « \(detail) » du manifeste ne règle pas la valeur que ce composant attend."
         case .commandeManquante: "Ce composant a besoin d'une commande de réglage que la réponse ne cite pas."
+        case .entiteManquante: "La commande « \(detail) » pilote l'appareil touché, et le plugin ne dit pas lequel c'est."
+        case .entiteHorsDomaines: "La commande « \(detail) » du manifeste ne pilote pas cette famille d'appareils."
         }
     }
 }
@@ -214,6 +220,24 @@ public struct ElementRiche: Equatable, Sendable {
         self.regler = regler
         self.entite = entite
         self.refus = refus
+    }
+
+    /// Les commandes que l'élément cite : bascule, réglage, boutons de scène, puis contrôles d'un accessoire, dans cet ordre
+    /// (jumeau de `commandes_citees`). Vide pour un élément refusé.
+    public var commandesCitees: [String] {
+        var citees = [basculer, regler].compactMap { $0 }
+        switch genre {
+        case .scene(let boutons, _): citees += boutons.map(\.commande)
+        case .accessoire(let a):
+            for c in a.controles {
+                switch c {
+                case .bascule(let commande, _), .valeur(let commande, _, _), .action(let commande, _, _): citees.append(commande)
+                case .choix(let options, _): citees += options.map(\.commande)
+                }
+            }
+        default: break
+        }
+        return citees
     }
 
     // MARK: Forme canonique (vecteurs d'or)
@@ -342,8 +366,9 @@ public enum RichePlugin {
     public static let maxMembres = 12, maxCouleurs = 6
     /// Contrôles d'un accessoire, et options d'un choix (deux à six, comme les boutons d'une scène).
     public static let maxControles = 2, minOptions = 2, maxOptions = 6
-    /// Une entité du serveur : `domaine.objet`, minuscules, chiffres et tirets bas, 64 scalaires au plus.
-    public static let maxEntite = 64
+    /// Une entité du serveur : `domaine.objet`, minuscules, chiffres et tirets bas, 128 scalaires au plus, comme celle qu'une
+    /// commande envoie (Home Assistant forme des identifiants longs avec le nom de la pièce et de l'appareil).
+    public static let maxEntite = DomaineCommande.maxEntite
 
     /// Bornes de texte des éléments riches (SCALAIRES Unicode, comme le SDK Rust).
     enum Borne {
@@ -374,7 +399,7 @@ public enum RichePlugin {
     }
 
     /// Un texte facultatif : absent ou `null` = `.some(nil)` ; mal typé = `nil` (l'élément est écarté).
-    private static func texteFacultatif(_ o: [String: Any], _ cle: String, max: Int) -> String?? {
+    private static func texteFacultatif(_ o: ObjetJSON, _ cle: String, max: Int) -> String?? {
         guard let brut = o[cle], !(brut is NSNull) else { return .some(nil) }
         guard let s = JSONLu.chaine(brut) else { return nil }
         let propre = TextePlugin.assainir(s, max: max)
@@ -382,7 +407,7 @@ public enum RichePlugin {
     }
 
     /// Une commande citée : absente ou `null` = `.some(nil)` ; un identifiant invalide = `nil` (l'élément est écarté).
-    private static func citation(_ o: [String: Any], _ cle: String) -> String?? {
+    private static func citation(_ o: ObjetJSON, _ cle: String) -> String?? {
         guard let brut = o[cle], !(brut is NSNull) else { return .some(nil) }
         guard let id = JSONLu.chaine(brut), ReglagePlugin.cleValide(id) else { return nil }
         return .some(id)
@@ -410,7 +435,7 @@ public enum RichePlugin {
     }
 
     /// `.some(nil)` = aucune couleur ; `nil` = mal écrite ou contradictoire (l'élément est écarté).
-    private static func lireCouleur(_ etat: [String: Any]) -> CouleurRiche?? {
+    private static func lireCouleur(_ etat: ObjetJSON) -> CouleurRiche?? {
         var rgb: (Int, Int, Int)?
         if let v = etat["rgb"], !(v is NSNull) {
             guard let c = lireRGB(v) else { return nil }
@@ -439,7 +464,7 @@ public enum RichePlugin {
         return sortie
     }
 
-    private static func lireGenre(_ composant: String, _ o: [String: Any]) -> GenreRiche? {
+    private static func lireGenre(_ composant: String, _ o: ObjetJSON) -> GenreRiche? {
         let etat = JSONLu.objet(o["etat"])
         switch composant {
         case "variateur":
@@ -522,7 +547,7 @@ public enum RichePlugin {
     // MARK: Accessoire
 
     /// L'état et la teinte : `{texte | valeur+unite?, teinte?}`, exactement l'un des deux premiers.
-    private static func lireEtatAccessoire(_ etat: [String: Any]) -> (EtatAccessoire, TeinteAccessoire)? {
+    private static func lireEtatAccessoire(_ etat: ObjetJSON) -> (EtatAccessoire, TeinteAccessoire)? {
         var teinte = TeinteAccessoire.inactif
         if let v = etat["teinte"], !(v is NSNull) {
             guard let t = JSONLu.chaine(v).flatMap(TeinteAccessoire.init(rawValue:)) else { return nil }
@@ -700,6 +725,18 @@ public enum RichePlugin {
         return c.parametre == nil ? .success(c) : .failure(.commandeAvecValeur)
     }
 
+    /// Une commande qui cite `{element.entite}` ne vaut que pour un élément qui dit une entité d'une famille déclarée. Jugé ici
+    /// pour que l'élément se montre sans geste, avec sa phrase, plutôt que d'échouer au toucher ; `ExecutionCommandePlugin` le
+    /// rejuge à l'envoi, sur l'entité que la personne a vue. Premier refus dans l'ordre des citations (`commandesCitees`).
+    private static func refusDeLEntite(_ e: ElementRiche, _ commandes: [CommandePlugin]) -> RefusRiche? {
+        for id in e.commandesCitees {
+            guard let c = commandes.first(where: { $0.id == id }), c.surElement else { continue }
+            guard let entite = e.entite else { return RefusRiche(code: .entiteManquante, detail: id) }
+            guard c.pilote(entite) else { return RefusRiche(code: .entiteHorsDomaines, detail: id) }
+        }
+        return nil
+    }
+
     private static func resoudreUn(_ element: ElementRiche, _ commandes: [CommandePlugin]) -> ElementRiche {
         var e = element
         if let id = e.basculer, case .failure(let code) = verifierBouton(id, commandes) { return refuse(e, code, id) }
@@ -740,6 +777,8 @@ public enum RichePlugin {
             guard let bornes = bornesLues else { return refuse(e, .commandeManquante, "regler") }
             e.genre = .thermostat(consigne: consigne, mesure: mesure, bornes: bornes)
         }
+
+        if let refus = refusDeLEntite(e, commandes) { return refuse(e, refus.code, refus.detail) }
 
         // Les variantes que les commandes citées permettent.
         let aRegler = e.regler != nil, aBasculer = e.basculer != nil

@@ -129,19 +129,110 @@ struct PlanDispositionMusique: Equatable, Sendable {
 
     let taille: CGSize
     let mesures: Mesures
+    /// Sur un écran en hauteur (23/12), les deux dispositions se lisent de haut en bas : pochette, titre, barre, commandes,
+    /// puis les paroles. Les mêmes rôles, le même avancement : seules les places changent.
+    let debout: Bool
 
-    init(taille: CGSize, mesures: Mesures = Mesures()) {
+    init(taille: CGSize, mesures: Mesures = Mesures(), debout: Bool = false) {
         self.taille = taille
         self.mesures = mesures
+        self.debout = debout
+    }
+
+    // MARK: Debout
+
+    /// La pochette du lecteur au plus grand, debout ; avec les paroles, elle leur cède de la hauteur.
+    static let pochetteDeboutMax: CGFloat = 440
+    static let pochetteParolesDeboutMax: CGFloat = 360
+    static let partPochetteParolesDebout: CGFloat = 0.42
+    static let ecartSousPochetteDebout: CGFloat = 24
+
+    /// La largeur proposée au titre et à l'artiste de la disposition des paroles.
+    var largeurIdentite: CGFloat { debout ? parolesDebout.cote : Self.colonneIdentite }
+
+    /// La colonne du lecteur debout : le côté de la pochette et les ordonnées (badge, titre, artiste, progression,
+    /// commandes, playlist), l'ensemble centré. La pochette prend ce que les textes lui laissent.
+    var lecteurDebout: (cote: CGFloat, haut: CGFloat, ys: [CGFloat]) {
+        var hauteurs = [mesures.badge.height, mesures.titreLecteur.height, mesures.artisteLecteur.height,
+                        mesures.progression, mesures.commandes]
+        if let playlist = mesures.playlist { hauteurs.append(playlist) }
+        let ecarts = Array(Self.ecartsLecteur.prefix(hauteurs.count - 1))
+        let reste = hauteurs.reduce(0, +) + ecarts.reduce(0, +) + Self.ecartSousPochetteDebout
+        let cote = max(0, min(Self.pochetteDeboutMax, taille.width, taille.height - reste))
+        let haut = max(0, (taille.height - cote - reste) / 2)
+        var y = haut + cote + Self.ecartSousPochetteDebout
+        var ys: [CGFloat] = []
+        for (i, h) in hauteurs.enumerated() {
+            ys.append(y)
+            y += h + (i < ecarts.count ? ecarts[i] : 0)
+        }
+        if mesures.playlist == nil { ys.append(y) }
+        return (cote, haut, ys)
+    }
+
+    /// La disposition des paroles debout : la pochette, puis badge, titre, artiste, barre, commandes et les paroles.
+    var parolesDebout: (cote: CGFloat, badge: CGFloat, titre: CGFloat, artiste: CGFloat, progression: CGFloat,
+                        commandes: CGFloat, paroles: CGFloat) {
+        // Le côté ne dépend que du bloc : les textes se mesurent à cette largeur avant que les hauteurs soient connues.
+        let cote = max(0, min(Self.pochetteParolesDeboutMax, taille.width, taille.height * Self.partPochetteParolesDebout))
+        let badge = cote + Self.margeSousPochette
+        let titre = badge + mesures.badge.height + Self.ecartTitreParoles
+        let artiste = titre + mesures.titreParoles.height
+        let progression = artiste + mesures.artisteParoles.height + Self.ecartCommandesParoles
+        let commandes = progression + mesures.progression + Self.ecartCommandesParoles
+        return (cote, badge, titre, artiste, progression, commandes,
+                commandes + mesures.commandes + Self.ecartCommandesParoles)
+    }
+
+    private func placementDebout(_ role: RoleMusique, p: Double) -> Placement {
+        let l = lecteurDebout, t = parolesDebout
+        // Les textes s'alignent sur le bord gauche de leur colonne, centrée ; la pochette est centrée aussi.
+        let xl = (taille.width - largeurColonneLecteur) / 2, xp = (taille.width - t.cote) / 2
+        let x = Self.mi(xl, xp, p)
+        func texte(_ yl: CGFloat, _ yp: CGFloat, _ taille: CGSize, largeur: CGFloat, hauteur: CGFloat? = nil) -> Placement {
+            Placement(origine: CGPoint(x: x, y: Self.mi(yl, yp, p)), taille: taille, largeurProposee: largeur,
+                      hauteurProposee: hauteur)
+        }
+        func bloc(_ yl: CGFloat, _ yp: CGFloat, _ h: CGFloat) -> Placement {
+            let largeur = Self.mi(largeurColonneLecteur, t.cote, p)
+            return texte(yl, yp, CGSize(width: largeur, height: h), largeur: largeur)
+        }
+        switch role {
+        case .pochette:
+            let cote = Self.mi(l.cote, t.cote, p)
+            return Placement(origine: CGPoint(x: (taille.width - cote) / 2, y: Self.mi(l.haut, 0, p)),
+                             taille: CGSize(width: cote, height: cote),
+                             largeurProposee: cote, hauteurProposee: cote)
+        case .badge: return texte(l.ys[0], t.badge, mesures.badge, largeur: mesures.badge.width)
+        case .titreLecteur:
+            return texte(l.ys[1], t.titre, mesures.titreLecteur, largeur: largeurColonneLecteur, hauteur: hauteurMaxTitreLecteur)
+        case .titreParoles: return texte(l.ys[1], t.titre, mesures.titreParoles, largeur: largeurIdentite)
+        case .artisteLecteur: return texte(l.ys[2], t.artiste, mesures.artisteLecteur, largeur: largeurColonneLecteur)
+        case .artisteParoles: return texte(l.ys[2], t.artiste, mesures.artisteParoles, largeur: largeurIdentite)
+        case .progression: return bloc(l.ys[3], t.progression, mesures.progression)
+        case .commandes:
+            // Avec les paroles, les commandes prennent toute la largeur : le décalage et le volume débordent de la pochette.
+            return Placement(origine: CGPoint(x: Self.mi(xl, 0, p), y: Self.mi(l.ys[4], t.commandes, p)),
+                             taille: CGSize(width: Self.mi(largeurColonneLecteur, taille.width, p), height: mesures.commandes),
+                             largeurProposee: Self.mi(largeurColonneLecteur, taille.width, p), hauteurProposee: nil)
+        case .playlist: return bloc(l.ys[5], l.ys[5], mesures.playlist ?? 0)
+        case .paroles:
+            let hauteur = max(0, taille.height - t.paroles)
+            return Placement(origine: CGPoint(x: 0, y: t.paroles), taille: CGSize(width: taille.width, height: hauteur),
+                             largeurProposee: taille.width, hauteurProposee: hauteur)
+        case .reserveTitre:
+            return Placement(origine: .zero, taille: CGSize(width: largeurIdentite, height: mesures.reserveTitre),
+                             largeurProposee: largeurIdentite, hauteurProposee: nil)
+        }
     }
 
     // Les largeurs ne dépendent que de la taille du bloc : la mise en page les lit AVANT de mesurer.
 
     var pochetteLecteur: CGFloat { max(0, min(Self.pochetteLecteurMax, taille.height)) }
-    var xColonneLecteur: CGFloat { pochetteLecteur + Self.ecartLecteur }
-    var largeurColonneLecteur: CGFloat { max(0, taille.width - xColonneLecteur) }
+    var xColonneLecteur: CGFloat { debout ? 0 : pochetteLecteur + Self.ecartLecteur }
+    var largeurColonneLecteur: CGFloat { debout ? min(Self.pochetteDeboutMax, taille.width) : max(0, taille.width - xColonneLecteur) }
     var xColonneParoles: CGFloat { Self.colonneIdentite + Self.ecartParoles }
-    var largeurColonneParoles: CGFloat { max(0, taille.width - xColonneParoles) }
+    var largeurColonneParoles: CGFloat { debout ? taille.width : max(0, taille.width - xColonneParoles) }
 
     /// La pochette des paroles : au plus 240, et ce qui reste une fois l'identité réservée dessous (badge, deux lignes de
     /// titre, artiste). Le bloc ne grandit JAMAIS en passant aux paroles (avant : 364 points dans 325, la scène montait).
@@ -198,6 +289,7 @@ struct PlanDispositionMusique: Equatable, Sendable {
 
     func placement(_ role: RoleMusique, p avancement: Double) -> Placement {
         let p = Self.borne(avancement)
+        if debout { return placementDebout(role, p: p) }
         let col = colonneLecteur
         let ident = identiteParoles
         switch role {
@@ -250,7 +342,9 @@ struct PlanDispositionMusique: Equatable, Sendable {
 
     /// Le rendu d'un rôle à l'avancement `p`. Les deux couches d'un texte ont à tout instant la MÊME taille à l'écran
     /// (`echelle × corps` égaux) : le fondu croisé entre elles ne fait que changer les retours à la ligne et l'album.
-    static func rendu(_ role: RoleMusique, p avancement: Double) -> Rendu {
+    static func rendu(_ role: RoleMusique, p avancement: Double, debout: Bool = false) -> Rendu {
+        // Debout, la barre reste avec les paroles : il y a la place.
+        if debout && role == .progression { return Rendu() }
         let p = borne(avancement)
         let e = avanceeX(p)
         let couches = lisse(fonduCouches, e)

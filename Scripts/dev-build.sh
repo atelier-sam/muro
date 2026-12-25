@@ -62,11 +62,20 @@ else
   [ -x "$HOTE" ] || { echo "✗ hôte construit introuvable : $HOTE"; exit 1; }
   mkdir -p "$OUT/Contents/Helpers"
   cp "$HOTE" "$OUT/Contents/Helpers/dashboard-plugin-hote"
+  # L'outil des auteurs de plugins (`init`, `validate`, `run`, `render`, `install`, `mcp`) voyage dans Muro : écrire un plugin en
+  # Python, dans un fichier ou par une adresse ne demande alors ni Rust ni ce dépôt. Le produit privé garde celui de `plugin-sdk`.
+  if [ "$PRODUIT" = public ]; then
+    echo "▸ cargo build --release -p dashboard-plugin-cli"
+    # `init` écrit dans un plugin neuf l'étiquette publique de cette version : c'est d'elle que vient le kit.
+    [ -z "${VERSION:-}" ] || export MURO_ETIQUETTE="v$VERSION"
+    cargo build --release --locked -p dashboard-plugin-cli --manifest-path "$ROOT/plugin-sdk/Cargo.toml"
+    cp "$(dirname "$HOTE")/dashboard-plugin" "$OUT/Contents/Helpers/muro-plugin"
+  fi
 fi
 
 # Les symboles de débogage portent aussi ces chemins. Retirés AVANT la signature, puis on vérifie : un chemin restant arrête tout.
 if [ "$PRODUIT" = public ]; then
-  for b in "$OUT/Contents/MacOS/$APP" "$OUT/Contents/Helpers/dashboard-plugin-hote"; do
+  for b in "$OUT/Contents/MacOS/$APP" "$OUT/Contents/Helpers/dashboard-plugin-hote" "$OUT/Contents/Helpers/muro-plugin"; do
     [ -f "$b" ] || continue
     strip -S -x "$b" 2>/dev/null
     RESTE="$(strings -a - "$b" | grep -F "$HOME/" | LC_ALL=C sort -u || true)"
@@ -98,7 +107,8 @@ if [ "$PRODUIT" = "public" ]; then
     echo "⚠ Muro est construit SANS mises à jour (clé ou adresse absente)"
   fi
   LANGUES="  <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>"
+  <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$BUNDLE_ID.liens</string><key>CFBundleURLSchemes</key><array><string>muro</string></array></dict></array>"
 fi
 
 # bundle de ressources SwiftPM (polices Playfair/Poppins) → Bundle.module

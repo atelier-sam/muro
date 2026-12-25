@@ -6,7 +6,12 @@
 //  - rien n'est jamais automatique : la galerie propose, la personne fait le geste ;
 //  - une mise à jour dont les capacités MONTENT (un site, un jeton, une commande, une connexion de plus) passe par
 //    l'approbation COMPLÈTE, avec ce qui s'ajoute en rouge ;
-//  - capacités égales ou en baisse, par rapport à ce que la personne a APPROUVÉ : une confirmation simple, qui vaut accord ;
+//  - capacités égales ou en baisse, par rapport à ce que la personne a APPROUVÉ : une confirmation simple, qui vaut accord. Elle
+//    nomme un réglage à taper de plus, s'il y en a un ;
+//  - un autre auteur, un autre dépôt, un jeton demandé sous un autre nom depuis l'accord : l'approbation COMPLÈTE, quelles que
+//    soient les capacités ;
+//  - une marque `.catalogue` illisible : la bibliothèque l'a posé, on ne sait plus de qui. Une version plus récente demande
+//    l'approbation COMPLÈTE ;
 //  - ce qu'on ne sait pas comparer (approbation d'avant la V1.9, plugin jamais approuvé, coupé ou refusé) : approbation
 //    complète. Le doute ne se résout jamais vers le geste le plus léger ;
 //  - une version du catalogue plus ANCIENNE que celle installée n'est pas proposée (une descente reste le geste explicite de
@@ -36,42 +41,51 @@ public enum PropositionCatalogue: Equatable, Sendable {
 
     /// Ce qui est installé de ce plugin, tel que le dossier et le registre le disent.
     public struct Installe: Equatable, Sendable {
-        /// nil : un dossier de même nom sans marque du catalogue (posé par la personne).
-        public let origineCatalogue: (version: String, sha256: String)?
+        public let marque: MarqueCatalogue
         /// L'accord du registre, s'il y en a un.
         public let accord: EnregistrementPlugin?
+        /// La version présente est arrêtée par un retrait : la suivante se relit en entier, quoi qu'elle demande.
+        public let retire: Bool
 
-        public init(origineCatalogue: (version: String, sha256: String)?, accord: EnregistrementPlugin?) {
-            self.origineCatalogue = origineCatalogue; self.accord = accord
+        public init(marque: MarqueCatalogue, accord: EnregistrementPlugin?, retire: Bool = false) {
+            self.marque = marque; self.accord = accord; self.retire = retire
         }
 
-        public static func == (a: Installe, b: Installe) -> Bool {
-            a.origineCatalogue?.version == b.origineCatalogue?.version && a.origineCatalogue?.sha256 == b.origineCatalogue?.sha256
-                && a.accord == b.accord
+        /// L'accord auquel une nouvelle version se compare : en service, et qui a noté ce que la personne voyait.
+        var accordComparable: (capacites: [String], publication: PublicationApprouvee)? {
+            guard let a = accord, a.decision == .approuve, a.actif, !retire, let c = a.capacites, let p = a.publication else { return nil }
+            return (c, p)
+        }
+
+        /// Ce que cette fiche change à la publication que la personne a acceptée ; sans accord comparable, seulement ce que la marque
+        /// ne sait plus dire.
+        public func changements(vers fiche: FicheCatalogue) -> [ChangementPublication] {
+            let inconnue: [ChangementPublication] = if case .illisible = marque { [.origineInconnue] } else { [] }
+            return inconnue + (accordComparable?.publication.changements(auteur: fiche.auteur, source: fiche.source,
+                                                                         manifeste: fiche.manifeste) ?? [])
         }
     }
 
     public static func proposer(_ fiche: FicheCatalogue, installe: Installe?) -> PropositionCatalogue {
         guard let installe else { return .installer }
-        guard let origine = installe.origineCatalogue else { return .pasDuCatalogue }
-        switch PolitiqueVersionPlugin.sens(approuvee: origine.version, courante: fiche.version) {
+        guard installe.marque != .absente else { return .pasDuCatalogue }
+        let ici = installe.marque.version ?? "?"
+        switch PolitiqueVersionPlugin.sens(approuvee: ici, courante: fiche.version) {
         case .descend:
-            return .plusAncienne(installee: origine.version, catalogue: fiche.version)
-        case .identique where origine.sha256 == fiche.sha256:
+            return .plusAncienne(installee: ici, catalogue: fiche.version)
+        // Marque illisible : le même numéro suffit. Reposer la même version ne redirait pas de qui venait l'accord.
+        case .identique where (installe.marque.origine?.sha256 ?? fiche.sha256) == fiche.sha256:
             return .aJour
         case .identique, .monte, .inconnu:
             // Même numéro, autre module (republication) : c'est une mise à jour comme une autre, jugée sur ses capacités.
             let capacites = CapacitesPlugin(manifeste: fiche.manifeste)
-            let evolution = installe.accord.flatMap { a -> CapacitesPlugin.Evolution? in
-                guard a.decision == .approuve, a.actif, let notees = a.capacites else { return nil }
-                return capacites.evolution(depuis: CapacitesPlugin(elements: notees))
-            }
+            let evolution = installe.accordComparable.map { capacites.evolution(depuis: CapacitesPlugin(elements: $0.capacites)) }
             let confirmation: Confirmation
             switch evolution {
-            case .egales?, .enBaisse?: confirmation = .simple
+            case .egales?, .enBaisse?: confirmation = installe.changements(vers: fiche).contains(where: \.toutRelire) ? .complete : .simple
             case .enHausse?, nil: confirmation = .complete
             }
-            return .miseAJour(de: origine.version, a: fiche.version, evolution: evolution, confirmation: confirmation)
+            return .miseAJour(de: ici, a: fiche.version, evolution: evolution, confirmation: confirmation)
         }
     }
 

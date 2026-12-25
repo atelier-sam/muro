@@ -260,7 +260,7 @@ struct MagasinDispositionMur: Sendable {
             if code == ENOENT {
                 return LectureComplete(lecture: .absent, sonde: Self.sonder(nil), signature: nil)
             }
-            return LectureComplete(lecture: .illisible(raison: "lecture impossible (\(String(cString: strerror(code))))"),
+            return LectureComplete(lecture: .illisible(raison: L("lecture impossible (\(String(cString: strerror(code))))")),
                                    sonde: Self.sonder(nil), signature: signature())
         }
         defer { close(fd) }
@@ -270,7 +270,7 @@ struct MagasinDispositionMur: Sendable {
         do {
             donnees = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd() ?? Data()
         } catch {
-            return LectureComplete(lecture: .illisible(raison: "lecture impossible (\(error.localizedDescription))"),
+            return LectureComplete(lecture: .illisible(raison: L("lecture impossible (\(error.localizedDescription))")),
                                    sonde: Self.sonder(nil), signature: signatureLue)
         }
         apresLecture?()

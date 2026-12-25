@@ -93,6 +93,103 @@ pub fn normaliser_site(brut: &str) -> Option<(String, Option<u16>)> {
     hote_valide(hote).then(|| (hote.to_owned(), port))
 }
 
+/// Le protocole d'un réglage de type adresse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Protocole {
+    /// En clair : un serveur de la maison.
+    Http,
+    /// Chiffré.
+    Https,
+}
+
+impl Protocole {
+    /// `http` ou `https`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Protocole::Http => "http",
+            Protocole::Https => "https",
+        }
+    }
+}
+
+/// Un réglage de type ADRESSE, tel que la personne l'écrit : un site, un port éventuel, et le protocole s'il est écrit
+/// (`https://ha.exemple.fr`, `nas.local:8123`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdresseReglee {
+    /// Le protocole ÉCRIT ; `None` si la personne n'en a pas mis.
+    pub ecrit: Option<Protocole>,
+    /// En minuscules.
+    pub hote: String,
+    /// Le port écrit, s'il y en a un.
+    pub port: Option<u16>,
+}
+
+impl AdresseReglee {
+    /// Lit la valeur d'un réglage de type adresse. Seuls `http://` et `https://` sont acceptés devant le site, et rien
+    /// après lui, sauf la barre finale qu'un navigateur ajoute à une adresse copiée. Aucun blanc n'est rogné.
+    ///
+    /// Les SITES d'un manifeste (`hotes`, `abonnement.hote`) passent par [`normaliser_site`], qui refuse un protocole.
+    #[must_use]
+    pub fn lire(brut: &str) -> Option<AdresseReglee> {
+        let s = minuscules_ascii(brut);
+        let (ecrit, reste) = if let Some(r) = s.strip_prefix("https://") {
+            (Some(Protocole::Https), r)
+        } else if let Some(r) = s.strip_prefix("http://") {
+            (Some(Protocole::Http), r)
+        } else {
+            (None, s.as_str())
+        };
+        // La barre finale n'est tolérée que derrière un protocole : « nas.local/ » reste refusé, comme avant.
+        let site = if ecrit.is_some() { reste.strip_suffix('/').unwrap_or(reste) } else { reste };
+        let (hote, port) = normaliser_site(site)?;
+        Some(AdresseReglee { ecrit, hote, port })
+    }
+
+    /// Le site seul, avec son port éventuel : ce que rend `{reglage.cle}`.
+    #[must_use]
+    pub fn site(&self) -> String {
+        self.port.map_or_else(|| self.hote.clone(), |p| format!("{}:{p}", self.hote))
+    }
+
+    /// Le protocole écrit ; sans lui, `http` pour une adresse de la maison ([`hote_de_la_maison`]), `https` sinon.
+    #[must_use]
+    pub fn protocole(&self) -> Protocole {
+        self.ecrit.unwrap_or(if hote_de_la_maison(&self.hote) { Protocole::Http } else { Protocole::Https })
+    }
+
+    /// Protocole et site : ce que rend `{reglage.cle.origine}`.
+    #[must_use]
+    pub fn origine(&self) -> String {
+        format!("{}://{}", self.protocole().as_str(), self.site())
+    }
+}
+
+/// Un site qui ne sort pas de la maison : `localhost`, un nom en `.local` (mDNS), ou une adresse IPv4 privée (RFC 1918),
+/// de boucle locale ou de lien local.
+///
+/// Quatre nombres DÉCIMAUX exactement : `10.exemple.fr` est un nom public, `010.0.0.1` se lit autrement selon les
+/// systèmes (octal) et `10.1` aussi. Dans le doute le site est public, donc en `https` : l'erreur se voit (rien ne répond),
+/// l'inverse enverrait un jeton en clair.
+#[must_use]
+pub fn hote_de_la_maison(hote: &str) -> bool {
+    if hote == "localhost" || hote.strip_suffix(".local").is_some_and(|nom| !nom.is_empty()) {
+        return true;
+    }
+    let mut octets = [0u8; 4];
+    let mut morceaux = hote.split('.');
+    for octet in &mut octets {
+        let Some(m) = morceaux.next() else { return false };
+        let canonique = !m.is_empty() && m.bytes().all(|b| b.is_ascii_digit()) && (m == "0" || !m.starts_with('0'));
+        let Some(n) = canonique.then(|| m.parse::<u8>().ok()).flatten() else { return false };
+        *octet = n;
+    }
+    if morceaux.next().is_some() {
+        return false;
+    }
+    matches!(octets, [10 | 127, ..] | [192, 168, ..] | [172, 16..=31, ..] | [169, 254, ..])
+}
+
 /// Un motif de site d'un manifeste : un site, ou `*.site` pour ses sous-domaines.
 #[must_use]
 pub fn motif_hote_valide(s: &str) -> bool {

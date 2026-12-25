@@ -12,6 +12,8 @@ pub mod borne {
     pub const TITRE: usize = 40;
     /// Libellé d'un chiffre ou d'une jauge.
     pub const LIBELLE: usize = 32;
+    /// L'aide de l'auteur sous un champ du formulaire (réglage ou jeton).
+    pub const AIDE: usize = 200;
     /// Valeur d'un chiffre.
     pub const VALEUR: usize = 12;
     /// Unité.

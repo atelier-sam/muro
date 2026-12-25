@@ -7,6 +7,7 @@ struct ModuleHorloge: ModuleUnite {
     var kind: WidgetKind { .clock }
     var idUnite: String { "horloge" }
     var titre: String { L("Horloge") }
+    var resume: String? { L("L'heure en grand, avec la date.") }
     var symbole: String { "clock" }
     var formes: [Forme] { [] }
     var page: PageUnite { .aucune(raison: "l'heure est dans les en-têtes, jamais un écran à elle") }

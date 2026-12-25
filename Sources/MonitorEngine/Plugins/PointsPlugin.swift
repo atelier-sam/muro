@@ -68,7 +68,7 @@ public struct PointsPlugin: Equatable, Sendable {
         }
     }
 
-    private static func lireRole(_ o: [String: Any], _ role: String) throws(ErreurContrat) -> [String] {
+    private static func lireRole(_ o: ObjetJSON, _ role: String) throws(ErreurContrat) -> [String] {
         guard let brut = o[role] else { return [] }
         guard let liste = JSONLu.tableau(brut) else { throw refus("points.\(role)") }
         if liste.count > maxParRole { throw refus("points.\(role) : \(liste.count) noms") }

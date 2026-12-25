@@ -7,13 +7,13 @@ import AppKit
 final class SectionReglagesTests: XCTestCase {
 
     func testSeptEntreesDansLOrdreDeLaPlanche() {
-        XCTAssertEqual(SectionReglages.allCases.map(\.titre),
+        XCTAssertEqual(SectionReglages.sections(vendu: false).map(\.titre),
                        ["Général", "Disposition", "Thèmes", "Plugins", "Connexions", "Notifications", "Avancé"])
     }
 
     func testTroisGroupesCommeLaPlanche() {
-        XCTAssertEqual(SectionReglages.groupes.map(\.titre), ["Le mur", "Ce qui le nourrit", "Le Mac"])
-        XCTAssertEqual(SectionReglages.groupes.map { $0.sections.map(\.titre) },
+        XCTAssertEqual(SectionReglages.groupes(vendu: false).map(\.titre), ["Le mur", "Ce qui le nourrit", "Le Mac"])
+        XCTAssertEqual(SectionReglages.groupes(vendu: false).map { $0.sections.map(\.titre) },
                        [["Général", "Disposition", "Thèmes"], ["Plugins", "Connexions"], ["Notifications", "Avancé"]])
         XCTAssertEqual(SectionReglages.groupes.flatMap(\.sections), SectionReglages.allCases, "chaque entrée est dans UN groupe, dans l'ordre")
     }
@@ -30,7 +30,7 @@ final class SectionReglagesTests: XCTestCase {
     }
 
     func testLesSlugsOntLeurNomStable() {
-        XCTAssertEqual(SectionReglages.allCases.map(\.rawValue),
+        XCTAssertEqual(SectionReglages.sections(vendu: false).map(\.rawValue),
                        ["general", "disposition", "themes", "plugins", "connexions", "notifications", "avance"])
     }
 
@@ -56,6 +56,12 @@ final class SectionReglagesTests: XCTestCase {
         for ancien in ["musique", "services", "raccourcis", "cookie-sync", "autorisations", "versions", "widgets", "apparence"] {
             XCTAssertFalse(slugs.contains(ancien), "« \(ancien) » n'est plus une entrée du rail")
         }
+    }
+
+    func testUnProduitVenduALaPageLicenceEtRienDAutreNeBouge() {
+        XCTAssertEqual(SectionReglages.sections(vendu: true), SectionReglages.sections(vendu: false) + [.licence])
+        XCTAssertEqual(SectionReglages.groupes(vendu: true).flatMap(\.sections), SectionReglages.sections(vendu: true))
+        XCTAssertEqual(SectionReglages.groupes(vendu: true).last?.sections, [.notifications, .avance, .licence])
     }
 
     // MARK: Les liens directs

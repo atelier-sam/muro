@@ -27,10 +27,15 @@ struct DashboardScene: View {
     var entete = EnteteRaccourcis()
     var goal: Double = 2000
 
-    // Zones FIXES (points réels 960×540) — aucune ne peut chevaucher l'autre. La hauteur du contenu vient
-    // de la grille (une seule source) : 2 lignes + gouttière = 364.
+    /// La grille de la page, donnée avec ses placements (`AffichageMur`).
+    var grille: GeometrieGrille = .mur
+
+    // Zones FIXES — aucune ne peut chevaucher l'autre. La hauteur du contenu vient de la grille (une seule source) :
+    // 2 lignes + gouttière = 364 sur la référence.
     private let headerH: CGFloat = 96
-    private let contentH: CGFloat = GeometrieGrille.mur.zone.height
+    private var contentH: CGFloat { grille.zone.height }
+    @Environment(\.planCanevas) private var plan
+    @Environment(\.joursDEssai) private var joursDEssai
 
     private var musicGlow: Color { coverColors.first ?? p.accent }
     @Environment(\.sceneMusicale) private var sceneMusicale
@@ -65,7 +70,7 @@ struct DashboardScene: View {
                     // Aucune carte sur la page (un mur neuf, #72 A6) : l'heure en grand et ce qu'il faut faire, jamais un vide muet.
                     MurSansCarte(p: p, d: d).frame(height: contentH)
                 } else {
-                    GrilleVue(p: p, d: d, ns: ns, placements: placements, modules: modules, onControl: onControl,
+                    GrilleVue(p: p, d: d, ns: ns, placements: placements, geometrie: grille, modules: modules, onControl: onControl,
                               onOpen: onOpen, goal: goal)
                         .frame(height: contentH)
                 }
@@ -84,55 +89,109 @@ struct DashboardScene: View {
         .environment(\.teintePochette, TeintePochette(couleurs: coverColors))
     }
 
+    /// Sur un canevas en hauteur, le salut et les pastilles ne tiennent pas toujours côte à côte : les pastilles passent alors
+    /// dessous, dans la même hauteur d'en-tête (la grille ne bouge pas).
+    @ViewBuilder var header: some View {
+        if plan.enHauteur {
+            ViewThatFits(in: .horizontal) {
+                enTeteEnLigne(ecart: 20)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        salut
+                        Spacer(minLength: 0)
+                        jour
+                    }
+                    pastilles(pageEntete)
+                }
+            }
+        } else {
+            enTeteEnLigne()
+        }
+    }
+
+    /// Posé par l'image partagée masquée (`SceneMurVue`) : pas de prénom, rien des unités dans l'en-tête.
+    @Environment(\.salutImpose) private var salutImpose
+
+    private var salut: some View {
+        // Un prénom long se resserre dans sa place : un salut de quatorze lettres poussait les pastilles 25 pt hors de l'en-tête (24/12).
+        Text(verbatim: salutImpose ?? IdentiteProduit.courante.salut).font(Typo.serif(34)).foregroundStyle(p.text).lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: RangeeRaccourcisPlan.PageEntete.largeurDuNom, alignment: .leading)
+            .modifier(EntreeDuMur(rang: 0, apres: EntreeDuMur.apresLHeure))
+    }
+
+    private var jour: some View {
+        // Sans carte, l'heure est déjà en grand au milieu (`MurSansCarte`) : l'en-tête ne la redit pas.
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            // L'espace insécable garde l'écart avec l'heure, qui est une vue à part.
+            Text(verbatim: placements.isEmpty ? d.dayLabel : "\(d.dayLabel) ·\u{a0}").font(Typo.sans(15)).foregroundStyle(p.textMuted)
+                .lineLimit(1)
+                .modifier(EntreeDuMur(rang: 0, apres: EntreeDuMur.apresLHeure))
+            if !placements.isEmpty { HeureDuMur(heure: d.clock, corps: 15, encre: p.textMuted) }
+        }
+    }
+
+    /// L'en-tête du Dashboard à la largeur du canevas : plus d'écran, plus de raccourcis.
+    private var pageEntete: RangeeRaccourcisPlan.PageEntete {
+        var page = RangeeRaccourcisPlan.PageEntete.dashboard
+        guard plan != .reference else { return page }
+        let largeur = plan.canevas.width - PlanCanevas.margesLargeur - (joursDEssai == nil ? 0 : PastilleEssai.place)
+        page.largeurUtile = plan.enHauteur ? largeur + RangeeRaccourcisPlan.PageEntete.largeurDuSalut : largeur
+        return page
+    }
+
     // Bande-statut : accueil (priorité) + 2 chips (services + météo) en fixedSize.
-    var header: some View {
-        let page = RangeeRaccourcisPlan.PageEntete.dashboard
+    /// `ecart` : l'espace minimal entre le salut et les pastilles ; nil = celui que laissent les raccourcis (référence).
+    private func enTeteEnLigne(ecart: CGFloat? = nil) -> some View {
+        let page = pageEntete
         let manque = entete.raccourcis.isEmpty ? 0 : max(0, page.diametre - page.largeurDisponible(capsuleDeFlux: bandeau != nil))
         // Récupérer d'abord l'espace libre. Avec la capsule, réduire ensemble les deux lignes
         // comme l'horloge de l'Ambient pour laisser les pastilles et le dernier bouton à taille réelle.
-        let espace: CGFloat = 20
+        let espace: CGFloat = 16   // 20 débordait de 4 pt avec la date la plus longue (l'heure du ruban est plus grasse, 24/12)
         let echelle = manque > espace ? 0.75 : 1.0
         return HStack(alignment: .center) {
             CadreALEchelle(echelle: echelle) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: IdentiteProduit.courante.salut).font(Typo.serif(34)).foregroundStyle(p.text).lineLimit(1)
-                    // Sans carte, l'heure est déjà en grand au milieu (`MurSansCarte`) : l'en-tête ne la redit pas.
-                    Text(placements.isEmpty ? d.dayLabel : "\(d.dayLabel) · \(d.clock)").font(Typo.sans(15)).foregroundStyle(p.textMuted)
-                        .lineLimit(1)
-                        .chiffreAnime(d.clock)
+                    salut
+                    jour
                 }
                 .scaleEffect(echelle, anchor: .topLeading)
             }
             .layoutPriority(1)
-            Spacer(minLength: max(0, espace - manque))
-            HStack(spacing: 12) {
-                // Ce que les unités posent dans l'en-tête (la pastille CPU/RAM du serveur domestique), avant les services.
-                let contexte = ContexteEntete(p: p, d: d, onOpen: onOpen)
-                ForEach(Array(RegistreUnites.toutes.compactMap { $0.elementEntete(contexte) }.enumerated()),
-                        id: \.offset) { $0.element }
-                // Rien à surveiller (P4b) : pas de pastille. « ● — » ne disait rien, et la tuile des services dit déjà
-                // comment en ajouter. Un bandeau du flux (surveillance en pause…) la garde : il a quelque chose à dire.
-                if !(d.services.isEmpty && d.servicesAConfigurer && bandeau == nil) {
-                    pastilleServices
-                }
-                if d.weather.lieuManquant {
-                    // Aucun lieu choisi (P3) : la pastille le dit, jamais une température inventée.
-                    HStack(spacing: 8) {
-                        Image(systemName: d.weather.icon).font(.system(size: 14)).foregroundStyle(p.textMuted)
-                        Text(L("Choisis un lieu")).font(Typo.sans(15)).foregroundStyle(p.textMuted)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(p.surface, in: RoundedRectangle(cornerRadius: Self.rayonPastille))
-                    .help(WeatherInfo.phraseSansLieu)
-                } else if !meteoAuMur {
-                    // Sa carte est sur le mur : la même température deux fois n'apprend rien.
-                    chip(icon: d.weather.icon, value: d.weather.temp, tint: p.gold)
-                }
-                // Les raccourcis (le gestionnaire de secrets d'abord), à la hauteur des pastilles (≈ 44 pt).
-                RangeeRaccourcis(p: p, entete: entete, page: .dashboard, capsuleDeFlux: bandeau != nil)
-            }
-            .fixedSize()
+            Spacer(minLength: ecart ?? max(0, espace - manque))
+            pastilles(page)
         }
+    }
+
+    private func pastilles(_ page: RangeeRaccourcisPlan.PageEntete) -> some View {
+        HStack(spacing: 12) {
+            // Ce que les unités posent dans l'en-tête (la pastille CPU/RAM du serveur domestique), avant les services.
+            let contexte = ContexteEntete(p: p, d: d, onOpen: onOpen)
+            ForEach(Array((salutImpose == nil ? RegistreUnites.toutes : []).compactMap { $0.elementEntete(contexte) }.enumerated()),
+                    id: \.offset) { $0.element }
+            // Rien à surveiller (P4b) : pas de pastille. « ● — » ne disait rien, et la tuile des services dit déjà
+            // comment en ajouter. Un bandeau du flux (surveillance en pause…) la garde : il a quelque chose à dire.
+            if !(d.services.isEmpty && d.servicesAConfigurer && bandeau == nil) {
+                pastilleServices
+            }
+            if d.weather.lieuManquant {
+                // Aucun lieu choisi (P3) : la pastille le dit, jamais une température inventée.
+                HStack(spacing: 8) {
+                    Image(systemName: d.weather.icon).font(.system(size: 14)).foregroundStyle(p.textMuted)
+                    Text(L("Choisis un lieu")).font(Typo.sans(15)).foregroundStyle(p.textMuted)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(p.surface, in: RoundedRectangle(cornerRadius: Self.rayonPastille))
+                .help(WeatherInfo.phraseSansLieu)
+            } else if !meteoAuMur {
+                // Sa carte est sur le mur : la même température deux fois n'apprend rien.
+                chip(icon: d.weather.icon, value: d.weather.temp, tint: p.gold)
+            }
+            if let jours = joursDEssai { PastilleEssai(p: p, restants: jours) }
+            // Les raccourcis (le gestionnaire de secrets d'abord), à la hauteur des pastilles (≈ 44 pt).
+            RangeeRaccourcis(p: p, entete: entete, page: page, capsuleDeFlux: bandeau != nil)
+        }
+        .fixedSize()
     }
 
     private var meteoAuMur: Bool { placements.contains { $0.ref == .natif(.weather) } }
@@ -250,8 +309,24 @@ struct AmbientScene: View {
     var feedStale: Bool = false
     var probeFault: Bool = false
     var probesSuspect: Bool = false
+    /// Les cartes à droite de la page, sur un écran très large (`AdaptationMur.panneau`).
+    var panneau: AffichageMur.Page? = nil
+    var modules: [any WidgetModule] = RegistreWidgets.natifs
+    var goal: Double = 2000
 
     @Environment(\.sceneMusicale) private var sceneMusicale
+    @Environment(\.salutImpose) private var salutImpose
+    @Environment(\.planCanevas) private var plan
+    /// Le canevas de la PAGE : sur un écran très large elle reste la référence, à gauche (le fond, lui, couvre tout).
+    private var planPage: PlanCanevas { plan.doublePanneau ? .reference : plan }
+    static let hauteurMusiqueMaximale: CGFloat = 400
+    @Environment(\.gabaritMusique) private var gabarit
+    /// La page se met debout (23/12) : pleine largeur, texte à sa taille. Le gabarit d'un plugin, lui, est dessiné à une
+    /// taille fixe : il reste réduit en entier.
+    private var debout: Bool {
+        if case .plugin = gabarit.ambient { return false }
+        return planPage.enHauteur
+    }
     @Environment(\.choregraphieMusique) private var choregraphie
     @Environment(\.mouvementReduit) private var reduit
     /// La scène de la musique : celle de la racine (anti-rebond, passages), sinon déduite de l'état affiché.
@@ -288,9 +363,9 @@ struct AmbientScene: View {
                         // page sautait à la pause). Une seule police, la grande, mise à l'échelle sous le `drawingGroup`
                         // (cf `CadreALEchelle`) ; le jour et le bloc musique suivent dans la même transaction.
                         CadreALEchelle(echelle: echelleHorloge) {
-                            Text(d.clock).font(Typo.serif(Self.horlogeRepos)).foregroundStyle(pp.text)
+                            HeureDuMur(heure: d.clock, corps: Self.horlogeRepos, encre: pp.text, rastre: false)
                                 .scaleEffect(echelleHorloge, anchor: .topLeading)
-                                .chiffreAnime(d.clock)
+                                .drawingGroup()
                                 .allowsHitTesting(false)
                         }
                         // La pause s'assoupit au rythme du fond (`assoupir`, 1,2 s) ; la reprise revient en ressort.
@@ -349,12 +424,26 @@ struct AmbientScene: View {
                            showLyrics: showLyrics, parolesEnAttente: parolesEnAttente, onToggleLyrics: onToggleLyrics,
                            lyricsOffset: lyricsOffset, onNudgeLyrics: onNudgeLyrics,
                            onControl: onControl, levels: levels, dynamism: dynamism)
+                    // Un écran plus haut ne doit pas écarter les commandes de la pochette : le bloc garde sa hauteur, centré.
+                    .frame(maxHeight: planPage == .reference || debout ? .infinity : Self.hauteurMusiqueMaximale)
                     .frame(maxHeight: .infinity)
                     .padding(.vertical, 16)
+                    .modifier(EntreeDuMur(rang: 0))
             }
-            .padding(48)
+            .padding(debout ? 32 : 48)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .contenuPlein(minimum: debout ? planPage.canevas.width : 960)   // le fond, lui, remplit tout le canevas
             .glowLegible(pp.text, active: glowing)   // lisibilité garantie sur le glow
+            .environment(\.planCanevas, planPage)
+            .frame(width: plan.doublePanneau ? plan.panneauGauche.width : nil,
+                   height: plan.doublePanneau ? plan.panneauGauche.height : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            // Les autres cartes du mur, à droite, sur la lumière de la pochette.
+            if plan.doublePanneau, let panneau {
+                PanneauCartes(p: p, d: d, page: panneau, cadre: plan.panneauDroit, modules: modules, vitre: glowing,
+                              onControl: onControl, onOpen: onOpen, goal: goal)
+            }
         }
         // Le glow arrive et repart en fondu, et la palette lisible dessus (encre, accent) glisse avec lui : la porte est
         // sur la racine, au-dessus du `if` du fond ET des textes qui lisent `pp`.
@@ -366,7 +455,11 @@ struct AmbientScene: View {
 
     /// Les capsules du haut, d'après l'état (la valeur de la porte `ambientCapsules` ET ce que le rendu montre).
     /// La capsule de la première unité qui a quelque chose à dire (aujourd'hui, la seule : les agents).
-    fileprivate var capsuleUnite: CapsuleAmbient? { RegistreUnites.toutes.lazy.compactMap { $0.capsuleAmbient(d) }.first }
+    fileprivate var capsuleUnite: CapsuleAmbient? { Self.capsuleUnite(d, masquee: salutImpose != nil) }
+    /// Mur masqué : aucune, comme l'en-tête du Dashboard. Une unité peut lire son propre modèle, que le masque ne vide pas.
+    static func capsuleUnite(_ d: DisplayState, masquee: Bool, unites: [any UniteDashboard] = RegistreUnites.toutes) -> CapsuleAmbient? {
+        masquee ? nil : unites.lazy.compactMap { $0.capsuleAmbient(d) }.first
+    }
     fileprivate var capsuleServices: CapsuleServices? {
         CapsuleServices.pour(d, aveugle: monitorBlind, perime: feedStale,
                              defautDeSonde: probeFault, sondesSuspectes: probesSuspect)
@@ -483,10 +576,10 @@ struct CapsuleServices: Equatable {
         let compte = "\(d.servicesOK)/\(d.servicesTotal)"
         let pannes = d.services.filter { $0.status == .down }
         if pannes.count == 1, let s = pannes.first {
-            return CapsuleServices(texte: "\(s.name) en panne · \(compte)", teinte: .panne)
+            return CapsuleServices(texte: L("\(s.name) en panne · \(compte)"), teinte: .panne)
         }
         if pannes.count > 1 {
-            return CapsuleServices(texte: "\(pannes.count) services en panne · \(compte)", teinte: .panne)
+            return CapsuleServices(texte: L("\(pannes.count) services en panne · \(compte)"), teinte: .panne)
         }
         if d.hasWarn {
             return CapsuleServices(texte: L("\(d.warnCount) à surveiller · \(compte)"), teinte: .doute)
@@ -567,30 +660,29 @@ struct BriefingScene: View {
     @State private var apparition: Date?
     @State private var attenteMontree = false
     @State private var figerDemande = false
+    /// Les lignes d'attente s'effacent : le résumé arrive.
+    @State private var attentesParties = false
 
     private var pret: Bool { servicesConfirmes && agenda != .attente }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BriefingPlan.espacement) {
-            let lignes = figees ?? [BriefingPlan.ligneDuSalut]
-            ForEach(Array(lignes.enumerated()), id: \.element.id) { i, l in
-                LigneQuiMonte(delai: BriefingPlan.delai(i, sur: lignes.count)) { BriefingLigneVue(l: l, p: p) }
-                    .frame(height: BriefingPlan.hauteur(l.style), alignment: .leading)
-            }
-            if figees == nil, attenteMontree {
-                let attentes = BriefingPlan.chargements(meteo: meteo, agenda: agenda, servicesConfirmes: servicesConfirmes)
-                ForEach(Array(attentes.enumerated()), id: \.element.id) { i, c in
-                    LigneQuiMonte(delai: 0.15 + 0.2 * Double(i)) { BriefingChargementVue(c: c, p: p) }
-                        .frame(height: BriefingPlan.hauteur(.element), alignment: .leading)
-                        // Sans lien avec ce qui suit : elles remontent en s'effaçant (AGENTS.md).
-                        .transition(.asymmetric(insertion: .identity,
-                                                removal: .opacity.combined(with: .offset(y: -22))))
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                HeureDuMur(heure: d.clock, corps: BriefingPlan.corpsHeure, encre: p.text, depuisZero: true, lieu: .reveil)
+                LigneQuiMonte(delai: BriefingPlan.delaiDuJour) {
+                    Text(verbatim: BriefingPlan.ligneDuJour(d) ?? " ").font(Typo.sans(22)).foregroundStyle(p.textMuted)
+                        .lineLimit(1).contentTransition(.opacity).animationMouvement(.fondu, value: d.weather.temp)
                 }
             }
+            .frame(height: BriefingPlan.hauteurHeure, alignment: .top)
+            Spacer(minLength: 16)
+            resume
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 54)
-        .padding(.vertical, 40)
+        .padding(.top, BriefingPlan.margeHaute)
+        .padding(.bottom, 40)
+        .contenuPlein(minimum: 760)
         .background(p.bg)   // fond propre → indépendant du letterbox (frameBG)
         .task {
             try? await Task.sleep(for: .seconds(attente))
@@ -626,13 +718,44 @@ struct BriefingScene: View {
         }
     }
 
+    private var resume: some View {
+        VStack(alignment: .leading, spacing: BriefingPlan.espacement) {
+            let lignes = figees ?? [BriefingPlan.ligneDuSalut]
+            ForEach(Array(lignes.enumerated()), id: \.element.id) { i, l in
+                LigneQuiMonte(delai: BriefingPlan.delai(i, sur: lignes.count)) { BriefingLigneVue(l: l, p: p) }
+                    .frame(height: BriefingPlan.hauteur(l.style), alignment: .leading)
+            }
+            if figees == nil, attenteMontree {
+                let attentes = BriefingPlan.chargements(meteo: meteo, agenda: agenda, servicesConfirmes: servicesConfirmes)
+                ForEach(Array(attentes.enumerated()), id: \.element.id) { i, c in
+                    LigneQuiMonte(delai: 0.15 + 0.2 * Double(i)) { BriefingChargementVue(c: c, p: p) }
+                        .frame(height: BriefingPlan.hauteur(.element), alignment: .leading)
+                        // Sans lien avec ce qui suit : elles remontent en s'effaçant (AGENTS.md), leur place gardée jusque-là.
+                        .offset(y: attentesParties ? -8 : 0).opacity(attentesParties ? 0 : 1)
+                        .transition(.identity)
+                }
+            }
+        }
+    }
+
     private func figer() {
-        guard figees == nil else { return }
+        guard figees == nil, !attentesParties else { return }
+        // Rien n'est arrivé à temps : le mur, qui montre déjà ses cartes en attente, vaut mieux qu'une phrase qui dit qu'on ne sait
+        // pas (24/12 : quinze secondes d'écran presque vide au lancement).
+        guard !BriefingPlan.rienADire(agenda: agenda, servicesConfirmes: servicesConfirmes, aveugle: aveugle, perime: perime) else {
+            fini()
+            return
+        }
         let l = BriefingPlan.lignes(d, agenda: agenda, servicesConfirmes: servicesConfirmes,
                                     aveugle: aveugle, perime: perime)
-        // La salutation GLISSE vers sa place (une seule spring, jamais un saut), les lignes
-        // d'attente sortent, les autres lignes montent chacune à leur tour (`LigneQuiMonte`).
-        Mouvement.changer(.briefing) { figees = l }
+        // La salutation GLISSE vers sa place (une seule spring, jamais un saut), les autres lignes montent chacune à leur tour
+        // (`LigneQuiMonte`). Les lignes d'attente s'effacent AVANT : la salutation descendait à travers elles (vu le 24/12).
+        guard attenteMontree else { return Mouvement.changer(.briefing) { figees = l } }
+        Mouvement.changer(.fonduCourt) { attentesParties = true }
+        Task {
+            try? await Task.sleep(for: .seconds(BriefingPlan.departDesAttentes * Mouvement.ralentiDeBanc))
+            Mouvement.changer(.briefing) { figees = l }
+        }
     }
 }
 
@@ -674,7 +797,7 @@ struct BriefingLigneVue: View {
     var body: some View {
         switch l.style {
         case .salut:
-            Text(l.texte).font(Typo.serif(66)).foregroundStyle(p.text)
+            Text(l.texte).font(Typo.serif(34)).foregroundStyle(p.text)   // la taille du salut de l'en-tête du mur
                 .lineLimit(1).minimumScaleFactor(0.7)
         case .entete:
             Text(l.texte).font(Typo.serif(32)).foregroundStyle(p.textMuted)

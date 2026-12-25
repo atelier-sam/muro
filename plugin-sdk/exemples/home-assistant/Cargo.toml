@@ -1,12 +1,12 @@
-# Exemple du kit des auteurs (PLAN V2 § 2.2) : une lampe, une prise, un capteur et deux scènes d'un Home Assistant,
-# lus par `GET /api/states/<entite>` dans la boîte WebAssembly du Dashboard, et dessinés en objets riches que le Dashboard
-# pilote par les commandes du manifeste. Le jeton n'entre jamais dans le module : le Dashboard le pose dans l'en-tête.
+# Exemple du kit des auteurs (PLAN V2 § 2.2) : une maison Home Assistant entière, lue par une lecture DÉCLARÉE du manifeste
+# dans la boîte WebAssembly, et pilotée par des commandes qui agissent sur l'élément touché. Le jeton n'entre jamais dans
+# le module, qui ne peut pas non plus le faire partir ailleurs.
 [package]
 name = "home-assistant"
-version = "0.1.0"
+version = "1.0.1"
 edition = "2024"
 publish = false
-description = "Exemple de plugin wasm : les états d'entités Home Assistant, en lampe, prise, capteur et scènes."
+description = "Exemple de plugin wasm : une maison Home Assistant, pièce par pièce, pilotable."
 
 # Un plugin wasm est une bibliothèque : `cdylib` pour le module, `rlib` pour ses tests natifs.
 [lib]
@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 dashboard-plugin-pdk = { path = "../../crates/dashboard-plugin-pdk" }
 # Les états se lisent en `Value`, champ par champ : un attribut d'un type inattendu (Home Assistant en change selon
 # l'intégration) ne fait pas tomber l'entité entière.
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 # Seul : ce dossier n'appartient pas à l'espace de travail du SDK (il se construit pour wasm32, avec son Cargo.lock).
 [workspace]

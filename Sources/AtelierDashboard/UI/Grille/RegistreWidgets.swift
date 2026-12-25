@@ -18,6 +18,7 @@ struct ModuleNatif: WidgetModule {
     /// Les formes que chaque natif sait dessiner, la préférée d'abord. Ce que `full` (tout le mur) et `tall`
     /// demanderaient n'existe pas encore : aucun natif ne les déclare.
     var formes: [Forme] { FormesNatives.formes(kind) }
+    var plafond: Etendue { RegistreModules.module(kind)?.plafond ?? .plafondParDefaut }
 
     func vue(forme: Forme, contexte c: ContexteWidget) -> AnyView {
         // `.aucune` désarme le toucher ; les natifs n'en déclarent aucun, mais la décision est honorée.
@@ -73,6 +74,10 @@ enum RegistreWidgets {
 
     static func module(_ ref: WidgetRef, parmi modules: [any WidgetModule] = natifs) -> (any WidgetModule)? {
         modules.first { $0.ref == ref }
+    }
+
+    static func plafonds(_ modules: [any WidgetModule] = natifs) -> [WidgetRef: Etendue] {
+        Dictionary(modules.map { ($0.ref, $0.plafond) }, uniquingKeysWith: { premier, _ in premier })
     }
 
     /// Ce que la disposition a besoin de savoir des modules : leurs formes déclarées.

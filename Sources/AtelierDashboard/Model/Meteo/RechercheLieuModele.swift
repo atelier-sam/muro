@@ -18,19 +18,25 @@ import Observation
 public final class RechercheLieuModele {
     public typealias Etat = SuggestionsLieu.Etat
 
-    public private(set) var suggestions = SuggestionsLieu()
+    public private(set) var suggestions: SuggestionsLieu
 
     @ObservationIgnored private let geocodage: GeocodageMeteo
     @ObservationIgnored private let attente: Duration
     @ObservationIgnored private var tache: Task<Void, Never>?
 
     /// Le délai après la dernière frappe, par défaut.
-    public static let attenteParDefaut: Duration = .milliseconds(300)
+    public nonisolated static let attenteParDefaut: Duration = .milliseconds(300)
 
-    public init(geocodage: GeocodageMeteo = GeocodageMeteo(), attente: Duration = RechercheLieuModele.attenteParDefaut) {
-        self.geocodage = geocodage
-        self.attente = attente
+    /// Sans `geocodage`, la recherche du produit ; sans `attente`, la sienne (une liste sur place répond plus tôt qu'un service).
+    public init(geocodage: GeocodageMeteo? = nil, attente: Duration? = nil) {
+        let g = geocodage ?? ProduitDashboard.meteo.geocodage
+        self.geocodage = g
+        self.attente = attente ?? g.attente
+        suggestions = SuggestionsLieu(nombre: g.nombre, phraseAucun: g.phraseAucun)
     }
+
+    /// Où l'on cherche, en une ligne.
+    var aide: String { geocodage.aide }
 
     public var etat: Etat { suggestions.etat }
     /// Le texte du champ tel que la personne l'a tapé.

@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import MonitorEngine
 
 // MARK: - La porte vers l'app Calendrier du Mac, branchée sur EventKit (#72, PLAN.md A5)
 //
@@ -78,7 +79,7 @@ final class SourceCalendrierMac: FournisseurCalendrier {
             // Le prédicat déplie les récurrences : une occurrence par événement rendu (rien à repasser par ICalRecurrence).
             let predicat = m.predicateForEvents(withStart: debut, end: fin, calendars: choisis)
             return m.events(matching: predicat).map { e in
-                EvenementDuMac(titre: e.title ?? "(sans titre)", debut: e.startDate, fin: e.endDate,
+                EvenementDuMac(titre: e.title ?? L("(sans titre)"), debut: e.startDate, fin: e.endDate,
                                journeeEntiere: e.isAllDay, lieu: e.location ?? "", annule: e.status == .canceled,
                                calendrier: e.calendar?.calendarIdentifier ?? "")
             }

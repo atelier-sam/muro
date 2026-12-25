@@ -27,7 +27,9 @@ use std::os::unix::process::CommandExt;
 use rustix::fs::OFlags;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
+use crate::dit;
 use crate::erreur::{ErreurCli, Resultat};
+use crate::langue::programme;
 
 /// Le délai de l'hôte.
 pub const DELAI_PAR_DEFAUT: Duration = Duration::from_secs(10);
@@ -58,16 +60,19 @@ pub fn lire_transport(m: &Manifeste, dossier: &str, delai: Duration) -> Resultat
         Transport::Exec { argv } => lancer(&argv, Path::new(dossier), delai)?,
         Transport::File { chemin } => lire_fichier(Path::new(&chemin))?,
         Transport::Http { url, .. } => {
-            return Err(ErreurCli::appel(format!(
+            return Err(ErreurCli::appel(dit!(
                 "Ce plugin lit « {url} » : le SDK ne fait aucun accès réseau. Enregistre la réponse dans un fichier et \
-                 passe-la avec --reponse."
+                 passe-la avec --reponse (`validate`, `render`).",
+                "This plugin reads \"{url}\": this tool makes no network request. Save the answer to a file and pass it \
+                 with --response (`validate`, `render`)."
             )));
         }
         Transport::Wasm { module, .. } => {
             // `run` et `render` passent un module par la boîte (`boite::rendre_dans_la_boite`) avant d'arriver ici.
-            return Err(ErreurCli::appel(format!(
-                "Ce plugin est un module WebAssembly ({module}) : il ne se lance pas, la boîte le rend \
-                 (`dashboard-plugin run`)."
+            return Err(ErreurCli::appel(dit!(
+                "Ce plugin est un module WebAssembly ({module}) : il ne se lance pas, la boîte le rend (`{} run`).",
+                "This plugin is a WebAssembly module ({module}): it isn't launched, the sandbox runs it (`{} run`).",
+                programme()
             )));
         }
     };
@@ -83,28 +88,28 @@ pub fn lire_transport(m: &Manifeste, dossier: &str, delai: Duration) -> Resultat
 fn lire_fichier(chemin: &Path) -> Resultat<Vec<u8>> {
     let impossible = |e: std::io::Error| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            ErreurCli::plugin(format!("Le fichier « {} » n'existe pas.", chemin.display()))
+            ErreurCli::plugin(dit!("Le fichier « {} » n'existe pas.", "The file \"{}\" doesn't exist.", chemin.display()))
         } else {
-            ErreurCli::plugin(format!("Le fichier « {} » ne peut pas être lu : {e}.", chemin.display()))
+            ErreurCli::plugin(dit!("Le fichier « {} » ne peut pas être lu : {e}.", "The file \"{}\" can't be read: {e}.", chemin.display()))
         }
     };
     let drapeau = i32::try_from(OFlags::NONBLOCK.bits()).unwrap_or(0);
     let fichier = OpenOptions::new().read(true).custom_flags(drapeau).open(chemin).map_err(impossible)?;
     let meta = fichier
         .metadata()
-        .map_err(|e| ErreurCli::plugin(format!("Le fichier « {} » ne peut pas être lu : {e}.", chemin.display())))?;
+        .map_err(|e| ErreurCli::plugin(dit!("Le fichier « {} » ne peut pas être lu : {e}.", "The file \"{}\" can't be read: {e}.", chemin.display())))?;
     if !meta.is_file() {
-        return Err(ErreurCli::plugin(format!("« {} » n'est pas un fichier ordinaire.", chemin.display())));
+        return Err(ErreurCli::plugin(dit!("« {} » n'est pas un fichier ordinaire.", "\"{}\" isn't a regular file.", chemin.display())));
     }
     let trop_gros =
-        || ErreurCli::plugin(format!("Le fichier « {} » dépasse {} Ko.", chemin.display(), reponse::TAILLE_MAX / 1024));
+        || ErreurCli::plugin(dit!("Le fichier « {} » dépasse {} Ko.", "The file \"{}\" is larger than {} KB.", chemin.display(), reponse::TAILLE_MAX / 1024));
     if meta.len() > reponse::TAILLE_MAX as u64 {
         return Err(trop_gros());
     }
     match lire_borne(fichier, reponse::TAILLE_MAX) {
         Ok(Some(octets)) => Ok(octets),
         Ok(None) => Err(trop_gros()),
-        Err(e) => Err(ErreurCli::plugin(format!("Le fichier « {} » ne peut pas être lu : {e}.", chemin.display()))),
+        Err(e) => Err(ErreurCli::plugin(dit!("Le fichier « {} » ne peut pas être lu : {e}.", "The file \"{}\" can't be read: {e}.", chemin.display()))),
     }
 }
 
@@ -169,7 +174,7 @@ fn tuer(enfant: &mut Child, pid: Pid) {
 
 fn lancer(argv: &[String], dossier: &Path, delai: Duration) -> Resultat<Vec<u8>> {
     let Some((programme, arguments)) = argv.split_first() else {
-        return Err(ErreurCli::plugin("Le manifeste ne dit aucun programme à lancer."));
+        return Err(ErreurCli::plugin(dit!("Le manifeste ne dit aucun programme à lancer.", "The manifest names no program to run.")));
     };
     let maison = std::env::var_os("HOME").unwrap_or_else(|| "/var/empty".into());
     let mut enfant = Command::new(programme)
@@ -183,12 +188,12 @@ fn lancer(argv: &[String], dossier: &Path, delai: Duration) -> Resultat<Vec<u8>>
         .stderr(Stdio::piped())
         .process_group(0)
         .spawn()
-        .map_err(|e| ErreurCli::plugin(format!("Le programme « {programme} » n'a pas pu être lancé : {e}.")))?;
+        .map_err(|e| ErreurCli::plugin(dit!("Le programme « {programme} » n'a pas pu être lancé : {e}.", "The program \"{programme}\" couldn't be launched: {e}.")))?;
 
     let Some(pid) = i32::try_from(enfant.id()).ok().and_then(Pid::from_raw) else {
         let _ = enfant.kill();
         let _ = enfant.wait();
-        return Err(ErreurCli::plugin("Le numéro de processus du plugin est illisible : il a été arrêté."));
+        return Err(ErreurCli::plugin(dit!("Le numéro de processus du plugin est illisible : il a été arrêté.", "The plugin's process number can't be read: it was stopped.")));
     };
 
     let trop_gros = Arc::new(AtomicBool::new(false));
@@ -204,25 +209,28 @@ fn lancer(argv: &[String], dossier: &Path, delai: Duration) -> Resultat<Vec<u8>>
             Ok(false) => {}
             Err(e) => {
                 tuer(&mut enfant, pid);
-                return Err(ErreurCli::plugin(format!("Le plugin n'a pas pu être attendu : {e}.")));
+                return Err(ErreurCli::plugin(dit!("Le plugin n'a pas pu être attendu : {e}.", "The plugin couldn't be waited for: {e}.")));
             }
         }
         if trop_gros.load(Ordering::SeqCst) || trop_bavard.load(Ordering::SeqCst) {
             tuer(&mut enfant, pid);
-            let quoi = if trop_gros.load(Ordering::SeqCst) {
-                "a répondu plus de"
+            return Err(ErreurCli::plugin(if trop_gros.load(Ordering::SeqCst) {
+                dit!(
+                    "Le plugin a répondu plus de {} Ko : il a été arrêté.",
+                    "The plugin answered more than {} KB: it was stopped.",
+                    reponse::TAILLE_MAX / 1024
+                )
             } else {
-                "a écrit plus d'un Mo d'erreurs ; sa réponse dépasse"
-            };
-            return Err(ErreurCli::plugin(format!(
-                "Le plugin {quoi} {} Ko : il a été arrêté.",
-                reponse::TAILLE_MAX / 1024
-            )));
+                dit!(
+                    "Le plugin a écrit plus d'un Mo d'erreurs : il a été arrêté.",
+                    "The plugin wrote more than 1 MB of errors: it was stopped."
+                )
+            }));
         }
         if Instant::now() >= echeance {
             tuer(&mut enfant, pid);
-            return Err(ErreurCli::plugin(format!(
-                "Le plugin n'a pas répondu en {} s : il a été arrêté.",
+            return Err(ErreurCli::plugin(dit!(
+                "Le plugin n'a pas répondu en {} s : il a été arrêté.", "The plugin didn't answer within {} s: it was stopped.",
                 delai.as_secs()
             )));
         }
@@ -234,7 +242,7 @@ fn lancer(argv: &[String], dossier: &Path, delai: Duration) -> Resultat<Vec<u8>>
     frapper_le_groupe(pid);
     let statut = match enfant.wait() {
         Ok(s) => s,
-        Err(e) => return Err(ErreurCli::plugin(format!("Le plugin n'a pas pu être attendu : {e}."))),
+        Err(e) => return Err(ErreurCli::plugin(dit!("Le plugin n'a pas pu être attendu : {e}.", "The plugin couldn't be waited for: {e}."))),
     };
 
     // Le plugin a fini : ses tubes se ferment, sauf s'il a laissé un enfant qui les tient. Deux secondes de grâce.
@@ -244,15 +252,21 @@ fn lancer(argv: &[String], dossier: &Path, delai: Duration) -> Resultat<Vec<u8>>
     let octets = attendre(sortie);
     let diagnostic = attendre(erreur);
     if trop_gros.load(Ordering::SeqCst) {
-        return Err(ErreurCli::plugin(format!("Le plugin a répondu plus de {} Ko.", reponse::TAILLE_MAX / 1024)));
+        return Err(ErreurCli::plugin(dit!("Le plugin a répondu plus de {} Ko.", "The plugin answered more than {} KB.", reponse::TAILLE_MAX / 1024)));
     }
     if !statut.success() {
         let suite = String::from_utf8_lossy(&diagnostic);
-        let premiere = suite.lines().find(|l| !l.trim().is_empty()).map(|l| texte::assainir_ligne(l, 200));
-        let code = statut.code().map_or_else(|| "un signal".to_owned(), |c| format!("le code {c}"));
+        let mut lignes = suite.lines().filter(|l| !l.trim().is_empty());
+        // Une trace Python commence par une ligne qui ne dit rien et finit par l'erreur elle-même.
+        let premiere = match lignes.next() {
+            Some(l) if l.starts_with("Traceback") => lignes.next_back().or(Some(l)),
+            l => l,
+        }
+        .map(|l| texte::assainir_ligne(l, 200));
+        let code = statut.code().map_or_else(|| dit!("un signal", "a signal"), |c| dit!("le code {c}", "code {c}"));
         return Err(ErreurCli::plugin(match premiere {
-            Some(p) => format!("Le plugin a quitté avec {code} : {p}"),
-            None => format!("Le plugin a quitté avec {code}."),
+            Some(p) => dit!("Le plugin a quitté avec {code} : {p}", "The plugin exited with {code}: {p}"),
+            None => dit!("Le plugin a quitté avec {code}.", "The plugin exited with {code}."),
         }));
     }
     Ok(octets)

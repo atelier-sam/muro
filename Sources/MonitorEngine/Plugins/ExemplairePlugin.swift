@@ -183,7 +183,7 @@ extension ReglagePlugin {
             case "true": return .success(.booleen(true))
             case "false": return .success(.booleen(false))
             case "": return .success(nil)
-            default: return refus("« \(libelle) » : oui ou non.")
+            default: return refus(L("« \(libelle) » : oui ou non."))
             }
         case .texte:
             if saisie.isEmpty { return .success(nil) }
@@ -193,15 +193,16 @@ extension ReglagePlugin {
             if saisie.isEmpty { return .success(nil) }
             // « 1,5 » à la française : la virgule est lue comme un point.
             let n = Double(saisie.replacingOccurrences(of: ",", with: "."))
-            guard let n, n.isFinite, abs(n) < 1e15 else { return refus("« \(libelle) » doit être un nombre.") }
+            guard let n, n.isFinite, abs(n) < 1e15 else { return refus(L("« \(libelle) » doit être un nombre.")) }
             return .success(.nombre(n))
         case .choix:
             if saisie.isEmpty { return .success(nil) }
-            guard choix.contains(saisie) else { return refus("« \(libelle) » : choisis l'une des valeurs proposées.") }
+            guard choix.contains(where: { TexteExact($0) == TexteExact(saisie) }) else { return refus(L("« \(libelle) » : choisis l'une des valeurs proposées.")) }
             return .success(.texte(saisie))
         case .adresse:
             if saisie.isEmpty { return .success(nil) }
-            switch AdresseReglage.normaliser(saisie) {
+            // Gardée avec son protocole SI la personne l'a écrit : sans lui, le défaut se décide au moment de la requête.
+            switch AdresseReglee.lire(saisie) {
             case .success(let a): return .success(.texte(a.ecriture))
             case .failure(let echec): return refus("« \(libelle) » : \(echec.phrase)")
             }
@@ -217,13 +218,14 @@ extension ExemplairePlugin {
     ///
     /// Les jetons : `saisies["secret.<nom>"]` est ce qu'a collé la personne (`SecretPlugin.cleDeSaisie`). Une saisie
     /// vide laisse le jeton posé tel quel (`jetonsPoses`) ; il n'est refusé « obligatoire » que si la lecture en a
-    /// besoin et que le trousseau ne l'a pas. Les VALEURS ne passent pas par le verdict : voir `jetonsSaisis`.
+    /// besoin et que le trousseau ne l'a pas, ou si l'adresse a changé depuis qu'il a été donné (`sites`). Sans `sites`, le formulaire se
+    /// tait et l'envoi refuse quand même (`JetonsPlugin.cle`). Les VALEURS ne passent pas par le verdict : voir `jetonsSaisis`.
     public static func depuisSaisie(manifeste: ManifestePlugin, nom: String, saisies: [String: String],
                                     id: String? = nil, existants: Set<String>,
-                                    jetonsPoses: Set<String>) -> VerdictSaisie {
+                                    jetonsPoses: Set<String>, sites: SitesDesJetons = .aucun) -> VerdictSaisie {
         var refus: [RefusSaisie] = []
         let nomPropre = TextePlugin.assainir(nom, max: borneNom)
-        if nomPropre.isEmpty { refus.append(RefusSaisie(cle: nil, phrase: "Donne un nom à cet exemplaire.")) }
+        if nomPropre.isEmpty { refus.append(RefusSaisie(cle: nil, phrase: L("Donne un nom à cet exemplaire."))) }
 
         var valeurs: [String: ValeurReglage] = [:]
         for r in manifeste.reglages {
@@ -239,7 +241,7 @@ extension ExemplairePlugin {
                                         versionPosee: manifeste.version)
         // Ce que le manifeste exige (ou que l'adresse de lecture cite) et que ni la saisie ni un défaut ne donne.
         for manque in candidat.manques(manifeste: manifeste) where !refus.contains(where: { $0.cle == manque.cle }) {
-            refus.append(RefusSaisie(cle: manque.cle, phrase: "« \(manque.libelle) » est obligatoire."))
+            refus.append(RefusSaisie(cle: manque.cle, phrase: L("« \(manque.libelle) » est obligatoire.")))
         }
         // Les jetons : la forme de ce qui est collé, puis ceux dont la lecture a besoin et que personne n'a posés.
         // Un jeton OAuth (V2 §2.4f) ne se colle pas et n'empêche pas d'enregistrer : la connexion se fait APRÈS, depuis le
@@ -250,7 +252,13 @@ extension ExemplairePlugin {
         }
         for s in candidat.secretsManquants(manifeste: manifeste, poses: jetonsPoses.union(saisis))
         where s.oauth2 == nil && !refus.contains(where: { $0.cle == SecretPlugin.cleDeSaisie(s.nom) }) {
-            refus.append(RefusSaisie(cle: SecretPlugin.cleDeSaisie(s.nom), phrase: "« \(s.libelle) » est obligatoire."))
+            refus.append(RefusSaisie(cle: SecretPlugin.cleDeSaisie(s.nom), phrase: L("« \(s.libelle) » est obligatoire.")))
+        }
+        // Toute clé posée dont le site a changé, même celle d'une commande : elle ne servirait plus à rien. La personne la redonne, ou
+        // l'efface.
+        let changees = sites.aRedonner(exemplaire: candidat, manifeste: manifeste).intersection(jetonsPoses).subtracting(saisis)
+        for s in manifeste.secrets where changees.contains(s.nom) && !refus.contains(where: { $0.cle == SecretPlugin.cleDeSaisie(s.nom) }) {
+            refus.append(RefusSaisie(cle: SecretPlugin.cleDeSaisie(s.nom), phrase: SitesDesJetons.phraseRefus))
         }
         return refus.isEmpty ? .accepte(candidat) : .refuse(refus)
     }
@@ -270,6 +278,71 @@ extension ExemplairePlugin {
 
 // MARK: - Un réglage de type adresse
 
+/// Le protocole d'un réglage de type adresse.
+public enum ProtocoleAdresse: String, Equatable, Hashable, Sendable {
+    /// En clair : un serveur de la maison.
+    case http
+    case https
+}
+
+/// Un réglage de type ADRESSE, tel que la personne l'écrit : un site, un port éventuel, et le protocole s'il est écrit
+/// (`https://ha.exemple.fr`, `nas.local:8123`). Même règle que `AdresseReglee` du SDK Rust (`vecteurs/adresses-reglage.json`).
+///
+/// Les SITES d'un manifeste (`hotes`, `abonnement.hote`) passent par `AdresseReglage`, qui refuse un protocole.
+public struct AdresseReglee: Equatable, Sendable {
+    /// Le protocole ÉCRIT ; `nil` si la personne n'en a pas mis.
+    public let ecrit: ProtocoleAdresse?
+    public let site: AdresseReglage
+
+    /// Ce qui est gardé dans l'exemplaire : le site, précédé du protocole s'il a été écrit.
+    public var ecriture: String { ecrit.map { "\($0.rawValue)://\(site.ecriture)" } ?? site.ecriture }
+
+    /// Le protocole écrit ; sans lui, `http` pour une adresse de la maison, `https` sinon.
+    public var protocole: ProtocoleAdresse { ecrit ?? (Self.deLaMaison(site.hote) ? .http : .https) }
+
+    /// Protocole et site : ce que rend `{reglage.cle.origine}`.
+    public var origine: String { "\(protocole.rawValue)://\(site.ecriture)" }
+
+    /// Seuls `http://` et `https://` sont acceptés devant le site, et rien après lui, sauf la barre finale qu'un navigateur
+    /// ajoute à une adresse copiée. Aucun blanc n'est rogné ici : `ReglagePlugin.valider` l'a fait.
+    public static func lire(_ brut: String) -> Result<AdresseReglee, AdresseReglage.Echec> {
+        let s = AdressePlugin.minusculesASCII(brut)
+        var ecrit: ProtocoleAdresse?
+        var reste = s
+        for p in [ProtocoleAdresse.https, .http] where s.hasPrefix(p.rawValue + "://") {
+            ecrit = p
+            reste = String(s.dropFirst(p.rawValue.count + 3))
+            break
+        }
+        // La barre finale n'est tolérée que derrière un protocole : « nas.local/ » reste refusé, comme avant.
+        if ecrit != nil, reste.hasSuffix("/") { reste = String(reste.dropLast()) }
+        // `AdresseReglage.normaliser` rogne les blancs : ici un blanc, même après le protocole, refuse.
+        guard reste == reste.trimmingCharacters(in: .whitespacesAndNewlines) else { return .failure(.siteInvalide) }
+        return AdresseReglage.normaliser(reste).map { AdresseReglee(ecrit: ecrit, site: $0) }
+    }
+
+    /// Un site qui ne sort pas de la maison : `localhost`, un nom en `.local` (mDNS), ou une adresse IPv4 privée (RFC 1918), de
+    /// boucle locale ou de lien local.
+    ///
+    /// Quatre nombres DÉCIMAUX exactement : `10.exemple.fr` est un nom public, `010.0.0.1` se lit autrement selon les systèmes
+    /// (octal) et `10.1` aussi. Dans le doute le site est public, donc en `https` : l'erreur se voit (rien ne répond), l'inverse
+    /// enverrait un jeton en clair.
+    static func deLaMaison(_ hote: String) -> Bool {
+        if hote == "localhost" || (hote.hasSuffix(".local") && hote.utf8.count > ".local".utf8.count) { return true }
+        let morceaux = hote.split(separator: ".", omittingEmptySubsequences: false)
+        guard morceaux.count == 4 else { return false }
+        var o: [UInt8] = []
+        for m in morceaux {
+            guard !m.isEmpty, m.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }), m == "0" || m.first != "0", let n = UInt8(m) else { return false }
+            o.append(n)
+        }
+        switch (o[0], o[1]) {
+        case (10, _), (127, _), (192, 168), (172, 16...31), (169, 254): return true
+        default: return false
+        }
+    }
+}
+
 /// Un site et un port éventuel, choisis par la personne pour UN exemplaire (`nas.local:8123`). Jamais un schéma, un
 /// chemin, un identifiant ni des crochets : un site est un nom ou un numéro, rien d'autre.
 public struct AdresseReglage: Equatable, Sendable {
@@ -283,12 +356,12 @@ public struct AdresseReglage: Equatable, Sendable {
         case vide, avecSchema, avecChemin, avecIdentifiant, portInvalide, siteInvalide
         public var phrase: String {
             switch self {
-            case .vide: "écris le site (nas.local) et, s'il y en a un, son port (nas.local:8123)."
-            case .avecSchema: "écris seulement le site et le port (nas.local:8123), sans « http:// »."
-            case .avecChemin: "écris seulement le site et le port : le chemin est celui du plugin."
-            case .avecIdentifiant: "pas d'identifiant ni de mot de passe dans une adresse."
-            case .portInvalide: "le port est un nombre de 1 à 65535."
-            case .siteInvalide: "ce site n'est pas valable (minuscules, chiffres, tirets et points ; ni IPv6 ni accent)."
+            case .vide: L("écris le site (nas.local) et, s'il y en a un, son port (nas.local:8123).")
+            case .avecSchema: L("devant le site, seuls « https:// » et « http:// » sont permis (https://ha.exemple.fr).")
+            case .avecChemin: L("écris seulement le site et le port : le chemin est celui du plugin.")
+            case .avecIdentifiant: L("pas d'identifiant ni de mot de passe dans une adresse.")
+            case .portInvalide: L("le port est un nombre de 1 à 65535.")
+            case .siteInvalide: L("ce site n'est pas valable (minuscules, chiffres, tirets et points ; ni IPv6 ni accent).")
             }
         }
     }

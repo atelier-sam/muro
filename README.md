@@ -3,11 +3,22 @@
 <p align="center">A dashboard for the small screen next to your Mac.<br>Your music and its lyrics, the weather, your next events.</p>
 <p align="center"><a href="https://github.com/atelier-sam/muro/releases/latest"><b>Download for Mac</b></a> &nbsp;·&nbsp; <a href="https://muro.atelier-sam.fr">Website</a> &nbsp;·&nbsp; <a href="docs/plugins.en.md">Write a plugin</a> &nbsp;·&nbsp; <a href="README.fr.md">Français</a></p>
 
-<a href="https://muro.atelier-sam.fr"><img src="docs/images/muro-en.webp" width="100%" alt="Muro on a small desktop screen: music with lyrics, then the day's weather and events, the home at night, and a service that stops answering."></a>
+<a href="https://muro.atelier-sam.fr"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-night-en.webp"><img src="docs/images/banner-day-en.webp" width="100%" alt="A dashboard for the small screen next to your Mac. A small beige computer on a desk, its screen showing the song playing and its lyrics."></picture></a>
 
-Muro is built with SwiftUI and laid out for a 5-inch, 1280 × 720 display viewed up close. It runs on your Mac: no account, no ads, no analytics.
+<p align="center">
+  <img src="docs/images/card-music-en.webp" width="49%" alt="Music that fills the screen: the artwork sets the colors, the lyrics follow the song.">
+  <img src="docs/images/card-day-en.webp" width="49%" alt="Your day at a glance: the rain on its way and your next events, read from Calendar.">
+  <img src="docs/images/card-outage-en.webp" width="49%" alt="A site goes down, you see it: it takes the large slot, with the error, until it's back.">
+  <img src="docs/images/card-home-en.webp" width="49%" alt="Your home, within reach: Home Assistant lights and plugs. For now you build the plugin yourself.">
+  <img src="docs/images/card-screens-en.webp" width="49%" alt="Any screen, filled: wide or tall, the wall takes the shape of the screen.">
+  <a href="docs/plugins.en.md"><img src="docs/images/card-plugins-en.webp" width="49%" alt="Your own card, a few lines: any program prints a small JSON answer, Muro draws it."></a>
+</p>
 
-This version downloads and works without paying. If it's useful to you, you can buy me a coffee from the website.
+Muro is built with SwiftUI. It was designed for a 5-inch, 1280 × 720 display viewed up close, and takes the shape of wider or taller screens. It runs on your Mac: no account, no ads, no analytics.
+
+This version downloads and works without paying. If it's useful to you, you can buy me a coffee.
+
+<p><a href="https://muro.atelier-sam.fr/#cafe"><img src="docs/images/coffee-en.webp" height="40" alt="Buy me a coffee"></a></p>
 
 ## What it shows
 
@@ -15,12 +26,8 @@ This version downloads and works without paying. If it's useful to you, you can 
 - **Events**: from the Calendar app, or from a private iCal address. Read only.
 - **Weather**: from [MET Norway](https://www.met.no/en), no account needed.
 - **Services**: HTTP and TCP checks from your Mac, with notifications on the Mac or through Telegram.
-- **Home**: devices exposed by a plugin, such as Home Assistant.
+- **Home**: devices exposed by a plugin. The Home Assistant one is not in the library yet: you build it from the [example](plugin-sdk/exemples/home-assistant).
 - **Your own plugins**: a script, a file, a web address, or a sandboxed WebAssembly module.
-
-| Music, full screen | Your day |
-|---|---|
-| ![Artwork, controls and synced lyrics](docs/images/music-en.webp) | ![Music, weather for the next hours and next events](docs/images/day-en.webp) |
 
 You arrange the cards directly on the wall. When something breaks, its card takes the large slot until it's fixed.
 

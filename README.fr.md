@@ -3,11 +3,22 @@
 <p align="center">Un tableau de bord pour le petit écran à côté de ton Mac.<br>La musique et ses paroles, la météo, tes rendez-vous.</p>
 <p align="center"><a href="https://github.com/atelier-sam/muro/releases/latest"><b>Télécharger pour Mac</b></a> &nbsp;·&nbsp; <a href="https://muro.atelier-sam.fr/fr/">Le site</a> &nbsp;·&nbsp; <a href="docs/plugins.md">Écrire un plugin</a> &nbsp;·&nbsp; <a href="README.md">English</a></p>
 
-<a href="https://muro.atelier-sam.fr/fr/"><img src="docs/images/muro-fr.webp" width="100%" alt="Muro sur un petit écran de bureau : la musique et ses paroles, la météo et les rendez-vous du jour, la maison le soir, puis un service qui ne répond plus."></a>
+<a href="https://muro.atelier-sam.fr/fr/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-night-fr.webp"><img src="docs/images/banner-day-fr.webp" width="100%" alt="Un tableau de bord pour le petit écran à côté de ton Mac. Un petit ordinateur beige sur un bureau, son écran montre la chanson en cours et ses paroles."></picture></a>
 
-Muro est écrit en SwiftUI et dessiné pour un écran de 5 pouces en 1280 × 720, regardé de près. Il tourne sur ton Mac : pas de compte, pas de publicité, pas de mesure d'audience.
+<p align="center">
+  <img src="docs/images/card-music-fr.webp" width="49%" alt="La musique prend tout l'écran : la pochette donne ses couleurs, les paroles suivent la chanson.">
+  <img src="docs/images/card-day-fr.webp" width="49%" alt="Ta journée en un coup d'œil : la pluie qui arrive et tes rendez-vous, lus dans Calendrier.">
+  <img src="docs/images/card-outage-fr.webp" width="49%" alt="Un site tombe, tu le vois : il prend la grande place, avec l'erreur, jusqu'à son retour.">
+  <img src="docs/images/card-home-fr.webp" width="49%" alt="La maison à portée de main : lampes et prises Home Assistant. Le plugin se construit encore soi-même.">
+  <img src="docs/images/card-screens-fr.webp" width="49%" alt="Tous les écrans, remplis : large ou en hauteur, le mur prend la forme de l'écran.">
+  <a href="docs/plugins.md"><img src="docs/images/card-plugins-fr.webp" width="49%" alt="Ta carte, en quelques lignes : n'importe quel programme répond un petit JSON, Muro le dessine."></a>
+</p>
 
-Cette version se télécharge et marche sans payer. Si elle te sert, tu peux m'offrir un café depuis le site.
+Muro est écrit en SwiftUI. Il a été dessiné pour un écran de 5 pouces en 1280 × 720, regardé de près, et prend la forme des écrans plus larges ou en hauteur. Il tourne sur ton Mac : pas de compte, pas de publicité, pas de mesure d'audience.
+
+Cette version se télécharge et marche sans payer. Si elle te sert, tu peux m'offrir un café.
+
+<p><a href="https://muro.atelier-sam.fr/fr/#cafe"><img src="docs/images/coffee-fr.webp" height="40" alt="Offrir un café"></a></p>
 
 ## Ce qu'il montre
 
@@ -15,12 +26,8 @@ Cette version se télécharge et marche sans payer. Si elle te sert, tu peux m'o
 - **Rendez-vous** : ceux de l'app Calendrier, ou d'une adresse iCal privée. Lecture seule.
 - **Météo** : par [MET Norway](https://www.met.no/en), sans compte.
 - **Services** : des vérifications HTTP et TCP depuis ton Mac, avec des notifications sur le Mac ou par Telegram.
-- **Maison** : les appareils qu'un plugin expose, Home Assistant par exemple.
+- **Maison** : les appareils qu'un plugin expose. Celui de Home Assistant n'est pas encore dans la bibliothèque : tu le construis à partir de l'[exemple](plugin-sdk/exemples/home-assistant).
 - **Tes plugins** : un script, un fichier, une adresse web ou un module WebAssembly isolé.
-
-| La musique, en plein écran | Ta journée |
-|---|---|
-| ![Pochette, commandes et paroles](docs/images/music-fr.webp) | ![Musique, météo des prochaines heures et rendez-vous](docs/images/day-fr.webp) |
 
 Tu ranges les cartes directement sur le mur. Quand quelque chose tombe en panne, sa carte prend la grande case jusqu'à ce que ce soit réglé.
 

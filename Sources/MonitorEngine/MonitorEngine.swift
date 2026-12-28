@@ -1,8 +1,8 @@
-// MonitorEngine — moteur de surveillance partagé (issu de la surveillance en barre des menus écrite en Swift).
+// MonitorEngine — moteur de surveillance.
 //
 // Librairie SwiftPM INTERNE, UI-free (Foundation + AppKit pour les services
 // système + Yams pour le YAML ; JAMAIS SwiftUI). Consommée par l'app
-// AtelierDashboard, qui porte les deux faces UI (fenêtre murale + MenuBarExtra).
+// AtelierDashboard, qui porte la fenêtre murale.
 //
 // Issu de la fusion watchdog + dashboard (chantier 2026-06-18) : un seul moteur
 // de mesure (checks, state machine, alerting Telegram, collecte du serveur)

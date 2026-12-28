@@ -223,7 +223,7 @@ final class AppuiLongMur {
     }
 }
 
-/// La demande d'arranger le mur venue d'ailleurs que le mur (le menu de l'app, le popover de la barre des menus ; demain la fin
+/// La demande d'arranger le mur venue d'ailleurs que le mur (le menu de l'app ; demain la fin
 /// de l'accueil). Le mur fermé est rouvert, et la demande l'attend : une notification postée avant qu'il n'écoute serait perdue.
 @MainActor
 enum DemandeArrangement {

@@ -78,47 +78,6 @@ struct StyleBoutonVente: ButtonStyle {
     }
 }
 
-/// Le menu de la barre : celui de l'app, ou celui de la fin d'essai.
-struct MenuSelonLicence<Menu: View>: View {
-    let licence: ModeleLicence?
-    let reglages: (CibleReglages) -> Void
-    @ViewBuilder let menu: () -> Menu
-
-    var body: some View {
-        if let licence, licence.murArrete { MenuFinEssai(licence: licence, reglages: reglages) } else { menu() }
-    }
-}
-
-/// Le menu de la barre quand l'essai est terminé : quatre gestes, rien d'autre.
-struct MenuFinEssai: View {
-    let licence: ModeleLicence
-    let reglages: (CibleReglages) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ligne(L("Acheter \(IdentiteProduit.courante.nomAffiche)"), "cart") { licence.acheter() }
-            ligne(L("J'ai déjà une clé"), "key") { reglages(CibleReglages(.licence)) }
-            Divider().padding(.vertical, 4)
-            ligne(L("Réglages"), "gearshape") { reglages(.general) }
-            ligne(L("Quitter"), "power") { NSApplication.shared.terminate(nil) }
-        }
-        .padding(8)
-        .frame(width: 240)
-        .background(.regularMaterial)
-    }
-
-    private func ligne(_ titre: String, _ symbole: String, _ geste: @escaping () -> Void) -> some View {
-        Button(action: geste) {
-            // Une largeur d'icône commune : les quatre libellés partent du même bord.
-            HStack(spacing: 8) { Image(systemName: symbole).frame(width: 18); Text(verbatim: titre) }.font(.system(size: 13))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// « Essai : 3 jours », dans l'en-tête du mur. Toucher ouvre la page Licence.
 struct PastilleEssai: View {
     let p: Palette

@@ -314,7 +314,7 @@ public enum RegistreVersionsNatives {
           "source": "natif",
           "portee": "public",
           "d_office": true,
-          "version": "1.6.6",
+          "version": "1.6.7",
           "declare": [
             "Sources/AtelierDashboard/UI/Widgets/CarteServices.swift",
             "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift",
@@ -323,13 +323,13 @@ public enum RegistreVersionsNatives {
             "Sources/AtelierDashboard/Model/Preferences/ModeleVisibiliteServices.swift",
             "Sources/MonitorEngine/Models/AlertesRegroupees.swift"
           ],
-          "empreinte": "727b410e58b7f7c222d0bf5fd14ac5615d5c258dbbc38824b2f885a2d1859f40",
+          "empreinte": "0cea30d30b4fb1c770d0d26dd84e08d4132381a4aef195ee0e778457a8465bc4",
           "fichiers": {
             "Sources/AtelierDashboard/Data/ServiceActions.swift": "825a0ac2e5c5675de02b62a3675971270ce9d3372ea5dc8f5dd0e1e66ade0037",
             "Sources/AtelierDashboard/Data/ServicesFileClient.swift": "46cde4d335ff68f6d5c661c395fe58c51ba27470ae5388ba4f3f38b640e475b0",
             "Sources/AtelierDashboard/Model/Preferences/ModeleVisibiliteServices.swift": "0ac0495342a3ff2c490203c2b16b7a9bbec1b85cd4d186ea2656b21d7ec90ee0",
             "Sources/AtelierDashboard/UI/Widgets/CarteServices.swift": "cd4cbaaf04e6b4a8b86bcfc3ba5db069c6e31431d03a56b3f76c31576225a042",
-            "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift": "356923ef26c4c4462823202b8764c8c30277bcb4c5935abdf64ad2e4f5417532",
+            "Sources/AtelierDashboard/UI/Widgets/ModuleServices.swift": "6879bd534d2da929e51d2dff951ba943881981bb4c6e0e6a2de2dfdd4fb48c65",
             "Sources/MonitorEngine/Models/AlertesRegroupees.swift": "55ffe975e537e4e50ad4b20046ef5b3fe662a9bb45ddfe0e509ad8fcdc726ed2"
           }
         },

@@ -12,7 +12,7 @@ extension SousPageReglages {
 }
 
 extension CibleReglages {
-    /// Le bouton Services du popover (lien direct d'avant la refonte) : les services que ce Mac surveille, dans la fiche de
+    /// Les services que ce Mac surveille, dans la fiche de
     /// leur unité.
     static let services = CibleReglages.page(SousPageReglages.services)
 }

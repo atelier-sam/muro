@@ -20,8 +20,8 @@
 // et `ExtensionsDuProduitTests` (épreuves du cœur) rougit.
 //
 // Alternatives écartées :
-//  - un appel `RegistreMoteur.inscrire(…)` dans `main` : toutes les épreuves du cœur (captures du mur, des Réglages, de la
-//    barre des menus) devraient le refaire, et un oubli changerait ce qu'elles montrent sans le dire ;
+//  - un appel `RegistreMoteur.inscrire(…)` dans `main` : toutes les épreuves du cœur (captures du mur, des Réglages)
+//    devraient le refaire, et un oubli changerait ce qu’elles montrent sans le dire.
 //  - la conformité déclarée par le module lui-même : deux modules qui étendraient le moteur se disputeraient la même
 //    conformité ; c'est le produit qui choisit ses modules, comme pour les unités.
 

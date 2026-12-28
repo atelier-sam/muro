@@ -55,8 +55,7 @@ private final class FauxSupport: @unchecked Sendable {
     func stop() { journal.append("stop") }
 
     static func surveillance(_ licence: ModeleLicence?, _ moteur: FauxMoteur) -> Surveillance {
-        let rien = FileManager.default.temporaryDirectory.appending(path: "absent-\(UUID().uuidString)")
-        return Surveillance(licence: licence, engine: moteur, statusStore: StateStore(stateURL: rien, metaURL: rien))
+        return Surveillance(licence: licence, engine: moteur)
     }
 }
 
@@ -504,7 +503,6 @@ final class LicenceSigneeTests: XCTestCase {
         let s = try FauxService()
         s.repondre("activer", 200, #"{"licence":"\#(VenteDEssai.licence())"}"#)
         let m = modele(s.adresse), moteur = FauxMoteur(), surveillance = FauxMoteur.surveillance(m, moteur)
-        defer { surveillance.statusStore.stop() }
         let tache = surveillance.suivreLaLicence(canaux: [])
         defer { tache?.cancel() }
         await attendre("l'essai se compte sans fenêtre") { m.etat == .essai(restants: 13) }
@@ -524,7 +522,6 @@ final class LicenceSigneeTests: XCTestCase {
         let lent = SupportVente(lire: { invite.wait(); return .texte(texte) }, ecrire: { _ in })
         let m = ModeleLicence(vente: VenteDEssai.vente(), supports: [lent], horloge: { self.maintenant }, materiel: VenteDEssai.materiel)
         let moteur = FauxMoteur(), surveillance = FauxMoteur.surveillance(m, moteur)
-        defer { surveillance.statusStore.stop() }
         let tache = surveillance.suivreLaLicence(canaux: [])
         defer { tache?.cancel() }
         await attendre("démarré pendant l'invite") { moteur.tourne }
@@ -858,8 +855,8 @@ final class LicenceSigneeTests: XCTestCase {
         }
     }
 
-    /// Le câblage, avec un modèle injecté : la fin de l'essai retire le mur et réduit le menu, l'achat les rend.
-    func testLeMurEtLeMenuSuiventLeModele() throws {
+    /// Le câblage, avec un modèle injecté : la fin de l'essai retire le mur, l'achat le rend.
+    func testLeMurSuitLeModele() throws {
         let page = AffichageMur.Page(placements: [], grille: .mur), vente = VenteDEssai.vente()
         func bleu(_ vue: some View, _ taille: CGSize) throws -> Bool {
             let png = try XCTUnwrap(CaptureBanc.dessiner(AnyView(vue.environment(\.colorScheme, .light)), taille: taille, sombre: false))
@@ -872,8 +869,6 @@ final class LicenceSigneeTests: XCTestCase {
             let nom = "\(String(describing: licence?.etat))"
             XCTAssertEqual(try bleu(MurSelonLicence(p: .day, licence: licence, page: { page }) { Color.blue }, CGSize(width: 960, height: 540)),
                            ouvert, "mur, \(nom)")
-            XCTAssertEqual(try bleu(MenuSelonLicence(licence: licence, reglages: { _ in }) { Color.blue }, CGSize(width: 240, height: 150)),
-                           ouvert, "menu, \(nom)")
         }
     }
 
@@ -893,7 +888,6 @@ final class LicenceSigneeTests: XCTestCase {
     func testLAppBrancheSonModelePartout() throws {
         let sources = Dictionary(uniqueKeysWithValues: try SourceNettoyee.sources().map { ($0.relatif, SourceNettoyee.nettoyer($0.contenu)) })
         for (fichier, appel) in [("UI/RootView.swift", "MurSelonLicence(p: p, licence: .partage,"),
-                                 ("AtelierDashboardApp.swift", "MenuSelonLicence(licence: .partage,"),
                                  ("AtelierDashboardApp.swift", "Surveillance(licence: .partage,"),
                                  ("AtelierDashboardApp.swift", "Surveillance.partage.suivreLaLicence("),
                                  ("AtelierDashboardApp.swift", "let phrase = phraseDePause"),

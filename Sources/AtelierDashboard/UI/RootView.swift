@@ -260,7 +260,7 @@ struct RootView: View {
 
     // Plus de boutons Plein écran / Réglages en surimpression au coin haut-droit (revue 25ff250, MED 2) :
     // ils couvraient le bouton du gestionnaire de secrets, au bout de l'en-tête des trois pages, et captaient ses clics.
-    // Chaque geste a sa porte ailleurs : Réglages au popover de la barre des menus et ⌘, ; plein écran
+    // Chaque geste a sa porte ailleurs : Réglages par ⌘, ou clic sur le Dock ; plein écran
     // par ⌃⌘F, et hors de la dalle par le bouton vert (WindowConfigurator les remontre).
 
     private func scenes(_ plan: PlanCanevas) -> some View {

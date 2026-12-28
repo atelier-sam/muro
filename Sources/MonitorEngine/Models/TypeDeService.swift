@@ -21,7 +21,7 @@
 import Foundation
 
 /// L'identifiant d'un type de sonde (`type:` de `services.yaml`, `type` de services.json). Le même pour le moteur
-/// (`ServiceConfig.ServiceType`) et la barre des menus (`ServiceMeta.ServiceType`).
+/// (`ServiceConfig.ServiceType`) et les métadonnées des services (`ServiceMeta.ServiceType`).
 public struct TypeDeService: RawRepresentable, Hashable, Sendable, Decodable, CustomStringConvertible {
     public let rawValue: String
 
@@ -42,10 +42,10 @@ public struct TypeDeService: RawRepresentable, Hashable, Sendable, Decodable, Cu
     /// Les types que le cœur sait sonder lui-même. Un module ne peut pas les réinscrire (`RegistreMoteur`).
     static let duCoeur: Set<TypeDeService> = [.http, .tcp, .json]
 
-    /// Libellé court de la barre des menus (« HTTP », « Docker »). Un type inconnu se montre tel qu'il est écrit.
+    /// Libellé court (« HTTP », « Docker »). Un type inconnu se montre tel qu'il est écrit.
     public var label: String { libelle(RegistreMoteur.produit) }
 
-    /// Symbole SF de la barre des menus.
+    /// Symbole SF.
     public var sfSymbol: String { symbole(RegistreMoteur.produit) }
 
     func libelle(_ registre: RegistreMoteur) -> String {
@@ -87,7 +87,7 @@ public struct TypeDeService: RawRepresentable, Hashable, Sendable, Decodable, Cu
 /// l'ancienne énumération, rangé avec la sonde au lieu d'être réparti dans six `switch`.
 public struct TypeDeSonde: Sendable {
     public let type: TypeDeService
-    /// Barre des menus : libellé court et symbole SF.
+    /// Libellé court et symbole SF.
     public let libelle: String
     public let symbole: String
     /// Ce que la ligne d'un service montre comme cible (« container «nginx» »).
@@ -96,14 +96,12 @@ public struct TypeDeSonde: Sendable {
     public let utiliseUneSessionReseau: Bool
     /// La cause commune de ce type, quand elle ne se lit pas sur son hôte (l'accès distant Plex se lit chez plex.tv).
     public let causeCommune: String?
-    /// La barre des menus montre les statistiques du conteneur (`ActionsConteneur.statistiques`) à l'ouverture du détail.
-    public let montreLesStatsDuConteneur: Bool
     /// Le check. Une entrée incomplète rend `config error` AVANT toute E/S, comme les sondes du cœur.
     public let verifier: @Sendable (ServiceConfig) async -> CheckResult
 
     public init(type: TypeDeService, libelle: String, symbole: String,
                  cible: @escaping @Sendable (ServiceMeta) -> String,
-                 utiliseUneSessionReseau: Bool, causeCommune: String? = nil, montreLesStatsDuConteneur: Bool = false,
+                 utiliseUneSessionReseau: Bool, causeCommune: String? = nil,
                  verifier: @escaping @Sendable (ServiceConfig) async -> CheckResult) {
         self.type = type
         self.libelle = libelle
@@ -111,7 +109,6 @@ public struct TypeDeSonde: Sendable {
         self.cible = cible
         self.utiliseUneSessionReseau = utiliseUneSessionReseau
         self.causeCommune = causeCommune
-        self.montreLesStatsDuConteneur = montreLesStatsDuConteneur
         self.verifier = verifier
     }
 }

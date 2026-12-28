@@ -9,7 +9,7 @@
 // `RaccourciGlobal`) ; un second pour la même action se disputerait la touche. Le mur a son bouton.
 //
 // Un échec d'enregistrement (combinaison déjà prise par une autre app) ne se tait JAMAIS : phrase
-// dans le journal, en bandeau de la page Agents et dans un toast — sinon la personne presserait un raccourci
+// dans le journal et en bandeau de la page Agents — sinon la personne presserait un raccourci
 // qui ne répond pas, sans savoir pourquoi.
 
 import AppKit
@@ -84,7 +84,7 @@ enum RaccourciGlobalDuMur {
     }
 }
 
-// MARK: - Amener le mur devant, sur une page (⌥⌘P « chercher un projet », bouton « Projets » de la barre des menus)
+// MARK: - Amener le mur devant, sur une page (⌥⌘P « chercher un projet »)
 
 /// Amène le mur devant et sur `page`, par une notification que le carrousel écoute pour changer de page. Ce que l'unité
 /// prépare (le clavier dans son champ) est posé par elle AVANT, dans son modèle : le mur neuf le consomme en apparaissant
@@ -98,7 +98,7 @@ public enum AmenerLeMur {
             if mur.isMiniaturized { mur.deminiaturize(nil) }
             Fenetres.montrer(mur)
         } else if let rouvrir = FenetreMurale.rouvrir {
-            // Fenêtre fermée (⌘W, l'app vit par la barre des menus) : avant la fenêtre Projets, ⌥⌘P
+            // Fenêtre fermée (⌘W, l'app continue dans le Dock) : avant la fenêtre Projets, ⌥⌘P
             // montrait toujours quelque chose ; le mur se rouvre donc (revue 25ff250, MED 1).
             rouvrir()
         } else {
@@ -118,24 +118,13 @@ extension Notification.Name {
 }
 
 /// La fenêtre du mur, retenue par `WindowConfigurator` (la seule fenêtre qu'il configure) : jamais
-/// `NSApp.windows.first`, qui peut être le popover de la barre des menus ou une fenêtre de réglages.
+/// `NSApp.windows.first`, qui peut être une fenêtre de réglages.
 @MainActor
 enum FenetreMurale {
     static weak var fenetre: NSWindow?
     /// Identifiant de la scène du mur (`WindowGroup`), pour la rouvrir par `openWindow(id:)`.
     static let idScene = "mur"
-    /// Rouvre le mur fermé. Posé par une vue TOUJOURS vivante (l'étiquette de la barre des menus) : une
-    /// action prise dans la fenêtre du mur mourrait avec elle.
+    /// Rouvre le mur fermé. Posé par le menu de l'application (`CommandesDuMur`), toujours vivant : une action prise dans
+    /// la fenêtre du mur mourrait avec elle.
     static var rouvrir: (@MainActor () -> Void)?
-}
-
-/// Pose `FenetreMurale.rouvrir` depuis la vue qui le porte (l'étiquette de la barre des menus).
-struct PoseRouvrirMur: ViewModifier {
-    @Environment(\.openWindow) private var openWindow
-    func body(content: Content) -> some View {
-        content.onAppear {
-            let ouvrir = openWindow
-            FenetreMurale.rouvrir = { ouvrir(id: FenetreMurale.idScene) }
-        }
-    }
 }

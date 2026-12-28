@@ -517,7 +517,7 @@ private struct MouvementSysteme: ViewModifier {
 
 extension View {
 
-    /// À poser sur CHAQUE racine d'une scène (fenêtre du mur, popover, fenêtre de Réglages) : sans elle, les
+    /// À poser sur CHAQUE racine d'une scène (fenêtre du mur, fenêtre de Réglages) : sans elle, les
     /// modificateurs de ce fichier ne voient jamais « Réduire les animations ».
     func mouvementSysteme() -> some View { modifier(MouvementSysteme()) }
 

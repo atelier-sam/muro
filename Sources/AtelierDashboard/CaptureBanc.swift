@@ -339,8 +339,6 @@ enum CaptureBanc {
                                   page: murNeuf(journee, rangement: true).affichage(plan).premiere, aUneCle: {})
         planches.append(("vente-fin-retiree", AnyView(poser(retiree, taille: taille, sombre: sombre)), taille))
         guard taille == tailleMur else { return planches }
-        planches.append(("vente-menu", AnyView(MenuFinEssai(licence: .fige(.termine, vente: vente), reglages: { _ in })
-            .environment(\.colorScheme, sombre ? .dark : .light)), CGSize(width: 240, height: 150)))
         let jour = { (j: Double) in Date(timeIntervalSince1970: 1_798_030_000 - j * 86_400) }
         let macs = [MacActif(nom: L("MacBook du salon"), le: jour(290)), MacActif(nom: "Mac mini", le: jour(250)),
                     MacActif(nom: L("iMac bureau"), le: jour(230))]

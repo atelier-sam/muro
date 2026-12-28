@@ -795,7 +795,7 @@ final class AppModel {
     /// La règle qui permet de lire le lecteur (R5, re-revue Codex #72) : posée par la fenêtre du mur
     /// (`PlanAccueil.lireLeLecteur`, mur composé ET musique sur le mur). Fermée, AUCUNE lecture (ni Apple Events vers Spotify,
     /// ni adaptateur), et ce qui jouait est dit arrêté : l'Ambient ne vit pas d'une lecture d'avant. Ouverte par défaut (les
-    /// épreuves, la barre des menus seule).
+    /// épreuves).
     @ObservationIgnored var lecteurPermis: @MainActor () -> Bool = { true }
 
     func refreshNowPlaying() async {

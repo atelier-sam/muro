@@ -1,8 +1,8 @@
 // ToastCenter.swift
 //
-// Centre de notifications éphémères dans le popover. @Observable +
-// @MainActor : toutes les vues qui ont besoin de show() le lisent via
-// environment ou injection.
+// Centre de notifications éphémères (la page Agents et ses cartes en
+// affichent ; le canal de l'app, lui, ne va qu'au journal). @Observable +
+// @MainActor : les vues qui ont besoin de show() le reçoivent par injection.
 //
 // Auto-dismiss après 2.5s. Stack non géré : un nouveau show() écrase le
 // précédent (cas typique : restart enchaîné, on veut voir le dernier).

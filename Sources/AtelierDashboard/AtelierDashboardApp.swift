@@ -13,16 +13,14 @@ extension EngineRuntime: MoteurDeSurveillance {}
 /// Le moteur de surveillance et ce qui le commande : UN par processus. Il tourne DANS l'app (plus de watchdog séparé), et sa
 /// boucle ne dépend d'aucune fenêtre : les alertes partent même mur fermé ou écran éteint.
 @MainActor final class Surveillance {
-    static let partage = Surveillance(licence: .partage, engine: EngineRuntime(), statusStore: StateStore())
+    static let partage = Surveillance(licence: .partage, engine: EngineRuntime())
 
-    /// Vue de l'état pour la barre des menus (relit le fichier que le moteur écrit) : la pastille ●N/M et le popover suivent seuls.
-    let statusStore: StateStore
     private let engine: any MoteurDeSurveillance
     /// `nil` : le produit ne se vend pas, rien n'arrête jamais le moteur.
     private let licence: ModeleLicence?
 
-    init(licence: ModeleLicence?, engine: any MoteurDeSurveillance, statusStore: StateStore) {
-        self.licence = licence; self.engine = engine; self.statusStore = statusStore
+    init(licence: ModeleLicence?, engine: any MoteurDeSurveillance) {
+        self.licence = licence; self.engine = engine
     }
 
     /// Le SEUL endroit qui démarre ou arrête le moteur. Il lit l'état du moment : l'ordre des appels ne compte pas, et le
@@ -31,7 +29,6 @@ extension EngineRuntime: MoteurDeSurveillance {}
         guard !ModeBanc.actif else { return }
         guard licence?.murArrete != true else { engine.stop(); return }
         await engine.start()     // l'app fait elle-même la surveillance
-        statusStore.start()      // alimente la pastille et le popover
     }
 
     /// Un produit vendu seulement, une fois au lancement : compter l'essai, et tenir le moteur à ce que dit la licence, mur ouvert
@@ -45,14 +42,15 @@ extension EngineRuntime: MoteurDeSurveillance {}
     }
 }
 
-/// L'application (le mur, la barre des menus, les Réglages). Depuis P2a elle vit dans la BIBLIOTHÈQUE : le point d'entrée
+/// L'application (le mur et les Réglages ; rien dans la barre des menus, retiré le 28/12). Depuis P2a elle vit dans la BIBLIOTHÈQUE : le point d'entrée
 /// `@main` est celui de l'exécutable (`Sources/AtelierDashboardApp/Lancement.swift`), qui lie ses unités puis la lance.
 /// `package` : seuls le type, `init()` et `body` (les témoins de `App`) sont vus de l'exécutable.
 public struct AtelierDashboardApp: App {
     /// Le clic sur l'icône du Dock (`ClicDock`) : ouvre les Réglages quand le mur est là, rouvre le mur sinon.
     @NSApplicationDelegateAdaptor(DelegueApp.self) private var delegue
     @State private var settings: SettingsStore
-    /// Toasts du popover (restart conteneur, copie cible, etc.).
+    /// Le canal des tâches de fond des unités et du raccourci global. Aucune vue ne l'affiche : ses avertissements vont au
+    /// journal (`ToastCenter.journal`).
     @State private var toaster = ToastCenter()
     // Les démons des unités (la synchronisation des cookies…) sont l'état de LEUR unité, démarrés par leurs tâches de
     // fond (`RegistreUnites.lancerTachesDeFond`, P1c) : l'app ne les nomme plus.
@@ -98,7 +96,7 @@ public struct AtelierDashboardApp: App {
     }
 
     /// Le raccourci global que déclare une unité (⌥⌘P → « chercher un projet » sur le mur). Un échec ne se tait pas :
-    /// journal (dans `RaccourciGlobalDuMur`), ce que l'unité en fait (le bandeau de sa page), toast du popover.
+    /// journal (dans `RaccourciGlobalDuMur`) et ce que l'unité en fait (le bandeau de sa page).
     /// (Le nom reste celui que `GardeBancTests` lit.)
     private func enregistrerRaccourciProjets() {
         guard case .failure(let erreur) = RaccourciGlobalDuMur.enregistrer() else { return }
@@ -110,8 +108,7 @@ public struct AtelierDashboardApp: App {
         WindowGroup(IdentiteProduit.courante.nomAffiche, id: FenetreMurale.idScene) {
             RootView().environment(settings)
                 .mouvementSysteme()      // « Réduire les animations » du système, pour tout l'arbre du mur
-                // La porte des Réglages posée AUSSI par le mur : posée seulement par l'étiquette de la barre des menus, elle
-                // restait vide quand macOS masque l'étiquette (barre pleine) ; le clic du Dock et l'engrenage ne faisaient rien.
+                // La porte des Réglages (clic du Dock, engrenage, liens) : des fermetures statiques, qui survivent au mur fermé.
                 .modifier(PoseClicDock(settings: settings))
                 // Les tâches de fond de l'app DU MUR. Un banc (`ModeBanc`, `--banc-sans-moteur`) n'en lance AUCUNE : ni
                 // surveillance (alertes en double), ni cookies, ni drapeau d'ouverture du gestionnaire de secrets, ni raccourci global, ni relance.
@@ -126,38 +123,39 @@ public struct AtelierDashboardApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 960, height: 540) // écran Wokyis 960×540 (HiDPI) ; responsive
-        .commands {
-            // ⌘, : la fenêtre de Réglages UNIQUE (même fenêtre que le bouton du popover).
-            CommandGroup(replacing: .appSettings) {
-                Button(L("Réglages…")) {
-                    FenetreReglages.show(cible: .general, settings: settings)
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
-            // #72 : arranger le mur directement sur lui (aussi par un appui long sur une carte, et dans le popover).
-            CommandGroup(after: .appSettings) {
-                Button(L("Arranger le mur")) { DemandeArrangement.demander() }
-                Button(L("Partager mon mur…")) { FenetrePartage.ouvrir() }
-                // #72 A6 : l'accueil, revu à volonté (le mur reste composé : rien ne se rouvre seul au lancement suivant).
-                Button(L("Revoir l'accueil")) { FenetreAccueil.montrer(settings: settings) }
-                if let service = MisesAJour.service {
-                    Button(L("Rechercher les mises à jour…")) { service.chercher() }.disabled(!service.disponible)
-                }
-            }
-        }
+        .commands { CommandesDuMur(settings: settings) }
+    }
+}
 
-        // Barre des menus : pastille ●N/M (label) + popover COMPLET du watchdog
-        // (liste services, détail, restart/logs/stats conteneur, unités).
-        MenuBarExtra {
-            MenuSelonLicence(licence: .partage, reglages: { FenetreReglages.show(cible: $0, settings: settings) }) {
-                ContentView(store: Surveillance.partage.statusStore, toaster: toaster, settings: settings)
+/// Le menu de l'application. Il vit autant qu'elle, mur fermé compris : c'est donc ici que se prend l'action qui rouvre le
+/// mur (`FenetreMurale.rouvrir`, servie par le clic du Dock).
+private struct CommandesDuMur: Commands {
+    let settings: SettingsStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        let _ = poserLaReouverture()
+        // ⌘, : la fenêtre de Réglages UNIQUE.
+        CommandGroup(replacing: .appSettings) {
+            Button(L("Réglages…")) {
+                FenetreReglages.show(cible: .general, settings: settings)
             }
-            .mouvementSysteme()
-        } label: {
-            MenuBarStatusLabel(store: Surveillance.partage.statusStore)
-                .modifier(PoseRouvrirMur())
-                .modifier(PoseClicDock(settings: settings))
+            .keyboardShortcut(",", modifiers: .command)
         }
-        .menuBarExtraStyle(.window)
+        // #72 : arranger le mur directement sur lui (aussi par un appui long sur une carte).
+        CommandGroup(after: .appSettings) {
+            Button(L("Arranger le mur")) { DemandeArrangement.demander() }
+            Button(L("Partager mon mur…")) { FenetrePartage.ouvrir() }
+            // #72 A6 : l'accueil, revu à volonté (le mur reste composé : rien ne se rouvre seul au lancement suivant).
+            Button(L("Revoir l'accueil")) { FenetreAccueil.montrer(settings: settings) }
+            if let service = MisesAJour.service {
+                Button(L("Rechercher les mises à jour…")) { service.chercher() }.disabled(!service.disponible)
+            }
+        }
+    }
+
+    private func poserLaReouverture() {
+        let ouvrir = openWindow
+        FenetreMurale.rouvrir = { ouvrir(id: FenetreMurale.idScene) }
     }
 }

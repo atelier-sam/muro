@@ -7,8 +7,8 @@ import MonitorEngine
 // POURQUOI (30/11/2026 : « Quand je clique sur l'application, le Mac ne le reconnaît pas ») : la seule fenêtre de
 // l'app est le mur, sur le petit écran Wokyis. Un clic sur l'icône du Dock activait l'app SANS RIEN montrer sur l'écran
 // où la personne regarde, et le comportement par défaut de SwiftUI n'ouvre une fenêtre que s'il n'y en a aucune de visible. Les
-// Réglages n'avaient que deux portes, la pastille « ● N/M » de la barre des menus (que la personne ne reconnaissait pas comme
-// l'icône de l'app) et ⌘, (app déjà au premier plan). Le clic du Dock devient une troisième porte, la plus évidente.
+// Réglages n'avaient alors que la pastille de la barre des menus (retirée le 28/12) et ⌘, (app déjà au premier plan). Le
+// clic du Dock est la porte la plus évidente.
 
 /// Ce que fait un clic sur l'icône du Dock. Décision PURE (testée par `ClicDockTests`) ; `DelegueApp` l'exécute.
 enum ClicDock {
@@ -30,8 +30,8 @@ enum ClicDock {
         return .rouvrirMur
     }
 
-    /// Ouvre les Réglages. Posé par une vue TOUJOURS vivante (l'étiquette de la barre des menus, comme
-    /// `FenetreMurale.rouvrir`) : le délégué de l'app n'a accès ni à `SettingsStore` ni au démon d'une unité.
+    /// Ouvre les Réglages. Posé par le mur à son apparition (`PoseClicDock`), et gardé après sa fermeture : le délégué de
+    /// l'app n'a accès ni à `SettingsStore` ni au démon d'une unité.
     @MainActor static var ouvrirReglages: (@MainActor () -> Void)?
     /// Ouvre les Réglages à une page et une fiche (« Reconnecter » d'une tuile dont le connecteur est retiré). Posé au même
     /// endroit, pour la même raison.
@@ -69,6 +69,10 @@ final class DelegueApp: NSObject, NSApplicationDelegate {
         ClicDock.ouvrirQuandPret(cible)
     }
 
+    /// Mur fermé, l'app continue : la surveillance et ses alertes ne dépendent d'aucune fenêtre.
+    @MainActor
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     @MainActor
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let mur = FenetreMurale.fenetre
@@ -83,7 +87,7 @@ final class DelegueApp: NSObject, NSApplicationDelegate {
             if let mur { Fenetres.montrer(mur) }
             return false
         case .ouvrirReglages:
-            // Rien pour les ouvrir (étiquette pas encore apparue) : AppKit garde la main, jamais un clic muet de notre fait.
+            // Rien pour les ouvrir (mur pas encore apparu) : AppKit garde la main, jamais un clic muet de notre fait.
             guard let ouvrir = ClicDock.ouvrirReglages else { return true }
             ouvrir()
             return false
@@ -95,7 +99,7 @@ final class DelegueApp: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Pose `ClicDock.ouvrirReglages` depuis l'étiquette de la barre des menus (toujours vivante), comme `PoseRouvrirMur`.
+/// Pose `ClicDock.ouvrirReglages` depuis le mur.
 struct PoseClicDock: ViewModifier {
     let settings: SettingsStore
     func body(content: Content) -> some View {

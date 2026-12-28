@@ -40,7 +40,7 @@ public struct ConnexionRetireeVue: View {
         .fixedSize()
     }
 
-    /// Ouvre Réglages › Connexions sur la fiche du connecteur. Rien pour les ouvrir (barre des menus pas encore apparue) :
+    /// Ouvre Réglages › Connexions sur la fiche du connecteur. Rien pour les ouvrir (mur pas encore apparu) :
     /// le geste ne fait rien plutôt que d'ouvrir autre chose.
     @MainActor static func reconnecter(_ id: IdConnecteur) {
         ClicDock.ouvrirReglagesA?(CibleReglages(.connexions, fiche: ReglagesConnexionsVue.idFiche(id)))

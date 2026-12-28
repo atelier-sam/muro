@@ -9,8 +9,8 @@ import MonitorEngine
 // Python hors du dépôt (pyyaml requis) qui réécrivait tout le fichier ; il passe maintenant par
 // `DepotVisibiliteServices` (édition ligne à ligne, vérifiée, sauvegardée).
 //
-// Refonte (PLAN §1.10) : une carte de lignes avec l'interrupteur à droite, les trois boutons du popover en puces. La logique
-// (`ModeleVisibiliteServices`) n'a pas bougé.
+// Refonte (PLAN §1.10) : une carte de lignes avec l'interrupteur à droite. La logique (`ModeleVisibiliteServices`) n'a pas
+// bougé.
 
 struct ReglagesServicesVue: View {
     @State private var modele: ModeleVisibiliteServices
@@ -18,7 +18,6 @@ struct ReglagesServicesVue: View {
     @State private var filtre: ModeleVisibiliteServices.Filtre = .tous
     @State private var seulementSurveilles = false
     @Environment(\.jetonsReglages) private var j
-    private let boutons = ButtonVisibilityStore.shared
 
     /// La sauvegarde à côté de la copie que lit le PRODUIT (P4) : dans le produit privé, `cache/` sous le dossier d'état du moteur, dans le
     /// produit public son dossier d'état. Celle du produit et non celle du dépôt de la vue : une capture qui injecte un
@@ -106,10 +105,6 @@ struct ReglagesServicesVue: View {
             NomSousReglage(nom: l.nom, sous: detail(l))
         } droite: {
             HStack(spacing: 6) {
-                // Boutons du popover (Ouvrir / Journal / Relancer) : seulement ceux qui ont un sens pour ce service.
-                boutonDuPopover(l, .open, L("Ouvrir"), L("Ouvrir sa page web"), actif: l.url != nil)
-                boutonDuPopover(l, .logs, L("Journal"), L("Journal du conteneur"), actif: l.container != nil)
-                boutonDuPopover(l, .restart, L("Relancer"), L("Relancer le conteneur"), actif: l.container != nil)
                 if modele.enCours.contains(l.id) {
                     ProgressView().controlSize(.small).frame(width: 38)
                 } else {
@@ -123,21 +118,6 @@ struct ReglagesServicesVue: View {
             }
         }
         .reglage("services.surveille")
-    }
-
-    private func boutonDuPopover(_ l: VisibiliteServices.Ligne, _ genre: ButtonKind, _ titre: String,
-                                 _ aide: String, actif: Bool) -> some View {
-        let _ = boutons.version   // se redessine quand un bouton change
-        let allume = boutons.isVisible(genre, for: l.id)
-        // Sans objet pour ce service (pas d'adresse, pas de conteneur) : la puce garde sa place, pour que les colonnes restent
-        // alignées de ligne en ligne, mais ne se montre pas. Trois puces barrées par ligne (capture du 23/11) faisaient une page
-        // de ratures.
-        return PuceReglage(titre: titre, choisie: allume && actif) { boutons.setVisible(genre, for: l.id, !allume) }
-            .disabled(!actif)
-            .opacity(actif ? 1 : 0)
-            .accessibilityHidden(!actif)
-            .help(!actif ? "" : allume ? L("Masquer « \(aide) » sur la ligne du popover") : L("Afficher « \(aide) » sur la ligne du popover"))
-            .reglage("services.boutonPopover")
     }
 
     private func detail(_ l: VisibiliteServices.Ligne) -> String? {

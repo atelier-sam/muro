@@ -67,8 +67,8 @@ final class SuiviGeste {
     /// Reçoit un événement : il compte s'il est dans la fenêtre du mur et si c'est un vrai geste.
     func recevoir(_ e: NSEvent) { recevoir(dans: e.window, brut: Self.brut(e)) }
 
-    /// Le tri, sans événement système : `fenetreDeLEvenement` est celle où l'événement est arrivé (le popover de la barre
-    /// des menus, une fenêtre de Réglages ne comptent pas), `brut` ce qu'il était (nil : pas un geste).
+    /// Le tri, sans événement système : `fenetreDeLEvenement` est celle où l'événement est arrivé (un popover,
+    /// une fenêtre de Réglages ne comptent pas), `brut` ce qu'il était (nil : pas un geste).
     func recevoir(dans fenetreDeLEvenement: NSWindow?, brut: GesteBrut?) {
         guard let mur = fenetre(), fenetreDeLEvenement === mur, let brut, brut.estUnGeste else { return }
         noter()

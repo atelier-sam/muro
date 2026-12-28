@@ -51,12 +51,8 @@ public protocol UniteDashboard: Sendable {
     func rangeeDepuisTuilesV1(_ tuiles: [[Raccourci]]) -> [Raccourci]?
     /// Le raccourci clavier GLOBAL qu'elle demande (un seul par Dashboard aujourd'hui, cf `RaccourciGlobalDuMur`).
     var raccourciGlobal: RaccourciGlobalUnite? { get }
-    /// Ce qu'elle ajoute au popover de la barre des menus : boutons de la ligne d'actions, entrées du menu « … ».
-    @MainActor var actionsBarreDesMenus: [ActionBarreDesMenus] { get }
-    /// Le voyant qu'elle pose en haut à droite du popover (nil : rien). Il se cache seul quand il n'a rien à dire.
-    @MainActor func voyantBarreDesMenus(_ settings: SettingsStore) -> AnyView?
     /// Sa tâche de fond, lancée avec l'app du mur (jamais par un banc, cf `GardeBancTests`), qui vit autant qu'elle
-    /// (nil : aucune). Le canal dit à la personne ce qui échoue.
+    /// (nil : aucune). Le canal journalise ce qui échoue.
     var tacheDeFond: (@MainActor @Sendable (ToastCenter) async -> Void)? { get }
     /// Ce qu'elle pose dans le mur de DÉMONSTRATION `nom` (`ScenariosDemo` : l'aperçu des Réglages, les captures).
     /// Requis du protocole (pas seulement de l'extension) pour que l'appel par `any UniteDashboard` atteigne l'unité.
@@ -75,52 +71,9 @@ public extension UniteDashboard {
     var migrationsRaccourcis: [MigrationRaccourcisUnite] { [] }
     func rangeeDepuisTuilesV1(_ tuiles: [[Raccourci]]) -> [Raccourci]? { nil }
     var raccourciGlobal: RaccourciGlobalUnite? { nil }
-    @MainActor var actionsBarreDesMenus: [ActionBarreDesMenus] { [] }
-    @MainActor func voyantBarreDesMenus(_ settings: SettingsStore) -> AnyView? { nil }
     var tacheDeFond: (@MainActor @Sendable (ToastCenter) async -> Void)? { nil }
     func demo(_ nom: String, dans d: inout DisplayState) {}
     @MainActor func habillerCartePlugin(_ carte: AnyView, kind: WidgetKind, _ c: ContexteHabillage) -> CartePluginHabillee? { nil }
-}
-
-// MARK: - La barre des menus
-
-/// Une action qu'une unité ajoute au popover de la barre des menus. Le cœur garde les siennes (Refresh, Copier, Réglages,
-/// Services surveillés, Quitter) et place celles des unités entre elles, par `rang`, puis par section dans le menu « … »
-/// (une ligne de séparation entre deux sections).
-public struct ActionBarreDesMenus: Sendable {
-    public enum Place: Sendable {
-        /// Un bouton de la ligne d'actions, entre « Copier » et « Réglages ».
-        case bouton
-        /// Une entrée du menu « … », dans la section `section` (0 : juste après « Services surveillés… »).
-        case menu(section: Int)
-    }
-
-    let place: Place
-    /// L'ordre parmi les actions de même place (les unités privées : gestionnaire de secrets 0, Agents 1).
-    let rang: Int
-    let libelle: String
-    let symbole: String
-    /// L'aide au survol (nil : aucune).
-    var aide: String? = nil
-    /// Lue pendant le rendu du popover : un modèle observable qui change la ré-évalue.
-    var desactivee: @MainActor @Sendable () -> Bool = { false }
-    let action: @MainActor @Sendable (ToastCenter) -> Void
-
-    /// `package` depuis P2d (les agents, module privé des sessions). Même signature que l'initialiseur membre à membre, qui
-    /// reste interne : les appelants du cœur ne changent pas.
-    public init(place: Place, rang: Int, libelle: String, symbole: String, aide: String? = nil,
-                 desactivee: @escaping @MainActor @Sendable () -> Bool = { false },
-                 action: @escaping @MainActor @Sendable (ToastCenter) -> Void) {
-        self.place = place; self.rang = rang; self.libelle = libelle; self.symbole = symbole; self.aide = aide
-        self.desactivee = desactivee; self.action = action
-    }
-
-    var section: Int? {
-        switch place {
-        case .menu(let s): s
-        case .bouton: nil
-        }
-    }
 }
 
 // MARK: - La page du carrousel
@@ -451,7 +404,7 @@ public struct RaccourciGlobalUnite: Sendable {
     let combinaison: String
     let effet: String
     let action: @MainActor @Sendable () -> Void
-    /// Ce que l'unité fait de la phrase d'échec de l'enregistrement, en plus du toast du popover (le bandeau de sa page).
+    /// Ce que l'unité fait de la phrase d'échec de l'enregistrement, en plus du journal de l'app (le bandeau de sa page).
     var echec: @MainActor @Sendable (String) -> Void = { _ in }
 
     /// `package` depuis P2d (⌥⌘P des agents). Même signature que l'initialiseur membre à membre.
@@ -506,24 +459,6 @@ enum RegistreUnites {
     }
 
     static var raccourciGlobal: RaccourciGlobalUnite? { toutes.lazy.compactMap(\.raccourciGlobal).first }
-
-    /// Les boutons que les unités ajoutent à la ligne d'actions du popover, par rang.
-    @MainActor static var boutonsBarreDesMenus: [ActionBarreDesMenus] {
-        toutes.flatMap(\.actionsBarreDesMenus).filter { $0.section == nil }.sorted { $0.rang < $1.rang }
-    }
-
-    /// Les entrées que les unités ajoutent au menu « … », groupées par section (dans l'ordre), chacune par rang.
-    @MainActor static var sectionsMenuBarreDesMenus: [[ActionBarreDesMenus]] {
-        let entrees = toutes.flatMap(\.actionsBarreDesMenus).filter { $0.section != nil }
-        return Set(entrees.compactMap(\.section)).sorted().map { s in
-            entrees.filter { $0.section == s }.sorted { $0.rang < $1.rang }
-        }
-    }
-
-    /// Les voyants des unités pour le popover, dans l'ordre du registre.
-    @MainActor static func voyantsBarreDesMenus(_ settings: SettingsStore) -> [AnyView] {
-        toutes.compactMap { $0.voyantBarreDesMenus(settings) }
-    }
 
     /// Les tâches de fond des unités, ensemble : rend la main quand toutes sont finies (jamais, pour une surveillance).
     @MainActor static func lancerTachesDeFond(_ canal: ToastCenter) async {
